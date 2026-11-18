@@ -6,16 +6,23 @@
    ============================================================ */
 
 @font-face {
-  font-family: 'Hanken Grotesk';
-  src: url('../../app/assets/fonts/hanken-grotesk-latin.woff2') format('woff2');
-  font-weight: 100 900;
+  font-family: 'Inter';
+  src: url('../../app/assets/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../../app/assets/fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Fraunces';
   src: url('../../app/assets/fonts/fraunces-latin.woff2') format('woff2');
-  font-weight: 300 700;
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }
@@ -34,7 +41,8 @@
   --acc-ink: #0b1206;
   --warn: #ff7847;
 
-  --sans: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
 
   --max: 1320px;
@@ -43,7 +51,7 @@
   --sec: clamp(90px, 11vw, 170px);
   --r: 14px;
   --r-sm: 10px;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }

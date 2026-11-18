@@ -8,6 +8,7 @@ import { openSheet, hint, accountAvatar } from '../ui.js';
 import { tryInstall } from '../install.js';
 import { examByName } from '../exams.js';
 import { setrow, toggle, stepper } from '../controls.js';
+import { slideThumb } from '../motion.js';
 import { ensureAlarmPermission } from '../alarms.js';
 import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
@@ -353,7 +354,9 @@ function lookCard() {
   function sync() {
     const now = Store.state.settings.theme || 'dark';
     [...seg.children].forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.theme === now)));
+    slideThumb(seg);
   }
+  slideThumb(seg);
   return el('div', { class: 'card' },
     el('h2', {}, 'Appearance'),
     setrow('Theme', 'Dark, light or system.', seg),

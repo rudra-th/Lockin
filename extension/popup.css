@@ -14,36 +14,29 @@
   --acc-ink: #0b0d12;
   --danger: #ff7a66;
   --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
-  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @font-face {
   font-family: 'Fraunces';
   src: url('fonts/fraunces-latin.woff2') format('woff2');
-  font-weight: 400 700;
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: 'Hanken Grotesk';
-  src: url('fonts/hanken-grotesk-latin.woff2') format('woff2');
-  font-weight: 400 700;
+  font-family: 'Inter';
+  src: url('fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
-  src: url('fonts/ibm-plex-mono-400.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'IBM Plex Mono';
-  src: url('fonts/ibm-plex-mono-600.woff2') format('woff2');
-  font-weight: 600;
+  font-family: 'Geist Mono';
+  src: url('fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
 }

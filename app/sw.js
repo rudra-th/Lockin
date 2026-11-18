@@ -1,7 +1,7 @@
 /* Lockin service worker — precache the offline shell, runtime-cache the rest.
    Bump VERSION whenever shipped files change; old caches are purged on activate. */
 
-const VERSION = 'lockin.v1.19.1';
+const VERSION = 'lockin.v1.20.0';
 const CORE = `${VERSION}-core`;
 const RUNTIME = `${VERSION}-runtime`;
 const BASE = new URL('./', self.location).pathname;
@@ -29,6 +29,7 @@ const PRECACHE = [
   './assets/js/router.js',
   './assets/js/icons.js',
   './assets/js/ui.js',
+  './assets/js/motion.js',
   './assets/js/install.js',
   './assets/js/tasks.js',
   './assets/js/controls.js',
@@ -51,14 +52,11 @@ const PRECACHE = [
   './assets/js/views/progress.js',
   './assets/js/views/settings.js',
   './assets/js/views/walkthrough.js',
-  './assets/fonts/hanken-grotesk-latin.woff2',
-  './assets/fonts/hanken-grotesk-latin-ext.woff2',
+  './assets/fonts/inter-latin.woff2',
+  './assets/fonts/inter-latin-ext.woff2',
+  './assets/fonts/geist-mono-latin.woff2',
+  './assets/fonts/geist-mono-latin-ext.woff2',
   './assets/fonts/fraunces-latin.woff2',
-  './assets/fonts/fraunces-latin-ext.woff2',
-  './assets/fonts/fraunces-italic-latin.woff2',
-  './assets/fonts/ibm-plex-mono-400.woff2',
-  './assets/fonts/ibm-plex-mono-500.woff2',
-  './assets/fonts/ibm-plex-mono-600.woff2',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-maskable-192.png',

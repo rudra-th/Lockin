@@ -2,6 +2,7 @@
 
 import { el } from './util.js';
 import { svg } from './icons.js';
+import { dragSheet } from './motion.js';
 
 /* ---------- shared widgets ---------- */
 
@@ -43,19 +44,22 @@ export function openSheet(title, makeBody) {
   const headRow = el('div', { class: 'row', style: 'margin:2px 4px 10px' },
     el('h3', {}, title), el('div', { class: 'sp' }), closeBtn
   );
-  sheetEl = el('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+  sheetEl = el('div', {
+    class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1',
+  },
     el('div', { class: 'grab' }),
     headRow
   );
   const parts = makeBody(() => closeSheet());
   (Array.isArray(parts) ? parts : [parts]).forEach((n) => n && sheetEl.append(n));
   document.body.append(backdropEl, sheetEl);
+  dragSheet(sheetEl, { backdrop: backdropEl, onDismiss: () => closeSheet() });
 
   /* Modal behavior: Escape closes, Tab stays inside, focus enters on open
-     and returns to whoever opened it on close. */
+     and returns to whoever opened it on close. The dialog itself takes first
+     focus — landing on the close button paints a ring nobody asked for. */
   sheetReturnFocus = document.activeElement;
-  const first = sheetFocusables()[0];
-  if (first) first.focus();
+  sheetEl.focus({ preventScroll: true });
   sheetKeys = (ev) => {
     if (ev.key === 'Escape') {
       ev.stopPropagation();
@@ -67,9 +71,9 @@ export function openSheet(title, makeBody) {
     if (!items.length) return;
     const firstItem = items[0];
     const lastItem = items[items.length - 1];
-    if (!sheetEl.contains(document.activeElement)) {
+    if (!sheetEl.contains(document.activeElement) || document.activeElement === sheetEl) {
       ev.preventDefault();
-      firstItem.focus();
+      (ev.shiftKey ? lastItem : firstItem).focus();
     } else if (ev.shiftKey && document.activeElement === firstItem) {
       ev.preventDefault();
       lastItem.focus();
@@ -114,14 +118,34 @@ export function closeSheet(instant = false) {
 let hintEl = null;
 let hintTimer = null;
 
-export function hint(text) {
-  if (hintEl) hintEl.remove();
-  hintEl = el('div', { class: 'hint', role: 'status' }, text);
-  document.body.append(hintEl);
+/**
+ * A transient pill. `hint('Saved')` is the plain form; pass
+ * `{ action: { label: 'Undo', run() {} }, duration }` to give it one button
+ * (delete/undo and similar). The action dismisses the pill first so a second
+ * tap cannot fire twice.
+ */
+export function hint(text, opts = {}) {
+  const { action = null, duration } = opts;
+  if (hintEl) { hintEl.remove(); hintEl = null; }
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => {
+
+  const dismiss = () => {
+    clearTimeout(hintTimer);
     if (hintEl) { hintEl.remove(); hintEl = null; }
-  }, 2600);
+  };
+
+  const pill = el('div', { class: 'hint', role: 'status' }, el('span', { class: 'hint-text' }, text));
+  if (action) {
+    pill.append(el('button', {
+      class: 'hint-action',
+      type: 'button',
+      onclick: () => { dismiss(); action.run?.(); },
+    }, action.label));
+  }
+
+  document.body.append(pill);
+  hintEl = pill;
+  hintTimer = setTimeout(dismiss, duration ?? (action ? 6000 : 2600));
 }
 
 /* ---------- daily goal meter ---------- */

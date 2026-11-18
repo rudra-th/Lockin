@@ -3,6 +3,30 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.20.0 — 2026-11-18
+
+### Type that reads, motion that answers
+
+- **New type throughout.** Inter for the interface and Geist Mono for every
+  figure, so numbers stop shifting sideways when a digit changes. Fraunces is
+  kept for three places only — the first-run film, the landing page, and the
+  Home exam countdown — and the italic `<em>` that was faking emphasis is gone.
+  The five font files are subset to 175KB in total, down from 300KB across
+  eight files.
+- **One duration scale, three curves.** Press is 100ms, a state change 180ms, a
+  view 200ms, a control 260ms and a sheet 320ms. Things that appear ease out;
+  things that travel ease in-out; sheets use the drawer curve.
+- **Segmented controls have a thumb that travels** instead of a border that
+  snaps: Focus mode, theme, and the screen-time ranges.
+- **The bottom sheet is grabbable.** Drag the handle or the title row and it
+  follows your finger 1:1, rubber-bands upward, and closes with a flick —
+  finishing the journey down from where you let go rather than snapping back.
+- **Steppers repeat when held,** tightening from 90ms to 45ms after a dozen
+  steps, with a short tick on each.
+- **Surfaces rest flat.** Shadow is reserved for the sheet and the hint; both
+  are glass. The tab bar dissolves into the page instead of cutting it.
+- **Light themes are warm paper,** not an inversion of dark.
+
 ## 1.19.1 — 2026-11-09
 
 ### Screen time stops counting the home screen

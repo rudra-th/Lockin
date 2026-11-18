@@ -16,9 +16,8 @@ const CORE = path.join(ROOT, 'app', 'core');
 const FONTS = path.join(ROOT, 'app', 'assets', 'fonts');
 const FONT_FILES = [
   'fraunces-latin.woff2',
-  'hanken-grotesk-latin.woff2',
-  'ibm-plex-mono-400.woff2',
-  'ibm-plex-mono-600.woff2',
+  'inter-latin.woff2',
+  'geist-mono-latin.woff2',
 ];
 
 async function dirSize(dir) {

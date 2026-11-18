@@ -3,6 +3,7 @@
 
 import { el } from './util.js';
 import { svg } from './icons.js';
+import { holdRepeat } from './motion.js';
 
 let rowSeq = 0;
 
@@ -76,11 +77,17 @@ export function stepper(get, setfn, opts) {
   const wrap = el('div', { class: 'stepper' });
   const val = el('span', { class: 'stepper-val' }, show(get()));
   const redraw = () => { val.textContent = show(get()); };
-  const mk = (d, label) => el('button', {
-    class: 'iconbtn stepper-btn', 'data-step': String(d), 'aria-label': label,
-    innerHTML: svg(d > 0 ? 'plus' : 'minus', 15),
-    onclick: () => { setfn(Math.max(lo, Math.min(hi, get() + d * step))); redraw(); },
-  });
+  const mk = (d, label) => {
+    const btn = el('button', {
+      class: 'iconbtn stepper-btn', 'data-step': String(d), 'aria-label': label,
+      innerHTML: svg(d > 0 ? 'plus' : 'minus', 15),
+    });
+    holdRepeat(btn, () => {
+      setfn(Math.max(lo, Math.min(hi, get() + d * step)));
+      redraw();
+    });
+    return btn;
+  };
   wrap.append(mk(-1, 'Decrease'), val, mk(+1, 'Increase'));
   return wrap;
 }

@@ -12,6 +12,7 @@ import {
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
+import { slideThumb } from '../motion.js';
 
 export function initScreenTime(Router) {
   Router.register('/screen-time', { mount });
@@ -163,21 +164,23 @@ function mount(host) {
         el('span', { class: 'dr-total' }, fmtDur(row.ms)),
         el('span', { class: 'menu-go', innerHTML: svg('chevR', 15) }))));
 
+    const rangeSeg = el('div', { class: 'segmented range-row', role: 'group', 'aria-label': 'Chart range' },
+      [7, 30].map((n) => el('button', {
+        class: 'seg-btn', type: 'button',
+        'aria-pressed': String(range === n),
+        onclick: () => {
+          if (range === n) return;
+          range = n;
+          if (!recentDays(rows, n).some((row) => row.day === selected)) selected = todayKey();
+          paint();
+        },
+      }, `${n} days`)));
+
     root.replaceChildren(
       el('button', { class: 'backrow', type: 'button', onclick: () => Router.go('/control') },
         svg('chevL', 16), 'Phone'),
       head,
-      el('div', { class: 'segmented range-row', role: 'group', 'aria-label': 'Chart range' },
-        [7, 30].map((n) => el('button', {
-          class: 'seg-btn', type: 'button',
-          'aria-pressed': String(range === n),
-          onclick: () => {
-            if (range === n) return;
-            range = n;
-            if (!recentDays(rows, n).some((row) => row.day === selected)) selected = todayKey();
-            paint();
-          },
-        }, `${n} days`))),
+      rangeSeg,
       el('div', { class: 'detail-hero' },
         el('div', { class: 'phone-total' },
           el('b', {}, todayMs ? fmtDur(todayMs) : '0m'),
@@ -203,6 +206,7 @@ function mount(host) {
         ? el('p', { class: 'tiny', style: 'margin-top:16px' }, 'Demo data for the trial. On Android this is your real foreground time, read on the phone.')
         : null,
     );
+    slideThumb(rangeSeg);
   }
 
   async function load() {

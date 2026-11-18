@@ -16,6 +16,7 @@ import {
   isNative, pushBlockingWindows, strictStatus, startStrictMode, stopStrictMode,
   refreshStrict, launchApp,
 } from '../native.js';
+import { holdRepeat, slideThumb } from '../motion.js';
 
 let timer = null;
 let wakeSentinel = null;
@@ -544,10 +545,13 @@ function setupScreen() {
   const heroNum = el('b', { class: 'focus-hero-num' }, String(min));
   const heroUnit = el('span', { class: 'focus-hero-unit' }, min === 1 ? 'minute' : 'minutes');
   const projection = el('span', { class: 'focus-hero-proj' });
-  const stepBtn = (d, label) => el('button', {
-    class: 'focus-step', type: 'button', 'aria-label': label,
-    onclick: () => selectMin(Math.max(5, Math.min(180, min + d * 5))),
-  }, svg(d > 0 ? 'plus' : 'minus', 18));
+  const stepBtn = (d, label) => {
+    const b = el('button', {
+      class: 'focus-step', type: 'button', 'aria-label': label,
+    }, svg(d > 0 ? 'plus' : 'minus', 18));
+    holdRepeat(b, () => selectMin(Math.max(5, Math.min(180, min + d * 5))));
+    return b;
+  };
   const hero = el('div', { class: 'focus-hero' },
     stepBtn(-1, 'Five minutes less'),
     el('div', { class: 'focus-hero-mid' }, heroNum, heroUnit, projection),
@@ -707,6 +711,7 @@ function setupScreen() {
     hero.hidden = stopped;
     lenRow.hidden = stopped;
     startLabel.textContent = startText();
+    slideThumb(modeSeg);
   }
 
   const startLabel = el('span', {}, startText());
