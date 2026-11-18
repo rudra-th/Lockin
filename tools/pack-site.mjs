@@ -23,6 +23,46 @@ const OUT = path.join(DIST, 'site');
 
 const pkg = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
 
+/**
+ * The notes the in-app update sheet shows, read straight out of the changelog.
+ * Packing the site is the only moment a release is announced, so this is where
+ * the announcement gets its words — the APK, the page and the app cannot tell
+ * different stories about what changed.
+ */
+function releaseNotes(markdown, version) {
+  const lines = markdown.split(/\r?\n/);
+  const heading = new RegExp(`^##\\s+${version.replace(/\./g, '\\.')}\\b`);
+  const start = lines.findIndex((line) => heading.test(line.trim()));
+  if (start < 0) return { title: '', notes: [] };
+
+  const clean = (text) => text
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let title = '';
+  let current = '';
+  const notes = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^##\s/.test(line)) break;
+    if (/^###\s/.test(line)) { title = clean(line.replace(/^###\s*/, '')); continue; }
+    if (/^-\s+/.test(line)) {
+      if (current) notes.push(clean(current));
+      current = line.replace(/^-\s+/, '');
+      continue;
+    }
+    if (!line.trim()) {
+      if (current) { notes.push(clean(current)); current = ''; }
+      continue;
+    }
+    current += ` ${line.trim()}`;
+  }
+  if (current) notes.push(clean(current));
+  return { title, notes: notes.filter(Boolean).slice(0, 10) };
+}
+
 async function newest(names, pattern) {
   /* Compare dotted versions numerically: string order puts "1.5.0" above
      "1.13.0", which once shipped a stale APK. */
@@ -94,12 +134,19 @@ await cp(zip, path.join(OUT, 'downloads', 'lockin-extension.zip'));
 
 const apkBytes = (await stat(apk)).size;
 const zipBytes = (await stat(zip)).size;
+const changelog = await readFile(path.join(ROOT, 'CHANGELOG.md'), 'utf8').catch(() => '');
+const release = releaseNotes(changelog, pkg.version);
+if (!release.notes.length) {
+  console.warn(`  note  CHANGELOG.md has no ${pkg.version} section - the update sheet will be short`);
+}
 
 await writeFile(
   path.join(OUT, 'downloads', 'site.json'),
   `${JSON.stringify({
     name: 'Lockin',
     version: pkg.version,
+    title: release.title,
+    notes: release.notes,
     builtAt: new Date().toISOString(),
     apk: '/downloads/lockin.apk',
     zip: '/downloads/lockin-extension.zip',

@@ -3,6 +3,32 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.23.0 — 2026-11-18
+
+### Lockin says when Lockin has moved on
+
+- **An update arrives as a note, not a surprise.** When the download page has a
+  newer build, Lockin opens one sheet: what changed, a **Download** button and
+  **Later**. Nothing is fetched until you ask for it, and the sheet never
+  interrupts a running session or the opening film.
+- **Download installs over this build.** Android's download manager fetches the
+  signed APK from lockin.surge.sh and the system installer opens when it lands.
+  Targets, schedule, streak and history are untouched — the new build replaces
+  the old one, it does not move in next to it.
+- **Later is quiet for three days.** The same version stays unmentioned until
+  then; a different version still speaks up, and a manual check always answers.
+- **Settings → About & updates** now shows the version you are on and a **Check
+  for updates** button: up to date, or what is new.
+- **The check is cheap and private.** One small JSON read at most every six
+  hours, through the browser on the web and through the app on the phone. The
+  release notes are packed from this changelog at release time, so the sheet,
+  the APK and the download page can never tell different stories.
+- **The browser build updates too:** the same sheet offers *Reload* instead of
+  *Download*.
+- The build now reports its own version (`app-version` in the page head), and
+  `npm run check` fails if it disagrees with package.json, the service worker,
+  Gradle or the extension manifest.
+
 ## 1.22.0 — 2026-11-18
 
 ### The widgets stop going stale

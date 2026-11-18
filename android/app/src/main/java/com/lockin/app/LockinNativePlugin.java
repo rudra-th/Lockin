@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AppOpsManager;
+import android.app.DownloadManager;
 import android.app.admin.DevicePolicyManager;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
@@ -44,6 +45,12 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
@@ -87,6 +94,107 @@ public class LockinNativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("actions", AlarmActions.consume(getContext()));
         call.resolve(result);
+    }
+
+    /* ---------- updates ---------- */
+
+    /** These calls only ever talk to the download page. */
+    private static final String UPDATE_HOST = "lockin.surge.sh";
+
+    private static boolean isTrustedUpdateUrl(String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        return "https".equals(uri.getScheme()) && UPDATE_HOST.equals(uri.getHost());
+    }
+
+    /**
+     * GET a small text document (the release manifest). The WebView cannot read
+     * the static host cross-origin, so the check happens here instead. Runs off
+     * the main thread with short timeouts; the answer is plain text or a reject.
+     */
+    @PluginMethod
+    public void fetchText(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!isTrustedUpdateUrl(url)) {
+            call.reject("That address is not trusted");
+            return;
+        }
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setRequestProperty("Cache-Control", "no-cache");
+                int status = conn.getResponseCode();
+                boolean ok = status >= 200 && status < 300;
+                String body = readAll(ok ? conn.getInputStream() : conn.getErrorStream());
+                JSObject result = new JSObject();
+                result.put("ok", ok);
+                result.put("status", status);
+                result.put("body", body);
+                call.resolve(result);
+            } catch (Exception err) {
+                call.reject("Could not reach the update server", err);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "lockin-update-check").start();
+    }
+
+    /** Start the APK download; the installer opens when the file lands. */
+    @PluginMethod
+    public void downloadUpdate(PluginCall call) {
+        String url = call.getString("url", "");
+        String version = call.getString("version", "");
+        if (!isTrustedUpdateUrl(url)) {
+            call.reject("That address is not trusted");
+            return;
+        }
+        try {
+            DownloadManager manager =
+                    (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+            if (manager == null) {
+                call.reject("Downloads are unavailable on this device");
+                return;
+            }
+            UpdateInstaller.enqueue(getContext(), manager, url, version);
+            call.resolve();
+        } catch (RuntimeException err) {
+            call.reject("Could not start the download", err);
+        }
+    }
+
+    /** Open the download page in the browser, for when the manager is refused. */
+    @PluginMethod
+    public void openExternal(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!isTrustedUpdateUrl(url)) {
+            call.reject("That address is not trusted");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (RuntimeException err) {
+            call.reject("No app can open that link", err);
+        }
+    }
+
+    private static String readAll(InputStream stream) throws IOException {
+        if (stream == null) return "";
+        StringBuilder out = new StringBuilder();
+        try (BufferedReader reader =
+                     new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            char[] buffer = new char[4096];
+            int read;
+            while ((read = reader.read(buffer)) > 0) out.append(buffer, 0, read);
+        }
+        return out.toString();
     }
 
     /* ---------- home screen ---------- */

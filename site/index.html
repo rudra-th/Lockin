@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Lockin is a study-first focus app: recurring schedule blocks, wake-locked Study Mode, a daily target, optional app blocking on Android, and a seven-day screen-time chart. Try the live browser trial.">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#08090c">
+  <meta name="theme-color" content="#07080a">
   <meta property="og:title" content="Lockin — a study clock that locks in">
   <meta property="og:description" content="Schedule the week, start one session, and let Study Mode hold the screen. Android also covers the apps you choose.">
   <meta property="og:type" content="website">
@@ -15,6 +15,7 @@
   <link rel="apple-touch-icon" href="/app/assets/icons/apple-touch-icon.png">
   <link rel="preload" href="/app/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/app/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/app/assets/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="prefetch" href="/app/?trial=1">
   <link rel="stylesheet" href="/assets/css/landing.css">
   <script>document.documentElement.classList.add('js');</script>
@@ -41,7 +42,6 @@
       <a href="#download">Download</a>
     </nav>
     <a class="nav-cta" href="/app/?trial=1">Try it free</a>
-    <span class="nav-progress" aria-hidden="true"><i id="nav-progress-bar"></i></span>
   </header>
 
   <main id="main">
@@ -68,8 +68,6 @@
       </div>
 
       <aside class="hero-live" aria-hidden="true">
-        <span class="hl-chip hl-chip-a">Wake lock held</span>
-        <span class="hl-chip hl-chip-b">Instagram covered</span>
         <div class="hl-head">
           <span class="hl-live"><i></i> Session running</span>
           <span class="hl-name">Deep work</span>

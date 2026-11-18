@@ -35,6 +35,9 @@ import {
 } from '../../core/shorts.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
 import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
+import {
+  parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
+} from '../../core/update.js';
 
 /**
  * Run the suite against a reporter: { group(name), ok(name), bad(name, err) }.
@@ -347,6 +350,44 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(facts.examDate, '2026-12-18');
     eq(facts.examDays, 30);           // legacy field
     eq(facts.next, 'Morning · 06:30'); // legacy field
+  });
+
+  group('Update check');
+  test('parseVersion only accepts a plain release', () => {
+    eq(parseVersion('1.22.0'), [1, 22, 0]);
+    eq(parseVersion(' 1.2.3 '), [1, 2, 3]);
+    eq(parseVersion('1.22'), null);
+    eq(parseVersion('v1.22.0'), null);
+    eq(parseVersion(''), null);
+  });
+  test('compareVersions orders releases numerically', () => {
+    eq(compareVersions('1.22.0', '1.9.1'), 1);
+    eq(compareVersions('1.9.1', '1.22.0'), -1);
+    eq(compareVersions('1.22.0', '1.22.0'), 0);
+    eq(compareVersions('2.0.0', '1.99.9'), 1);
+    eq(compareVersions('', '1.0.0'), null);
+  });
+  test('isNewer only when the remote build is strictly ahead', () => {
+    eq(isNewer('1.23.0', '1.22.0'), true);
+    eq(isNewer('1.22.0', '1.22.0'), false);
+    eq(isNewer('1.21.0', '1.22.0'), false);
+    eq(isNewer('1.23', '1.22.0'), false); // not a release string
+  });
+  test('normalizeManifest rejects a payload without a version', () => {
+    eq(normalizeManifest(null), null);
+    eq(normalizeManifest({ version: 'latest' }), null);
+    eq(normalizeManifest({ version: '1.23.0', notes: 'nope' }).notes, []);
+  });
+  test('release notes arrive as plain text', () => {
+    const manifest = normalizeManifest({
+      version: '1.23.0',
+      title: 'Per-day **targets**',
+      notes: ['- **A** `rule`', '   ', 'B'],
+      apkBytes: 2643932,
+    });
+    eq(manifest.title, 'Per-day targets');
+    eq(manifest.notes, ['A rule', 'B']);
+    eq(fileSize(manifest.apkBytes), '2.52 MB');
   });
 
   group('Session rules');

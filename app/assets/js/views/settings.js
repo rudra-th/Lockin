@@ -19,6 +19,7 @@ import { accountState, signIn, signOut, deleteCloudData } from '../account.js';
 import { syncNow } from '../sync.js';
 import { ensurePairCode, rotatePairCode } from '../summary.js';
 import { isTrial, resetTrial } from '../trial.js';
+import { RUNNING, checkForUpdate, showUpdateSheet } from '../update.js';
 
 export function initSettings(Router) {
   Router.register('/settings', { mount, unmount });
@@ -45,6 +46,7 @@ const SECTIONS = [
   { id: 'device', label: 'Screen & alerts', icon: 'phone' },
   { id: 'account', label: 'Account & sync', icon: 'cloud' },
   { id: 'data', label: 'Data & backup', icon: 'copy' },
+  { id: 'about', label: 'About & updates', icon: 'refresh' },
 ];
 
 function targetCard() {
@@ -621,6 +623,44 @@ function accountCard() {
 
 const Storetoday = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * The manual half of the update check. The app also asks on its own at most
+ * every six hours; this is for the person who wants to know right now.
+ */
+function updatesCard() {
+  const status = el('p', { class: 'tiny', style: 'margin:10px 0 0' },
+    RUNNING ? `Version ${RUNNING}` : 'Version unknown');
+
+  const button = el('button', {
+    class: 'btn btn-subtle btn-block', type: 'button',
+    onclick: async () => {
+      button.disabled = true;
+      status.textContent = 'Checking…';
+      const result = await checkForUpdate({ manual: true });
+      button.disabled = false;
+      if (result.status === 'available') {
+        status.textContent = `${RUNNING || 'This build'} → ${result.manifest.version}`;
+        showUpdateSheet(result);
+      } else if (result.status === 'latest') {
+        status.textContent = `Version ${RUNNING} · up to date`;
+        hint('You are on the newest build');
+      } else {
+        status.textContent = RUNNING ? `Version ${RUNNING} · could not check` : 'Could not check';
+        hint('Could not reach the update server — you may be offline');
+      }
+    },
+  }, svg('refresh', 16), 'Check for updates');
+
+  return el('div', { class: 'card' },
+    el('h2', {}, 'Updates'),
+    el('p', { class: 'muted', style: 'margin:0 0 12px' }, isNative
+      ? 'Lockin downloads the signed build from lockin.surge.sh and hands it to Android’s installer. Nothing you have stored is touched.'
+      : 'The browser build updates when the page reloads. The download page carries the same notes for the newest release.'),
+    button,
+    status,
+  );
+}
+
 function aboutCard() {
   return el('div', { class: 'card aboutcard' },
     el('div', { class: 'about-mark' }, el('i', { class: 'brand-dot' })),
@@ -687,7 +727,8 @@ function sectionScreen(meta) {
       ...(isNative ? [nativeCard(), deviceCard()] : [webDeviceCard()]),
     ],
     account: [accountCard()],
-    data: [dataCard(), aboutCard()],
+    data: [dataCard()],
+    about: [updatesCard(), aboutCard()],
   }[meta.id] || [];
 
   return el('section', { class: 'view-anim' },

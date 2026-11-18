@@ -4,10 +4,13 @@
 
      - package.json and package-lock.json
      - app/sw.js (the service-worker cache name `lockin.vX.Y.Z`)
+     - app/index.html (`<meta name="app-version">`, what the app compares)
      - android/app/build.gradle (versionName, and versionCode as M*100+m*10+p)
+     - extension/manifest.json
 
-   tools/check.mjs then verifies all four agree, so a missed spot fails CI
-   instead of shipping a stale cache or a mislabeled APK. */
+   tools/check.mjs then verifies all of them agree, so a missed spot fails CI
+   instead of shipping a stale cache, a mislabeled APK, or an app that thinks it
+   is a different build than it is. */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -45,6 +48,18 @@ if (!/const VERSION = 'lockin\.v/.test(sw)) {
 }
 writeFileSync(swPath, sw.replace(/const VERSION = 'lockin\.v[^']+';/, `const VERSION = 'lockin.v${input}';`));
 
+/* the build the app reports about itself */
+const indexPath = join(ROOT, 'app/index.html');
+const index = readFileSync(indexPath, 'utf8');
+if (!/<meta name="app-version" content="[^"]*">/.test(index)) {
+  console.error('app/index.html has no `<meta name="app-version">` tag');
+  process.exit(1);
+}
+writeFileSync(indexPath, index.replace(
+  /<meta name="app-version" content="[^"]*">/,
+  `<meta name="app-version" content="${input}">`,
+));
+
 /* android shell */
 const gradlePath = join(ROOT, 'android/app/build.gradle');
 const gradle = readFileSync(gradlePath, 'utf8');
@@ -65,5 +80,6 @@ writeFileSync(extPath, `${JSON.stringify(ext, null, 2)}\n`);
 console.log(`Lockin version → ${input}`);
 console.log('  package.json + package-lock.json');
 console.log(`  app/sw.js → lockin.v${input}`);
+console.log(`  app/index.html → app-version ${input}`);
 console.log(`  android/app/build.gradle → versionCode ${code}, versionName ${input}`);
 console.log(`  extension/manifest.json → ${input}`);

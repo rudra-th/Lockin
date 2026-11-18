@@ -467,6 +467,49 @@ export async function launchApp(pkg) {
   }
 }
 
+/* ---------- updates ---------- */
+
+/**
+ * Read a small text document through the native layer. The WebView fetching
+ * lockin.surge.sh directly would be a cross-origin request the static host
+ * cannot answer; the bridge has no such limit.
+ */
+export async function fetchText(url) {
+  if (!isNative) return null;
+  try {
+    const res = await plugin.fetchText({ url: String(url || '') });
+    return res?.ok ? String(res.body || '') : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Hand the APK to Android's download manager. The installer opens on its own
+ * once the file lands (UpdateReceiver); false means the caller should fall
+ * back to the browser.
+ */
+export async function downloadUpdate(url, version = '') {
+  if (!isNative) return false;
+  try {
+    await plugin.downloadUpdate({ url: String(url || ''), version: String(version || '') });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** Open an https link outside the app (the system browser handles it). */
+export async function openExternal(url) {
+  if (!isNative) {
+    try { window.open(String(url || ''), '_blank', 'noopener'); } catch (_) { /* blocked */ }
+    return;
+  }
+  try {
+    await plugin.openExternal({ url: String(url || '') });
+  } catch (_) { /* no browser */ }
+}
+
 /* ---------- sharing ---------- */
 
 /**

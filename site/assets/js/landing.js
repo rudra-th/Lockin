@@ -40,7 +40,7 @@ const revealNodes = [];
 for (const selector of revealGroups) {
   document.querySelectorAll(selector).forEach((group) => {
     [...group.children].forEach((node, index) => {
-      node.style.setProperty('--d', `${Math.min(index * 70, 280)}ms`);
+      node.style.setProperty('--d', `${Math.min(index * 60, 240)}ms`);
       revealNodes.push(node);
     });
   });
@@ -48,7 +48,7 @@ for (const selector of revealGroups) {
 
 document.querySelectorAll('.control-panel, .control-fine, .rule, .trial-card, .qa, .download-inner > *, .footer-mark')
   .forEach((node, index) => {
-    node.style.setProperty('--d', `${Math.min((index % 4) * 60, 180)}ms`);
+    node.style.setProperty('--d', `${Math.min((index % 4) * 50, 150)}ms`);
     revealNodes.push(node);
   });
 
@@ -97,10 +97,9 @@ function setActive(index) {
   storyDots.forEach((dot, i) => dot.classList.toggle('is-on', i === index));
 }
 
-/* ---------- nav: glass on scroll, a progress hairline, the current section ---------- */
+/* ---------- nav: solid once stuck, and which section you are in ---------- */
 
 const nav = document.querySelector('.nav');
-const navBar = document.getElementById('nav-progress-bar');
 const navLinks = [...document.querySelectorAll('.nav-links a')];
 const navSections = navLinks
   .map((link) => document.querySelector(link.getAttribute('href')))
@@ -110,11 +109,6 @@ let navAt = -2;
 function paintNav() {
   const y = scrollY || 0;
   if (nav) nav.classList.toggle('is-stuck', y > 18);
-
-  if (navBar) {
-    const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-    navBar.style.transform = `scaleX(${clamp01(y / max).toFixed(4)})`;
-  }
 
   if (!navSections.length) return;
   const line = innerHeight * 0.34;
@@ -136,7 +130,7 @@ function update() {
   if (word && hero && !reduceMotion) {
     const heroRect = hero.getBoundingClientRect();
     const p = clamp01(-heroRect.top / (vh * 0.9));
-    word.style.transform = `translate3d(0, ${(-p * 20).toFixed(2)}px, 0) scale(${(1 - p * 0.07).toFixed(4)})`;
+    word.style.transform = `translate3d(0, ${(-p * 14).toFixed(2)}px, 0) scale(${(1 - p * 0.04).toFixed(4)})`;
     word.style.opacity = String(1 - p * 0.4);
   }
 
@@ -146,8 +140,8 @@ function update() {
   const storyRect = storyInner.getBoundingClientRect();
   const rise = reduceMotion ? 1 : smooth(clamp01((vh * 0.82 - storyRect.top) / (vh * 0.62)));
   if (phoneStage) {
-    phoneStage.style.transform = `translate3d(0, ${((1 - rise) * 72).toFixed(2)}px, 0) scale(${(0.97 + rise * 0.03).toFixed(4)})`;
-    phoneStage.style.opacity = String(0.4 + rise * 0.6);
+    phoneStage.style.transform = `translate3d(0, ${((1 - rise) * 48).toFixed(2)}px, 0) scale(${(0.985 + rise * 0.015).toFixed(4)})`;
+    phoneStage.style.opacity = String(0.5 + rise * 0.5);
   } else if (phone) {
     phone.style.transform = `translate3d(0, ${((1 - rise) * 64).toFixed(2)}%, 0) scale(${(0.94 + rise * 0.06).toFixed(4)})`;
     phone.style.opacity = String(0.3 + rise * 0.7);
@@ -225,9 +219,9 @@ if (!reduceMotion && finePointer) {
       const { x, y } = target;
       card.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
       card.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
-      /* Five degrees is enough to feel physical and not enough to read as a toy. */
+      /* Three degrees reads as a surface catching the light; six reads as a toy. */
       card.style.transform =
-        `perspective(1000px) rotateX(${((0.5 - y) * 5).toFixed(2)}deg) rotateY(${((x - 0.5) * 6).toFixed(2)}deg)`;
+        `perspective(1000px) rotateX(${((0.5 - y) * 3).toFixed(2)}deg) rotateY(${((x - 0.5) * 3.5).toFixed(2)}deg)`;
     };
 
     card.addEventListener('pointermove', (event) => {
@@ -265,7 +259,7 @@ function countUp(node) {
   if (!target) { node.textContent = '0'; return; }
   const began = performance.now();
   function step(now) {
-    const t = Math.min(1, (now - began) / 900);
+    const t = Math.min(1, (now - began) / 520);
     const eased = 1 - Math.pow(1 - t, 3);
     node.textContent = String(Math.round(target * eased));
     if (t < 1) requestAnimationFrame(step);
