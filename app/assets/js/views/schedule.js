@@ -142,18 +142,21 @@ function heroCard(now) {
     );
   }
 
-  const enabled = schedules.filter((s) => s.enabled).length;
-  const master = schedules.length
-    ? el('div', { class: 'sched-master' },
-      el('span', { class: 'sched-master-label' }, enabled
-        ? `Schedule on · ${enabled}/${schedules.length}`
-        : 'Schedule paused'),
-      toggle(() => enabled > 0, () => setAllSchedules(!(enabled > 0)), 'Pause or resume every block'))
-    : null;
-
   return el('div', { class: 'card sched-hero-card' },
-    el('div', { class: 'sched-hero' }, text, dayRing(occs, now, next)),
-    master);
+    el('div', { class: 'sched-hero' }, text, dayRing(occs, now, next)));
+}
+
+/** The page-level pause switch: it controls every block, so it sits outside
+    the next-block card. */
+function masterRow() {
+  const schedules = Store.schedules();
+  if (!schedules.length) return null;
+  const enabled = schedules.filter((s) => s.enabled).length;
+  return el('div', { class: 'sched-master' },
+    el('span', { class: 'sched-master-label' }, enabled
+      ? `Schedule on · ${enabled}/${schedules.length}`
+      : 'Schedule paused'),
+    toggle(() => enabled > 0, () => setAllSchedules(!(enabled > 0)), 'Pause or resume every block'));
 }
 
 /** Pause or resume every recurring block at once. */
@@ -413,14 +416,13 @@ function render(host) {
   const now = new Date();
   host.append(el('section', { class: 'view-anim stagger' },
     el('div', { class: 'app-head' },
-      el('div', { class: 'grow' },
-        el('h1', {}, 'Schedule'),
-        el('div', { class: 'sub' }, 'Recurring blocks, alarms, and the day’s tasks.')),
+      el('div', { class: 'grow' }, el('h1', {}, 'Schedule')),
       el('button', {
         class: 'iconbtn', 'aria-label': 'Add a block', title: 'Add a block',
         innerHTML: svg('plus', 18), onclick: () => openEditor(),
       })),
     heroCard(now),
+    masterRow(),
     todaySection(now),
     tasksSection(),
     repeatingSection(),

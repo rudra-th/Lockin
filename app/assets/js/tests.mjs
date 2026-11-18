@@ -18,6 +18,7 @@ import {
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
+  weekdayKey, normalizeGoalRule, goalForDay, freezeGoalRule,
   parseNudgeAt, nudgeAtHM, nudgeDue, nudgeBody, reminderBody, weekSummary,
 } from './util.js';
 import { latestOnly } from '../../core/async.js';
@@ -188,6 +189,7 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   const seedGoal = (min = 120) => Store.set((s) => {
     s.settings.goalMin = min;
     s.settings.goalHistory = [{ day: '1970-01-01', min }];
+    s.settings.goalRule = null;
   });
 
   test('no focus → target not met', () => {
@@ -303,6 +305,54 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     ];
     const mins = { '2026-05-31': 90, '2026-06-01': 90, '2026-06-02': 120 };
     eq(targetDays(Object.keys(mins), (d) => mins[d], history), 2);
+  });
+
+  group('Targets by weekday');
+  test('weekdayKey is Monday-first', () => {
+    eq(weekdayKey('2026-11-16'), 'mon');
+    eq(weekdayKey('2026-11-18'), 'wed');
+    eq(weekdayKey('2026-11-22'), 'sun');
+    eq(weekdayKey('nope'), 'mon');
+  });
+  test('normalizeGoalRule drops a rule with no weekday set', () => {
+    eq(normalizeGoalRule(null), null);
+    eq(normalizeGoalRule({ from: '2026-11-01', days: {} }), null);
+    eq(normalizeGoalRule({ from: '2026-11-01', days: { sat: 0 } }), null);
+  });
+  test('normalizeGoalRule clamps and fills every weekday', () => {
+    const rule = normalizeGoalRule({ from: '2026-11-01', days: { sat: 240, sun: -5 } });
+    eq(rule.from, '2026-11-01');
+    eq(rule.days.sat, 240);
+    eq(rule.days.sun, 0);
+    eq(Object.keys(rule.days).length, 7);
+  });
+  test('goalForDay prefers an exact day, then the weekday, then the history', () => {
+    const history = [{ day: '2026-01-01', min: 120 }];
+    const rule = { from: '2026-11-16', days: { sat: 240, sun: 60 } };
+    eq(goalForDay('2026-11-14', rule, history), 120); // before the rule
+    eq(goalForDay('2026-11-21', rule, history), 240); // Saturday
+    eq(goalForDay('2026-11-22', rule, history), 60); // Sunday
+    eq(goalForDay('2026-11-18', rule, history), 120); // Wednesday: no rule
+    const pinned = [...history, { day: '2026-11-21', min: 90 }];
+    eq(goalForDay('2026-11-21', rule, pinned), 90); // an exact day wins
+  });
+  test('freezeGoalRule writes the covered days into the history', () => {
+    const rule = { from: '2026-11-16', days: { mon: 60, tue: 60, wed: 60 } };
+    const frozen = freezeGoalRule([{ day: '2026-01-01', min: 120 }], rule, '2026-11-19');
+    eq(frozen.at(-1), { day: '2026-11-18', min: 60 });
+    eq(frozen.find((e) => e.day === '2026-11-16'), { day: '2026-11-16', min: 60 });
+    eq(frozen.find((e) => e.day === '2026-11-19'), undefined);
+  });
+  test('changing a weekday only applies from today onward', () => {
+    seedGoal(120);
+    Store.set((s) => { s.settings.goalHistory = [{ day: '1970-01-01', min: 120 }]; });
+    const key = weekdayKey(T);
+    Store.setGoalWeek(key, 240);
+    eq(Store.goalFor(T), 240);
+    eq(Store.goalFor(Y), 120); // the day before the rule is untouched
+    Store.setGoalWeek(key, 0);
+    eq(Store.goalRule(), null);
+    eq(Store.goalFor(T), 120);
   });
 
   group('Glance facts');

@@ -17,10 +17,7 @@ function mount(host) {
       onclick: () => Router.go('/home'),
     }, svg('chevL', 16), 'Home'),
     el('header', { class: 'app-head' },
-      el('div', { class: 'grow' },
-        el('h1', {}, 'Progress'),
-        el('div', { class: 'sub' }, 'The record, not a scoreboard.'),
-      ),
+      el('div', { class: 'grow' }, el('h1', {}, 'Progress')),
     ),
     ...progressCards(),
   ));

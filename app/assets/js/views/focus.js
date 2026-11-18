@@ -17,6 +17,7 @@ import {
   refreshStrict, launchApp,
 } from '../native.js';
 import { holdRepeat, slideThumb } from '../motion.js';
+import { taskAddForm } from '../tasks.js';
 
 let timer = null;
 let wakeSentinel = null;
@@ -642,37 +643,30 @@ function setupScreen() {
 
   /* ---------- tasks ---------- */
 
-  const taskPanel = tasksToday.length
-    ? el('div', { class: 'attach-panel', hidden: true },
-        el('div', { class: 'chips' }, tasksToday.map((t) => {
-          const chip = el('button', {
-            class: 'chip', type: 'button', 'aria-pressed': 'false',
-            onclick: () => {
-              if (pickedTasks.has(t.id)) { pickedTasks.delete(t.id); chip.setAttribute('aria-pressed', 'false'); }
-              else { pickedTasks.add(t.id); chip.setAttribute('aria-pressed', 'true'); }
-            },
-          }, t.title.length > 30 ? `${t.title.slice(0, 28)}…` : t.title);
-          return chip;
-        })),
-      )
-    : null;
-
-  const attachLabel = el('span', {}, tasksToday.length
-    ? `${tasksToday.length} task${tasksToday.length === 1 ? '' : 's'} today`
-    : 'No tasks today');
-  const attach = tasksToday.length
-    ? el('button', {
-        class: 'attach-row', type: 'button', 'aria-expanded': 'false',
-        onclick: () => {
-          const open = taskPanel.hidden;
-          taskPanel.hidden = !open;
-          attach.setAttribute('aria-expanded', String(open));
-        },
+  /* The tasks are the screen's second job, so they are on the screen: a
+     collapsed "Attach" row hid the only content that fills the space under
+     the length control. */
+  const taskChips = el('div', { class: 'chips task-pick' }, tasksToday.map((t) => {
+    const chip = el('button', {
+      class: 'chip', type: 'button', 'aria-pressed': 'false',
+      onclick: () => {
+        if (pickedTasks.has(t.id)) { pickedTasks.delete(t.id); chip.setAttribute('aria-pressed', 'false'); }
+        else { pickedTasks.add(t.id); chip.setAttribute('aria-pressed', 'true'); }
       },
-        attachLabel,
-        el('span', { class: 'ar-act' }, 'Attach', el('i', { class: 'ar-caret', innerHTML: svg('caret', 14) })),
-      )
-    : null;
+    }, t.title.length > 30 ? `${t.title.slice(0, 28)}…` : t.title);
+    return chip;
+  }));
+
+  const tasksBlock = el('div', { class: 'focus-tasks' },
+    el('p', { class: 'focus-tasks-head' }, tasksToday.length
+      ? `${tasksToday.length} task${tasksToday.length === 1 ? '' : 's'} today`
+      : 'No tasks today'),
+    tasksToday.length ? taskChips : null,
+    taskAddForm(todayKey(), {
+      placeholder: 'Add a task for today…',
+      onChange: () => renderHost(),
+    }),
+  );
 
   /* ---------- mode + start ---------- */
 
@@ -685,6 +679,7 @@ function setupScreen() {
     modeBtns.map(([id, label]) => el('button', {
       class: `mode-seg-btn${(mode === 'stop' ? id === 'stop' : id === (pomo ? 'pomo' : 'timer')) ? ' is-on' : ''}`,
       type: 'button',
+      dataset: { mode: id },
       'aria-pressed': String(mode === 'stop' ? id === 'stop' : id === (pomo ? 'pomo' : 'timer')),
       onclick: () => {
         mode = id === 'stop' ? 'stop' : 'timer';
@@ -699,17 +694,21 @@ function setupScreen() {
     return mode === 'stop' ? 'Start stopwatch' : `Start ${min} minute${min === 1 ? '' : 's'}`;
   }
 
+  /* The thumb is a child of the segment, so index the buttons by their own
+     mode instead of by position in `children`. */
+  const activeMode = () => (mode === 'stop' ? 'stop' : (pomo ? 'pomo' : 'timer'));
+
   function paintMode() {
-    [...modeSeg.children].forEach((b, i) => {
-      const id = modeBtns[i][0];
-      const on = mode === 'stop' ? id === 'stop' : id === (pomo ? 'pomo' : 'timer');
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-pressed', String(on));
+    const on = activeMode();
+    modeSeg.querySelectorAll('[data-mode]').forEach((b) => {
+      const selected = b.dataset.mode === on;
+      b.classList.toggle('is-on', selected);
+      b.setAttribute('aria-pressed', String(selected));
     });
-    /* A stopwatch has no length to choose; hide the hero instead of lying. */
-    const stopped = mode === 'stop';
-    hero.hidden = stopped;
-    lenRow.hidden = stopped;
+    /* A stopwatch has no length to choose; hide the whole control instead of
+       leaving an empty dial. */
+    lengthCard.hidden = mode === 'stop';
+    section.classList.toggle('is-stop', mode === 'stop');
     startLabel.textContent = startText();
     slideThumb(modeSeg);
   }
@@ -732,21 +731,25 @@ function setupScreen() {
     renderHost();
   }
 
+  /* One control, one surface: the number, its ± and the five presets are the
+     same decision, so they live in the same card. */
+  const lengthCard = el('div', { class: 'focus-length' }, hero, lenRow);
+
+  const section = el('section', { class: 'study' },
+    head,
+    meta,
+    modeSeg,
+    lengthCard,
+    ...(isNative ? [strictRow] : []),
+    tasksBlock,
+    el('div', { class: 'study-foot' }, startBtn),
+  );
+
   selectMin(min);
   paintMode();
   paintProjection();
 
-  return el('section', { class: 'study' },
-    head,
-    meta,
-    modeSeg,
-    hero,
-    lenRow,
-    ...(isNative ? [strictRow] : []),
-    attach,
-    taskPanel,
-    el('div', { class: 'study-foot' }, startBtn),
-  );
+  return section;
 }
 
 /* ---------- armed (intention) screen ---------- */

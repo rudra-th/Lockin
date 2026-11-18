@@ -6,10 +6,9 @@ import { Store } from '../store.js';
 import { Router } from '../router.js';
 import {
   el, todayKey, prettyDate, fmtMin, daysUntil, dateKey, addDays, clockLabel,
-  nextOccurrence, spanLabel, parseKey, DAYS,
+  nextOccurrence, parseKey, DAYS,
 } from '../util.js';
 import { svg } from '../icons.js';
-import { formatExamMonth } from '../exams.js';
 
 export function initHome(Router) {
   Router.register('/home', { mount, unmount });
@@ -76,6 +75,8 @@ function topBar() {
   if (p.photo) avatar.append(el('img', { src: p.photo, alt: '' }));
   else avatar.textContent = (p.name || 'You').trim().charAt(0).toUpperCase() || 'Y';
 
+  /* Plain text, not a pill: the exam is a fact, not a control that needs a
+     frame. The whole line is still one 44px-tall tap target. */
   const exam = el('button', {
     class: `home-exam-line${p.exam || p.examDate ? '' : ' is-empty'}`,
     type: 'button',
@@ -83,22 +84,21 @@ function topBar() {
     'aria-label': 'Exam countdown — edit in Settings',
   });
 
-  /* svg() returns markup; Node.append would make it literal text. el()'s
-     child handling parses it, so the icon goes through a span. */
-  const icon = () => el('span', { class: 'exam-ico', innerHTML: svg('target', 13) });
-
   if (!p.exam && !p.examDate) {
-    exam.append(icon(), el('span', {}, 'Set your exam date'));
+    exam.append(el('span', {}, 'Set your exam date'));
   } else {
     const days = p.examDate ? daysUntil(p.examDate) : null;
     const label = p.exam || 'Your exam';
     if (days == null) {
-      exam.append(icon(), el('span', {}, label), el('span', {}, '· add date'));
+      exam.append(el('span', {}, label), el('span', { class: 'exam-dot' }, '·'), el('span', {}, 'add date'));
     } else if (days < 0) {
-      exam.append(icon(), el('span', {}, label), el('span', {}, '· passed'));
+      exam.append(el('span', {}, label), el('span', { class: 'exam-dot' }, '·'), el('span', {}, 'passed'));
     } else {
-      const when = formatExamMonth(p.examDate).replace(/^[≈·]\s*/, '');
-      exam.append(icon(), el('span', { class: 'exam-name' }, label), el('b', {}, days === 0 ? 'today' : `${days}d`), el('span', {}, `· ${when}`));
+      exam.append(
+        el('span', { class: 'exam-name' }, label),
+        el('span', { class: 'exam-dot' }, '·'),
+        el('b', {}, days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'}`),
+      );
     }
   }
 
@@ -119,7 +119,7 @@ function heroCard() {
   const suggested = Store.state.settings.pomo?.focus || 25;
 
   const num = el('b', {}, fmtMin(Store.focusMinutesOn(todayKey())));
-  const goalLabel = el('span', {}, goal ? `/ ${fmtMin(goal)}` : 'focused');
+  const goalLabel = el('span', {}, goal ? `of ${fmtMin(goal)}` : 'focused');
   const fill = el('i', { style: 'width:0%' });
   const track = el('div', { class: 'hero-track' }, fill);
   const note = el('p', { class: 'hero-note' });
@@ -132,19 +132,22 @@ function heroCard() {
     el('div', { class: 'hero-num' }, num, goalLabel),
     track,
     note,
-    el('div', { class: 'hero-actions' },
-      el('button', {
-        class: 'btn btn-primary btn-block',
-        onclick: () => Router.go(isLive() ? '/focus' : `/focus?min=${suggested}&mode=timer`),
-      }, svg(isLive() ? 'play' : 'lock', 17), isLive() ? 'Back to the room' : `Start ${suggested} minute${suggested === 1 ? '' : 's'}`),
-    ),
   );
+
+  /* The one primary action lives on the page, not inside the reading surface:
+     a button in a card reads as a setting, and two nested surfaces for one
+     tap is a box too many. */
+  const action = el('button', {
+    class: 'btn btn-primary btn-block home-primary',
+    onclick: () => Router.go(isLive() ? '/focus' : `/focus?min=${suggested}&mode=timer`),
+  }, svg(isLive() ? 'play' : 'lock', 17),
+    isLive() ? 'Back to the room' : `Start ${suggested} minute${suggested === 1 ? '' : 's'}`);
 
   function update(min, nowLive) {
     const g = Store.goalToday();
     const pct = g ? Math.round(clamp01(min / g) * 100) : 0;
     num.textContent = fmtMin(min);
-    goalLabel.textContent = g ? `/ ${fmtMin(g)}` : 'focused';
+    goalLabel.textContent = g ? `of ${fmtMin(g)}` : 'focused';
     fill.style.width = `${g ? pct : 0}%`;
     track.setAttribute('aria-label', g ? `${pct}% of ${fmtMin(g)}` : `${fmtMin(min)} focused`);
     card.classList.toggle('is-met', Boolean(g) && min >= g);
@@ -153,18 +156,18 @@ function heroCard() {
     if (!min && !g) {
       note.textContent = 'Set a daily target in You.';
     } else if (!min) {
-      note.textContent = `${fmtMin(g)} to go.`;
+      note.textContent = `${fmtMin(g)} to go`;
     } else if (g && min >= g) {
-      note.textContent = `${fmtMin(min - g)} over target.`;
+      note.textContent = `${fmtMin(min - g)} over target`;
     } else if (g) {
-      note.textContent = `${fmtMin(Math.max(0, g - min))} to go · ${pct}%`;
+      note.textContent = `${fmtMin(Math.max(0, g - min))} to go`;
     } else {
       note.textContent = 'One session at a time.';
     }
   }
 
   update(Store.focusMinutesOn(todayKey()), isLive());
-  return { node: card, update };
+  return { node: card, action, update };
 }
 
 /* ---------- the next block ---------- */
@@ -216,7 +219,10 @@ function nextBlock() {
       kicker.textContent = 'Next up';
       kicker.classList.remove('is-now');
       name.textContent = s.name;
-      meta.textContent = `${spanLabel(s)} · ${untilLabel(next.start - now)}`;
+      /* The start time is already in the time column; the row states the
+         length and how far away it is, not the same clock twice. */
+      const mins = Math.max(1, Math.round((next.end - next.start) / 60000));
+      meta.textContent = `${fmtMin(mins)} · ${untilLabel(next.start - now)}`;
     }
   }
 
@@ -274,6 +280,7 @@ function paint(host, animate = true) {
   host.append(el('section', { class: `home${animate ? ' view-anim' : ''}` },
     topBar(),
     hero.node,
+    hero.action,
     next.node,
     weekStrip(),
   ));

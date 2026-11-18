@@ -3664,15 +3664,15 @@ body[data-mode='onboard'] #view {
 .ctl-pointer .ctl-lede { margin: -2px 0 16px; }
 .ctl-pointer .btn { min-height: 48px; }
 
-/* schedule: one pause switch above the blocks */
+/* schedule: one pause switch under the next-block card */
+.sched-hero-card { margin-bottom: 0; }
 .sched-master {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
-  padding-top: 15px;
-  border-top: 1px solid var(--line);
+  padding: 8px 0 0;
 }
+.sched-master-label { color: var(--tx-2); font-size: 13px; }
 .sched-row { padding: 14px; gap: 12px; }
 .sched-row-main { min-height: 46px; }
 .sched-row-txt b { font-size: 15px; }

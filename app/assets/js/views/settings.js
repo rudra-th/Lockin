@@ -2,7 +2,7 @@
 
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
-import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate } from '../util.js';
+import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint, accountAvatar } from '../ui.js';
 import { tryInstall } from '../install.js';
@@ -49,17 +49,84 @@ const SECTIONS = [
   { id: 'about', label: 'About & updates', icon: 'refresh' },
 ];
 
+/* Monday first, the order the rows read in. */
+const TARGET_DAY_LABELS = [
+  ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'],
+  ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday'],
+];
+
+/* A short ladder of sensible targets. Anything outside it is still reachable
+   with the everyday stepper, which is the number most days use. */
+const TARGET_CHOICES = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+
+function pickDayTarget(key, label, done) {
+  const rule = Store.goalRule();
+  const current = rule?.days?.[key] || 0;
+  openSheet(`${label} target`, (close) => [
+    el('div', { class: 'target-opts' },
+      el('button', {
+        class: `target-opt${current ? '' : ' is-on'}`, type: 'button',
+        onclick: () => { Store.setGoalWeek(key, 0); close(); done(); },
+      }, 'Same as every day'),
+      TARGET_CHOICES.map((min) => el('button', {
+        class: `target-opt${current === min ? ' is-on' : ''}`, type: 'button',
+        onclick: () => { Store.setGoalWeek(key, min); close(); done(); },
+      }, fmtMin(min))),
+    ),
+  ]);
+}
+
 function targetCard() {
+  const rows = [];
+  const list = el('div', { class: 'tgt-days', hidden: true });
+  const summary = el('span', { class: 'tgt-sum' });
+  const caret = el('span', { class: 'tgt-go', innerHTML: svg('caret', 14) });
+
+  const paint = () => {
+    const rule = Store.goalRule();
+    let differ = 0;
+    for (const row of rows) {
+      const min = rule?.days?.[row.key] || 0;
+      if (min) differ += 1;
+      row.value.textContent = min ? fmtMin(min) : 'Same';
+      row.value.classList.toggle('is-same', !min);
+    }
+    summary.textContent = differ
+      ? `${differ} day${differ === 1 ? '' : 's'} set`
+      : 'Same every day';
+  };
+
+  for (const [key, label] of TARGET_DAY_LABELS) {
+    const value = el('span', { class: 'tgt-val' });
+    rows.push({ key, value });
+    list.append(el('button', {
+      class: 'tgt-row', type: 'button',
+      onclick: () => pickDayTarget(key, label, paint),
+    }, el('span', { class: 'tgt-day' }, label), value, el('span', { class: 'tgt-go', innerHTML: svg('chevR', 14) })));
+  }
+
+  const toggle = el('button', {
+    class: 'tgt-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'tgt-days',
+    onclick: () => {
+      list.hidden = !list.hidden;
+      toggle.setAttribute('aria-expanded', String(!list.hidden));
+      caret.classList.toggle('is-open', !list.hidden);
+    },
+  }, el('span', { class: 'tgt-toggle-label' }, 'Vary by day'), summary, caret);
+  list.id = 'tgt-days';
+
+  paint();
+
   return el('div', { class: 'card' },
     el('h2', {}, 'Daily target'),
     setrow('Focus target',
-      'The ring you fill each day. A day counts when it reaches the target that was set on that day.',
+      'The number to reach on a normal day.',
       stepper(
-        () => Store.goalToday(),
-        (v) => Store.setGoal(v),
+        () => Store.state.settings.goalMin,
+        (v) => { Store.setGoal(v); paint(); },
         { lo: 15, hi: 600, step: 15, fmt: fmtMin })),
-    el('p', { class: 'tiny', style: 'margin:10px 0 0' },
-      'Changing the target applies from today onward — past days keep the bar they were measured against.'),
+    toggle,
+    list,
   );
 }
 
@@ -74,7 +141,7 @@ function addFocusCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Add focus time'),
     el('p', { class: 'tiny', style: 'margin:0 0 12px' },
-      'Studied without the clock? Add those minutes to a day. They count toward the target, the streak, Progress and sync.'),
+      'Studied without the clock? Add the minutes to a day.'),
     el('button', {
       class: 'btn btn-subtle btn-block', type: 'button',
       onclick: () => openAddFocusSheet(),
@@ -131,8 +198,6 @@ function openAddFocusSheet() {
         class: 'btn btn-primary btn-block', type: 'button', style: 'margin-top:12px',
         onclick: submit,
       }, 'Add minutes'),
-      el('p', { class: 'tiny', style: 'margin:10px 0 0' },
-        'It lands in your history as one session. Nothing else changes.'),
     ];
   });
 }
@@ -158,12 +223,11 @@ function pomoCard() {
 function deviceBasicsCard() {
   const s = Store.state.settings;
   return el('div', { class: 'card' },
-    el('h2', {}, 'Screen & alerts'),
     setrow('Keep screen awake',
-      'Screen Wake Lock during focus sessions — the phone stays awake while you study.',
+      'The screen stays on during a session.',
       toggle(() => s.wakelock, () => Store.set((st) => { st.settings.wakelock = !st.settings.wakelock; }))),
     setrow('Session notifications',
-      'A system notification and a buzz when a round completes (asks your browser for permission first time).',
+      'A notification and a buzz when a round ends.',
       toggle(() => s.notifs, () => {
         Store.set((st) => { st.settings.notifs = !st.settings.notifs; });
         if (Store.state.settings.notifs && 'Notification' in window && Notification.permission === 'default') {
@@ -171,13 +235,13 @@ function deviceBasicsCard() {
         }
       })),
     setrow('Daily target check-in',
-      'One quiet nudge a day telling you how much is left to hit today’s target. It never counts a miss — it just shows the gap.',
+      'One quiet nudge a day, only while the target is still short.',
       toggle(() => s.nudge, () => {
         Store.set((st) => { st.settings.nudge = !st.settings.nudge; });
         if (Store.state.settings.nudge) ensureAlarmPermission();
       })),
     setrow('Check-in time',
-      'When the daily nudge arrives. Only fires while there is still a target left to reach.',
+      'When that nudge arrives.',
       stepper(
         () => Store.state.settings.nudgeAt,
         (v) => Store.set((st) => { st.settings.nudgeAt = v; }),
@@ -190,24 +254,24 @@ function alarmsCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Schedule alarms'),
     setrow('Ring at block start',
-      'A full-screen alarm, a system notification and a chime when a scheduled block begins.',
+      'An alarm, notification and chime when a block begins.',
       toggle(() => s.scheduleAlarms, () => {
         Store.set((st) => { st.settings.scheduleAlarms = !st.settings.scheduleAlarms; });
         if (Store.state.settings.scheduleAlarms) ensureAlarmPermission();
       })),
     setrow('Default reminder',
-      'New blocks remind you this many minutes before they start — with how much is left to today’s target. Each block can override it.',
+      'New blocks remind you this many minutes before they start.',
       stepper(() => Store.state.settings.remindDefault,
         (v) => Store.set((st) => { st.settings.remindDefault = v; }),
         { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min before`) })),
     setrow('Alarm sound',
-      'Three soft notes at the start, one at the reminder.',
+      'Three notes at the start.',
       toggle(() => s.alarmSound, () => Store.set((st) => { st.settings.alarmSound = !st.settings.alarmSound; }))),
     setrow('Vibrate',
-      'A short pattern on phones that support it.',
+      'A short pattern on supported phones.',
       toggle(() => s.alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
     el('p', { class: 'tiny', style: 'margin:12px 0 0' },
-      'The web build rings while Lockin is open. The Android build adds exact alarms that ring when it is closed.'),
+      'The web build rings while Lockin is open. Android also rings when it is closed.'),
   );
 }
 
@@ -355,7 +419,9 @@ function lookCard() {
     }, t)));
   function sync() {
     const now = Store.state.settings.theme || 'dark';
-    [...seg.children].forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.theme === now)));
+    seg.querySelectorAll('[data-theme]').forEach((c) => {
+      c.setAttribute('aria-pressed', String(c.dataset.theme === now));
+    });
     slideThumb(seg);
   }
   slideThumb(seg);
@@ -367,29 +433,64 @@ function lookCard() {
 
 /* ---------- profile (name, exam and date from the opening film) ---------- */
 
-function profileCard() {
+/* The hub shows who you are as one row; the fields live in a sheet, because
+   they are edited twice a year, not every visit. */
+function openProfile(paint) {
   const p = Store.state.profile || { name: '', exam: '', examDate: '' };
   const nameInp = el('input', { class: 'inp', maxlength: 24, value: p.name, autocomplete: 'off', spellcheck: 'false' });
   const examInp = el('input', { class: 'inp', maxlength: 28, value: p.exam, autocomplete: 'off', spellcheck: 'false' });
   const dateInp = el('input', { class: 'inp', type: 'date', value: p.examDate || '' });
-  const save = el('button', {
-    class: 'btn btn-subtle btn-block', style: 'margin-top:8px',
-    onclick: () => {
-      const exam = examInp.value.trim();
-      const cat = examByName(exam);
-      Store.setProfile(nameInp.value, exam, dateInp.value,
-        cat ? cat.id : (exam ? 'custom' : ''));
-      hint('Profile saved.');
-    },
-  }, svg('check', 16), 'Save profile');
-  return el('div', { class: 'card' },
-    el('h2', {}, 'Profile'),
-    el('div', { class: 'fields' },
-      el('label', { class: 'field' }, el('span', {}, 'Name'), nameInp),
-      el('label', { class: 'field' }, el('span', {}, 'Target exam'), examInp),
-      el('label', { class: 'field' }, el('span', {}, 'Approx. exam date'), dateInp),
-    ),
-    save,
+
+  openSheet('Profile', (close) => [
+    el('label', { class: 'field' }, el('span', {}, 'Name'), nameInp),
+    el('label', { class: 'field' }, el('span', {}, 'Target exam'), examInp),
+    el('label', { class: 'field' }, el('span', {}, 'Approx. exam date'), dateInp),
+    el('button', {
+      class: 'btn btn-primary btn-block', type: 'button', style: 'margin-top:14px',
+      onclick: () => {
+        const exam = examInp.value.trim();
+        const cat = examByName(exam);
+        Store.setProfile(nameInp.value, exam, dateInp.value, cat ? cat.id : (exam ? 'custom' : ''));
+        paint();
+        close();
+        hint('Profile saved.');
+      },
+    }, 'Save profile'),
+  ]);
+}
+
+function profileMeta(p) {
+  if (!p.exam) return 'Name, exam and date';
+  const days = p.examDate ? daysUntil(p.examDate) : null;
+  return `${p.exam}${days != null && days >= 0 ? ` · ${days} days` : ''}`;
+}
+
+function initialsOf(name) {
+  const text = String(name || '').trim();
+  if (!text) return '?';
+  return text.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+}
+
+function profileRow() {
+  const ava = el('span', { class: 'you-ava' });
+  const name = el('b', {});
+  const meta = el('span', {});
+
+  const paint = () => {
+    const p = Store.state.profile || {};
+    ava.textContent = initialsOf(p.name);
+    name.textContent = p.name || 'Your profile';
+    meta.textContent = profileMeta(p);
+  };
+  paint();
+
+  return el('button', {
+    class: 'menu-row you-row', type: 'button',
+    onclick: () => openProfile(paint),
+  },
+    ava,
+    el('span', { class: 'menu-txt' }, name, meta),
+    el('span', { class: 'tgt-go', innerHTML: svg('chevR', 14) }),
   );
 }
 
@@ -696,22 +797,15 @@ function menuRow(meta, target) {
 }
 
 function hub() {
-  const p = Store.state.profile || {};
-  const rows = [
-    ...SECTIONS.map((meta) => menuRow(meta, `/settings?section=${meta.id}`)),
-  ];
+  const rows = SECTIONS.map((meta) => menuRow(meta, `/settings?section=${meta.id}`));
   /* Progress is a record, not a lever — a direct link, not a settings screen. */
   rows.splice(2, 0, menuRow({ label: 'Progress', icon: 'chart' }, '/progress'));
 
   return el('section', { class: 'view-anim' },
     el('header', { class: 'app-head' },
-      el('div', { class: 'grow' },
-        el('h1', {}, 'You'),
-        el('div', { class: 'sub' },
-          p.name ? `${p.name}${p.exam ? ` · ${p.exam}` : ''}` : 'Profile, app and data.'),
-      ),
+      el('div', { class: 'grow' }, el('h1', {}, 'You')),
     ),
-    profileCard(),
+    profileRow(),
     el('div', { class: 'menu' }, rows),
     lookCard(),
     el('p', { class: 'tiny', style: 'text-align:center;margin:20px 0 0' },

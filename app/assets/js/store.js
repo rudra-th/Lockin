@@ -1,8 +1,8 @@
 import { todayKey, addDays, normalizeSchedule } from './util.js';
 import { isTrial, TRIAL_KEY, trialSeed } from './trial.js';
 import {
-  DEFAULT_GOAL_MIN, normalizeGoalHistory, goalFor as goalAt, dayGoalMet,
-  goalStreak, targetDays, setGoalOn, minutesLeft,
+  DEFAULT_GOAL_MIN, normalizeGoalHistory, normalizeGoalRule, goalForDay,
+  dayGoalMet, goalStreak, targetDays, setGoalOn, minutesLeft, freezeGoalRule,
 } from '../../core/goal.js';
 import { DEFAULT_NUDGE_AT } from '../../core/notify.js';
 
@@ -51,6 +51,7 @@ function blankState() {
       notifs: false,
       goalMin: DEFAULT_GOAL_MIN,
       goalHistory: [{ day: todayKey(), min: DEFAULT_GOAL_MIN }],
+      goalRule: null, // weekday targets, dated; null = every day is the same
       nudge: true,
       nudgeAt: DEFAULT_NUDGE_AT,
       scheduleAlarms: true,
@@ -146,6 +147,8 @@ function migrate(raw) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
   raw.settings.goalHistory = normalizeGoalHistory(raw.settings.goalHistory, createdDay, goalMin);
+  /* v1.24: weekday targets, dated from the day they were written. */
+  raw.settings.goalRule = normalizeGoalRule(raw.settings.goalRule, createdDay);
 
   /* v1.4: recurring schedule blocks with per-block alarms. */
   raw.schedules = (Array.isArray(raw.schedules) ? raw.schedules : [])
@@ -398,9 +401,19 @@ const Store = {
     return this.state.settings.goalHistory || [];
   },
 
+  /** The weekday rule, or null when every day shares one number. */
+  goalRule() {
+    return this.state.settings.goalRule || null;
+  },
+
   /** Target in force on a day (defaults to today). */
   goalFor(day = todayKey()) {
-    return goalAt(this.goalHistory(), day, this.state.settings.goalMin || DEFAULT_GOAL_MIN);
+    return goalForDay(
+      day,
+      this.goalRule(),
+      this.goalHistory(),
+      this.state.settings.goalMin || DEFAULT_GOAL_MIN,
+    );
   },
 
   /** Today's target — the number the ring and the nudge use. */
@@ -417,11 +430,17 @@ const Store = {
   },
 
   goalStreak(day = todayKey()) {
-    return goalStreak(day, (d) => this.focusMinutesOn(d), this.goalHistory(), this.state.settings.goalMin || DEFAULT_GOAL_MIN);
+    return goalStreak(
+      day, (d) => this.focusMinutesOn(d), this.goalHistory(),
+      this.state.settings.goalMin || DEFAULT_GOAL_MIN, this.goalRule(),
+    );
   },
 
   targetDaysBetween(days) {
-    return targetDays(days, (d) => this.focusMinutesOn(d), this.goalHistory(), this.state.settings.goalMin || DEFAULT_GOAL_MIN);
+    return targetDays(
+      days, (d) => this.focusMinutesOn(d), this.goalHistory(),
+      this.state.settings.goalMin || DEFAULT_GOAL_MIN, this.goalRule(),
+    );
   },
 
   /** Change the target from today onward; past days keep their own bar. */
@@ -430,6 +449,24 @@ const Store = {
     this.set((s) => {
       s.settings.goalMin = Math.max(1, Math.min(1440, Math.round(Number(min) || DEFAULT_GOAL_MIN)));
       s.settings.goalHistory = setGoalOn(s.settings.goalHistory, day, s.settings.goalMin);
+    });
+  },
+
+  /**
+   * Change one weekday's target (0 = same as every day). The days the old rule
+   * already covered are frozen into the history first, so moving the rule can
+   * never rewrite a bar that was already measured.
+   */
+  setGoalWeek(key, min) {
+    const day = todayKey();
+    this.set((s) => {
+      const rule = s.settings.goalRule || null;
+      s.settings.goalHistory = freezeGoalRule(
+        s.settings.goalHistory, rule, day, s.settings.goalMin || DEFAULT_GOAL_MIN,
+      );
+      const days = { ...(rule?.days || {}) };
+      days[key] = Math.max(0, Math.min(1440, Math.round(Number(min) || 0)));
+      s.settings.goalRule = normalizeGoalRule({ from: day, days });
     });
   },
 

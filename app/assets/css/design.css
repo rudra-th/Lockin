@@ -430,6 +430,77 @@ h1 {
 .stepper-btn:active { background: var(--panel-3); }
 .stepper-val { min-width: 56px; text-align: center; font: 500 13px/1 var(--font-mono); }
 
+/* ---------- weekday targets ---------- */
+
+/* A disclosure, not a second card: seven rows live inside the one they
+   belong to. */
+.tgt-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tx);
+  font: 500 15px/1.2 var(--font-sans);
+  text-align: left;
+}
+
+.tgt-toggle-label { flex: 1; }
+.tgt-sum { color: var(--tx-3); font: 400 12px/1 var(--font-mono); }
+.tgt-go { display: inline-flex; color: var(--tx-3); transition: transform 200ms var(--ease-inout); }
+.tgt-toggle .tgt-go.is-open { transform: rotate(180deg); }
+
+.tgt-days {
+  margin-top: 2px;
+  border-top: 1px solid var(--line);
+}
+
+.tgt-days[hidden] { display: none; }
+
+.tgt-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--tx-2);
+  font: 400 14px/1 var(--font-sans);
+  text-align: left;
+}
+
+.tgt-row:last-child { border-bottom: 0; }
+.tgt-row:active { opacity: 0.6; }
+.tgt-day { flex: 1; }
+.tgt-val { font: 500 13px/1 var(--font-mono); color: var(--tx); }
+.tgt-val.is-same { color: var(--tx-3); font-family: var(--font-sans); font-size: 12px; font-weight: 400; }
+
+/* The picker sheet: a plain grid of numbers, no prose. */
+.target-opts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.target-opt {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--tx-2);
+  font: 500 15px/1 var(--font-mono);
+}
+
+.target-opt.is-on { border-color: var(--acc); color: var(--acc); background: var(--acc-dim); }
+.target-opt:first-child { grid-column: 1 / -1; font-family: var(--font-sans); font-size: 14px; }
+
 /* ---------- menu (You hub) ---------- */
 
 .menu {
@@ -470,6 +541,22 @@ h1 {
 .menu-txt b { display: block; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
 .menu-txt span { display: block; margin-top: 2px; color: var(--tx-3); font-size: 12px; }
 .menu-go { flex: none; color: var(--tx-3); display: grid; place-items: center; }
+
+/* The identity row: who this record belongs to, one tap from its fields. */
+.you-row { margin-bottom: 14px; }
+.you-ava {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--tx-2);
+  font: 600 12px/1 var(--font-sans);
+  letter-spacing: 0.02em;
+}
 
 .backrow {
   display: inline-flex;
@@ -530,42 +617,42 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-top: 2px;
-  padding: 6px 10px 6px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
   background: transparent;
-  color: var(--tx-2);
-  font: 500 12px/1 var(--font-sans);
+  color: var(--tx-3);
+  font: 400 13px/1.2 var(--font-sans);
+  text-align: left;
 }
 
-/* The chip stays 27px tall; its target reaches 44px without moving the layout. */
+/* A 13px line still needs a 44px thumb target; the hit area grows, the
+   layout does not. */
 .home-exam-line::after {
   content: '';
   position: absolute;
-  inset: -10px 0;
+  inset: -14px 0;
 }
 
-.home-exam-line svg { width: 13px; height: 13px; color: var(--acc); }
-.home-exam-line .exam-ico { display: inline-flex; }
-.home-exam-line b { color: var(--tx); font-weight: 600; }
-/* Let the exam name give way first so the chip stays on one line at 375px. */
-.home-exam-line .exam-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-exam-line b { color: var(--tx-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.home-exam-line .exam-dot { color: var(--line-3); }
+/* Let the exam name give way first so the line stays on one row at 375px. */
+.home-exam-line .exam-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-2); }
 .home-exam-line > span, .home-exam-line > b { white-space: nowrap; }
-.home-exam-line.is-empty { border-style: dashed; color: var(--tx-3); }
+.home-exam-line.is-empty { color: var(--tx-3); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-3); }
 
+/* The hero is a page, not a card: the numeral is the surface. */
 .hero {
-  padding: 22px 20px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  background: var(--panel);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .hero-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .hero-label {
-  font: 600 12px/1 var(--font-sans);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--font-sans);
+  letter-spacing: 0;
   color: var(--tx-3);
 }
 
@@ -591,6 +678,9 @@ h1 {
 .hero-num b {
   font: 500 58px/0.95 var(--font-mono);
   letter-spacing: -0.055em;
+  /* Geist Mono's space is a full character; a display figure needs less. */
+  word-spacing: -0.22em;
+  font-variant-numeric: tabular-nums;
   color: var(--tx);
 }
 
@@ -612,58 +702,67 @@ h1 {
 }
 
 .hero.is-met .hero-track i { background: var(--good); }
-.hero-note { margin: 12px 0 0; color: var(--tx-2); font-size: 12px; line-height: 1.45; }
-.hero-actions { margin-top: 16px; }
+.hero-note { margin: 12px 0 0; color: var(--tx-3); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 
-/* next block */
+/* The page's one primary action, directly under the number it acts on. */
+.home-primary { margin-top: -6px; }
+
+/* next block — a hairline row, not a card */
 .next {
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 14px;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
+  padding: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
   text-align: left;
   color: var(--tx);
+  transition: opacity 140ms var(--ease);
 }
 
-.next:active { background: var(--panel-2); }
+.next:active { opacity: 0.55; }
 
 .next-time {
   flex: none;
   min-width: 58px;
+  margin-top: 1px;
   font: 500 12px/1.15 var(--font-mono);
-  color: var(--tx-2);
+  color: var(--tx-3);
   font-variant-numeric: tabular-nums;
 }
 
-.next-time b { display: block; color: var(--tx); font-weight: 600; }
+.next-time b { display: block; color: var(--tx-2); font-weight: 500; }
 .next-body { flex: 1; min-width: 0; }
-.next-kicker { font: 600 12px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tx-3); }
+.next-kicker { font: 500 12px/1 var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tx-3); }
 .next-kicker.is-now { color: var(--good); }
-.next-name { display: block; margin-top: 5px; font-size: 16px; font-weight: 500; letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.next-meta { display: block; margin-top: 3px; font: 400 12px/1.3 var(--font-mono); color: var(--tx-3); }
-.next-go { flex: none; color: var(--tx-3); }
+.next-name { display: block; margin-top: 8px; font-size: 16px; font-weight: 500; letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-meta { display: block; margin-top: 4px; font: 400 12px/1.3 var(--font-mono); color: var(--tx-3); }
+.next-go { flex: none; margin-top: 12px; color: var(--tx-3); }
 .next-go svg { width: 17px; height: 17px; }
 .next.is-empty .next-name { color: var(--tx-2); font-weight: 400; }
 
-/* week strip */
+/* week strip — also a row */
 .week {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 16px 18px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
   background: transparent;
   text-align: left;
   color: var(--tx);
+  transition: opacity 140ms var(--ease);
 }
 
+.week:active { opacity: 0.6; }
+
 .week-head { display: flex; align-items: center; justify-content: space-between; }
-.week-head b { font: 600 12px/1 var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tx-3); }
+.week-head b { font: 500 12px/1 var(--font-sans); letter-spacing: 0; color: var(--tx-3); }
 .week-head span { font: 500 12px/1 var(--font-mono); color: var(--tx-2); }
 
 .week-bars {
@@ -688,12 +787,15 @@ h1 {
   width: 100%;
   min-height: 3px;
   border-radius: 4px;
-  background: var(--panel-3);
+  background: color-mix(in srgb, var(--tx) 11%, transparent);
   align-self: end;
 }
+/* Today is the only bar that gets the accent; target state is already stated
+   by the hero, so the other days stay monochrome. */
 .week-day.is-today .week-fill { background: var(--acc); }
-.week-day.is-met .week-fill { background: color-mix(in srgb, var(--acc) 62%, var(--panel-3)); }
-.week-day span { font: 500 12px/1 var(--font-sans); color: var(--tx-3); text-align: center; }
+.week-day.is-met .week-fill { background: color-mix(in srgb, var(--tx) 26%, transparent); }
+.week-day.is-today.is-met .week-fill { background: var(--acc); }
+.week-day span { font: 500 11px/1 var(--font-sans); color: var(--tx-3); text-align: center; }
 .week-day.is-today span { color: var(--tx); }
 
 /* ---------- focus ---------- */
@@ -716,21 +818,54 @@ h1 {
 }
 .focus-meta b { color: var(--tx-2); font-weight: 500; }
 
-/* The length is the hero: one number, two steppers, no decorative ring. */
+/* The length is the hero: one number, two steppers, five presets, one card. */
+.focus-length {
+  display: flex;
+  /* Content height, not stretched: leftover height belongs to the page, not
+     inside the control. */
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  margin: 0 0 14px;
+  padding: 20px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--panel);
+}
+
+/* Tasks: the second job on this screen, visible instead of hidden behind a
+   disclosure. */
+.focus-tasks {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* Stopwatch: no length card, so the tasks follow the mode switch directly and
+   the divider that separated them has nothing to separate. */
+.study.is-stop .focus-tasks { padding-top: 0; border-top: 0; }
+
+.focus-tasks-head {
+  margin: 0;
+  color: var(--tx-3);
+  font: 500 12px/1 var(--font-sans);
+}
+
+.task-pick { flex-wrap: wrap; overflow: visible; }
+.focus-tasks .addtask { margin: 0; }
+
+.focus-length[hidden] { display: none; }
+
 .focus-hero {
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
   gap: 6px;
-  padding: 16px 10px;
-  margin: 0 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
+  padding: 0;
+  margin: 0;
 }
-
-.focus-hero[hidden],
-.len-row[hidden] { display: none; }
 
 .focus-hero-mid { min-width: 0; text-align: center; }
 
@@ -773,12 +908,12 @@ h1 {
 .len-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  margin-bottom: 16px;
+  gap: 6px;
+  margin: 0;
 }
 
 .len {
-  min-height: 44px;
+  min-height: 40px;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
@@ -790,15 +925,18 @@ h1 {
 }
 .len.is-on { border-color: var(--line-2); color: var(--acc); }
 
+/* The attach row and the strict row are rows, not cards: the length control is
+   the only raised surface on this screen. */
 .strict-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-  margin-bottom: 10px;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  margin-bottom: 0;
 }
 
 .strict-row.is-on { border-color: color-mix(in srgb, var(--acc) 40%, var(--line)); }
@@ -826,13 +964,13 @@ h1 {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  padding: 15px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
   background: transparent;
   color: var(--tx-2);
   font: 500 13px/1.2 var(--font-sans);
-  margin-bottom: 10px;
 }
 
 .attach-row .ar-act { display: inline-flex; align-items: center; gap: 5px; color: var(--tx-3); }

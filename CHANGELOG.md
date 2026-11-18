@@ -3,6 +3,29 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.24.0 — 2026-11-18
+
+### Quiet
+
+- **Less furniture, same app.** Home is one page instead of three stacked cards:
+  the number is the surface, the start button sits under it, and next-up and the
+  week are hairline rows. Nothing on a screen competes with its one action.
+- **The focus screen is one control.** The number, its ±, and the five presets
+  live in the same card. Stopwatch mode drops the card entirely, because a
+  stopwatch has no length to choose.
+- **Tasks are on the screen.** The collapsed "Attach" row is gone; today's
+  tasks and the add field sit under the length, where you can see them.
+- **Targets can differ by weekday.** One everyday number, plus a **Vary by day**
+  disclosure with seven rows. Days before the change are frozen first, so a
+  target you set weeks ago never moves.
+- **Settings says less.** Rows explain themselves; the paragraphs that repeated
+  them are gone. Your profile is one row on the You screen, edited in a sheet.
+- **The schedule switch left the next-block card**, where it never belonged, and
+  now sits under it as the page-level control it is.
+- **Fixed:** the Timer / Pomodoro / Stopwatch switch did nothing after the first
+  paint — the sliding thumb shifted the button indexes and a tap threw before it
+  could repaint. Same class of bug fixed in Settings → Theme.
+
 ## 1.23.0 — 2026-11-18
 
 ### Lockin says when Lockin has moved on

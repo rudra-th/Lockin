@@ -198,10 +198,7 @@ function mount(host) {
 
   host.append(el('section', { class: 'view-anim stagger' },
     el('div', { class: 'app-head' },
-      el('div', { class: 'grow' },
-        el('h1', {}, 'Phone'),
-        el('div', { class: 'sub' }, 'Your phone, on your terms.'),
-      ),
+      el('div', { class: 'grow' }, el('h1', {}, 'Phone')),
       isNative
         ? el('button', {
           class: 'iconbtn', 'aria-label': 'Refresh device state',
@@ -337,7 +334,7 @@ function phoneHero() {
         el('span', {}, demo ? 'Demo data' : average ? `avg ${fmtDur(average)}` : '')),
       el('div', { class: 'most-head' },
         el('b', {}, 'Most used'),
-        el('span', {}, demo ? 'Demo' : 'Today')),
+        el('span', {}, 'Today')),
       most,
     );
   }
