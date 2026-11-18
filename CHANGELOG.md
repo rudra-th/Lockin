@@ -3,6 +3,41 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.22.0 — 2026-11-18
+
+### The widgets stop going stale
+
+- **They keep facts, not answers.** The old snapshot stored a countdown and a
+  "next block" string, so a widget could only be right on the day the app last
+  ran. The app now stores the day it measured, the exam *date*, seven days of
+  rows, fourteen days of block instants and the weekday targets — and Android
+  does the arithmetic when it draws. Set an exam thirty days out and the widget
+  counts down whether or not Lockin is ever opened again.
+- **Midnight rolls over on the home screen.** A one-shot alarm at 00:01 redraws
+  every widget and re-arms itself, exact when the system allows it and inexact
+  otherwise — no new permission is ever requested for it. Manual clock changes
+  and timezone changes redraw too, and a 30-minute period stays as a backstop.
+- **The schedule flips at the real start time.** Two weeks of absolute block
+  instants are stored, so a 16:30 block becomes "next" at 16:30, and when the
+  lookahead runs out the card says *Open Lockin* instead of inventing one.
+- **The week widget follows the window,** not the day the app last wrote: it
+  sums the last seven days and counts the days that reached the target in force
+  on each of them.
+- **The Quick Settings tile** reads the same resolved facts, so its subtitle is
+  today's, not last week's.
+- **Upgrading over 1.19.x is safe.** An older snapshot has answers but no facts;
+  every surface falls back to those answers until the app is opened once.
+- Ten JVM tests cover the new date math — epoch days, leap days, midnight
+  boundaries, weekday targets and snapshot resolution.
+
+### Small surfaces
+
+- The exam ring on Plan is calmer: the hour ticks and the glow are gone, the
+  strokes are thinner, and the centre shows only the time — the next block is
+  already named in the row below it.
+- One back affordance on Screen time instead of two.
+- Seven-day chart bars keep rounded caps at every height.
+
 ## 1.20.0 — 2026-11-18
 
 ### Type that reads, motion that answers

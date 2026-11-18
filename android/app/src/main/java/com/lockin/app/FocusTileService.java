@@ -55,7 +55,8 @@ public class FocusTileService extends TileService {
         if (tile == null) return;
 
         WidgetStore.Snapshot snapshot = WidgetStore.read(this);
-        boolean live = snapshot.live(System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        boolean live = snapshot.live(now);
 
         tile.setState(live ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.setLabel(getString(R.string.tile_label));
@@ -64,13 +65,13 @@ public class FocusTileService extends TileService {
             String detail;
             if (live) {
                 detail = getString(R.string.tile_live);
-            } else if (snapshot.met()) {
-                detail = WidgetStore.duration(snapshot.minutes) + " · " + getString(R.string.widget_met);
+            } else if (snapshot.met(now)) {
+                detail = WidgetStore.duration(snapshot.minutesToday(now)) + " · " + getString(R.string.widget_met);
             } else if (snapshot.updatedAt == 0) {
                 detail = getString(R.string.tile_empty);
             } else {
-                detail = WidgetStore.duration(snapshot.minutes) + " of "
-                        + WidgetStore.duration(snapshot.goal);
+                detail = WidgetStore.duration(snapshot.minutesToday(now)) + " of "
+                        + WidgetStore.duration(snapshot.goalToday(now));
             }
             tile.setSubtitle(detail);
         }

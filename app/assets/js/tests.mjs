@@ -34,6 +34,7 @@ import {
   SHORTS_SURFACES, shortSurface, isShortsUrl, surfaceForDomain, shortsFilters,
 } from '../../core/shorts.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
+import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
 
 /**
  * Run the suite against a reporter: { group(name), ok(name), bad(name, err) }.
@@ -299,6 +300,53 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     ];
     const mins = { '2026-05-31': 90, '2026-06-01': 90, '2026-06-02': 120 };
     eq(targetDays(Object.keys(mins), (d) => mins[d], history), 2);
+  });
+
+  group('Glance facts');
+  test('goalWeek maps the coming week onto Sunday..Saturday', () => {
+    const now = new Date(2026, 10, 18, 12, 0); // Wednesday
+    const week = goalWeek(now, (day) => (day.endsWith('-22') ? 60 : 120));
+    eq(week.length, 7);
+    eq(week[3], 120); // Wed
+    eq(week[0], 60);  // Sun 11-22
+    eq(week[1], 120); // Mon
+  });
+  test('days7 is oldest first and keeps each day its own bar', () => {
+    const now = new Date(2026, 10, 18, 12, 0);
+    const rows = days7(now, (day) => (day === '2026-11-18' ? 95 : 0), () => 120);
+    eq(rows[0].day, '2026-11-12');
+    eq(rows[6], { day: '2026-11-18', min: 95, goal: 120 });
+  });
+  test('blockFacts keeps future occurrences and drops skipped ones', () => {
+    const now = new Date(2026, 10, 18, 12, 0);
+    const schedules = [{
+      id: 'a', name: 'Morning', start: '06:30', end: '08:00', days: [3], enabled: true, remind: 5,
+    }];
+    const blocks = blockFacts(schedules, now);
+    eq(blocks.length, 1); // today's has already ended
+    eq(new Date(blocks[0].start).getDate(), 25);
+    eq(blockFacts(schedules, now, { isSkipped: () => true }), []);
+  });
+  test('glanceFacts stores facts, not answers', () => {
+    const now = new Date(2026, 10, 18, 12, 0);
+    const facts = glanceFacts({
+      now,
+      schedules: [{
+        id: 'a', name: 'Morning', start: '06:30', end: '08:00', days: [3], enabled: true, remind: 5,
+      }],
+      minutesOn: (day) => (day === '2026-11-18' ? 95 : 30),
+      goalForDay: () => 120,
+      streak: 3,
+      profile: { exam: 'JEE', examDate: '2026-12-18' },
+    });
+    eq(facts.day, '2026-11-18');
+    eq(facts.minutes, 95);
+    eq(facts.goal, 120);
+    eq(facts.days7.length, 7);
+    eq(facts.blocks.length, 1);
+    eq(facts.examDate, '2026-12-18');
+    eq(facts.examDays, 30);           // legacy field
+    eq(facts.next, 'Morning · 06:30'); // legacy field
   });
 
   group('Session rules');

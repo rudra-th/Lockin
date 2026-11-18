@@ -15,6 +15,8 @@ public class BootReceiver extends BroadcastReceiver {
                 && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
 
         AlarmScheduler.rescheduleAll(context);
+        WidgetTicker.schedule(context);
+        LockinWidgetProvider.refreshAll(context);
 
         /* A strict session survives a reboot only if it was still live. Bring
            the room back so the web layer can restore the session and re-arm

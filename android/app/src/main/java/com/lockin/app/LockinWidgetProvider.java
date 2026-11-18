@@ -10,12 +10,13 @@ import android.widget.RemoteViews;
 
 /**
  * The home-screen widget: today's focus time against the daily target, the
- * streak, and what comes next. It only reads the snapshot the web app pushed —
- * it never scans usage or starts anything. Tapping opens Lockin.
+ * streak, and what comes next. It only reads the facts the web app pushed and
+ * resolves today's numbers itself, so midnight and a closed app are fine.
+ * Tapping opens Lockin.
  */
 public class LockinWidgetProvider extends AppWidgetProvider {
 
-    /** Redraw every placed widget. Called when the app pushes new numbers. */
+    /** Redraw every placed widget. Called when the clock crosses a boundary. */
     static void refreshAll(Context ctx) {
         AppWidgetManager manager = AppWidgetManager.getInstance(ctx);
         ComponentName provider = new ComponentName(ctx, LockinWidgetProvider.class);
@@ -34,28 +35,38 @@ public class LockinWidgetProvider extends AppWidgetProvider {
 
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
         RemoteViews views = new RemoteViews(ctx.getPackageName(), R.layout.widget_lockin);
 
+        int minutes = snapshot.minutesToday(now);
+        int goal = snapshot.goalToday(now);
         views.setTextViewText(R.id.widget_big,
-                WidgetStore.duration(snapshot.minutes) + " / " + WidgetStore.duration(snapshot.goal));
-        views.setProgressBar(R.id.widget_bar, 100, snapshot.percent(), false);
+                WidgetStore.duration(minutes) + " / " + WidgetStore.duration(goal));
+        views.setProgressBar(R.id.widget_bar, 100, snapshot.percent(now), false);
 
         String kicker;
         if (snapshot.updatedAt == 0) {
             kicker = ctx.getString(R.string.widget_unset);
-        } else if (snapshot.live(System.currentTimeMillis())) {
+        } else if (snapshot.live(now)) {
             kicker = ctx.getString(R.string.widget_session);
-        } else if (snapshot.next != null && !snapshot.next.isEmpty()) {
-            kicker = ctx.getString(R.string.widget_next, snapshot.next);
         } else {
-            kicker = ctx.getString(R.string.widget_open);
+            WidgetStore.Block next = snapshot.nextBlock(now);
+            if (next != null) {
+                kicker = ctx.getString(R.string.widget_next, next.name + " · " + GlanceMath.clock(next.start));
+            } else if (snapshot.blocks.isEmpty() && snapshot.next != null && !snapshot.next.isEmpty()) {
+                /* A 1.19.x snapshot has an answer but no block list yet. */
+                kicker = ctx.getString(R.string.widget_next, snapshot.next);
+            } else {
+                kicker = ctx.getString(R.string.widget_open);
+            }
         }
         views.setTextViewText(R.id.widget_kicker, kicker);
 
+        int streak = snapshot.streakNow(now);
         String badge;
-        if (snapshot.streak > 0) {
-            badge = ctx.getString(R.string.widget_streak, snapshot.streak);
-        } else if (snapshot.met()) {
+        if (streak > 0) {
+            badge = ctx.getString(R.string.widget_streak, streak);
+        } else if (snapshot.met(now)) {
             badge = ctx.getString(R.string.widget_met);
         } else {
             badge = "";

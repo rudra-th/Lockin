@@ -6,7 +6,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.widget.RemoteViews;
 
-/** A quiet countdown: days left until the exam set in the app. */
+/**
+ * A quiet countdown: days left until the exam set in the app. The snapshot
+ * stores the exam *date*, so this stays right for as long as the widget lives —
+ * even if Lockin is never opened again.
+ */
 public class ExamWidgetProvider extends AppWidgetProvider {
 
     static void refreshAll(Context ctx) {
@@ -22,26 +26,30 @@ public class ExamWidgetProvider extends AppWidgetProvider {
 
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
+        int days = snapshot.examDaysLeft(now);
 
         String big;
         String kicker;
         String badge;
-        if (snapshot.examDays < 0 && snapshot.examName.isEmpty()) {
+        if (snapshot.examDate.isEmpty() && snapshot.examName.isEmpty()) {
             big = "\u2014";
             kicker = ctx.getString(R.string.widget_exam_unset);
             badge = "";
-        } else if (snapshot.examDays < 0) {
+        } else if (days < 0) {
             big = "\u2014";
-            kicker = snapshot.examName;
+            kicker = snapshot.examName.isEmpty()
+                    ? ctx.getString(R.string.widget_exam_title)
+                    : snapshot.examName;
             badge = ctx.getString(R.string.widget_exam_passed);
         } else {
-            big = String.valueOf(snapshot.examDays);
+            big = String.valueOf(days);
             kicker = snapshot.examName.isEmpty()
                     ? ctx.getString(R.string.widget_exam_days)
                     : snapshot.examName;
-            if (snapshot.examDays == 0) {
+            if (days == 0) {
                 badge = ctx.getString(R.string.widget_exam_today);
-            } else if (snapshot.examDays == 1) {
+            } else if (days == 1) {
                 badge = ctx.getString(R.string.widget_exam_tomorrow);
             } else {
                 badge = snapshot.examWhen.isEmpty()

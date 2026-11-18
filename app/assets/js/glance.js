@@ -1,67 +1,38 @@
 /* Lockin — the Android home-screen glance.
    The widget and the Quick Settings tile live outside the WebView, so they
-   cannot read the store. This module mirrors today's numbers into native
-   storage whenever the app writes; those surfaces only ever render that copy.
-   Outside the shell it does nothing. */
+   cannot read the store. This module mirrors *facts* into native storage
+   whenever the app writes: the day, the exam date, seven days of rows and the
+   next two weeks of block instants. Android does the arithmetic at draw time,
+   so a closed app still has a correct today, countdown and "next". */
 
 import { Store } from './store.js';
-import {
-  todayKey, dateKey, addDays, daysUntil, nextOccurrence,
-} from './util.js';
-import { formatExamMonth } from './exams.js';
+import { dateKey } from './util.js';
+import { glanceFacts } from '../../core/glance.js';
 import { isNative, pushWidget } from './native.js';
 
-/* The next block and a running session move without a store write. */
+/* A running session moves without a store write; the rest is drawn natively. */
 const REFRESH_MS = 60000;
 
 let listening = false;
 let lastSignature = '';
 
-function clockOf(date) {
-  const h = String(date.getHours()).padStart(2, '0');
-  const m = String(date.getMinutes()).padStart(2, '0');
-  return `${h}:${m}`;
-}
-
-/** What the widget shows: minutes, the bar, the streak, what comes next. */
+/** What the widget stores: facts, plus legacy answers for an older APK. */
 function snapshot() {
   const now = new Date();
-  const next = nextOccurrence(Store.schedules(), now,
-    (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)));
-
   const session = Store.state?.session;
   const live = Boolean(session && ['running', 'break', 'paused'].includes(session.phase));
 
-  const profile = Store.state.profile || {};
-  const examDays = profile.examDate ? daysUntil(profile.examDate) : -1;
-  const examWhen = profile.examDate
-    ? formatExamMonth(profile.examDate).replace(/^[≈·]\s*/, '')
-    : '';
-
-  let weekMinutes = 0;
-  let weekMetDays = 0;
-  for (let i = 0; i < 7; i += 1) {
-    const day = addDays(todayKey(), -i);
-    weekMinutes += Store.focusMinutesOn(day);
-    if (Store.dayGoalMet(day)) weekMetDays += 1;
-  }
-
-  return {
-    minutes: Math.max(0, Math.round(Store.focusMinutesOn(todayKey()))),
-    goal: Math.max(1, Math.round(Store.goalToday())),
-    streak: Math.max(0, Store.goalStreak()),
-    next: next ? `${next.schedule.name} · ${clockOf(next.start)}` : '',
-    nextName: next ? next.schedule.name : '',
-    nextStart: next ? clockOf(next.start) : '',
-    nextEnd: next ? clockOf(next.end) : '',
-    examName: profile.exam || '',
-    examDays: Number.isFinite(examDays) ? examDays : -1,
-    examWhen,
-    weekMinutes: Math.round(weekMinutes),
-    weekMetDays,
+  return glanceFacts({
+    now,
+    schedules: Store.schedules(),
+    isSkipped: (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)),
+    minutesOn: (day) => Store.focusMinutesOn(day),
+    goalForDay: (day) => Store.goalFor(day),
+    streak: Store.goalStreak(),
+    profile: Store.state.profile || {},
     session: live,
     until: live ? Number(session.plannedEnd) || 0 : 0,
-  };
+  });
 }
 
 async function sync() {

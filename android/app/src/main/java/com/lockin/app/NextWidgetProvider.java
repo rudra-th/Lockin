@@ -6,7 +6,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.widget.RemoteViews;
 
-/** The next block on the schedule, without opening the app. */
+/**
+ * The next block on the schedule, without opening the app. The snapshot keeps
+ * two weeks of absolute start instants, so a block flips from "next" to past at
+ * its real start time — and when the lookahead runs out the card says to open
+ * Lockin instead of inventing a block.
+ */
 public class NextWidgetProvider extends AppWidgetProvider {
 
     static void refreshAll(Context ctx) {
@@ -22,23 +27,30 @@ public class NextWidgetProvider extends AppWidgetProvider {
 
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
+        WidgetStore.Block next = snapshot.nextBlock(now);
+
         String big;
         String kicker;
         String badge;
-        if (snapshot.nextStart.isEmpty()) {
-            big = "\u2014";
-            kicker = ctx.getString(R.string.widget_next_none);
-            badge = "";
-        } else {
+        if (next != null) {
+            big = GlanceMath.clock(next.start);
+            kicker = next.name;
+            badge = next.end > 0 ? ctx.getString(R.string.widget_next_to, GlanceMath.clock(next.end)) : "";
+        } else if (snapshot.blocks.isEmpty() && !snapshot.nextStart.isEmpty()) {
+            /* A 1.19.x snapshot: reuse the answer until the app pushes facts. */
             big = snapshot.nextStart;
             kicker = snapshot.nextName;
             badge = snapshot.nextEnd.isEmpty()
                     ? ""
                     : ctx.getString(R.string.widget_next_to, snapshot.nextEnd);
-            if (snapshot.live(System.currentTimeMillis())) {
-                badge = ctx.getString(R.string.widget_now);
-            }
+        } else {
+            big = "\u2014";
+            kicker = ctx.getString(R.string.widget_next_none);
+            badge = snapshot.updatedAt == 0 ? "" : ctx.getString(R.string.widget_open);
         }
+
+        if (snapshot.live(now)) badge = ctx.getString(R.string.widget_now);
 
         RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_small);
         WidgetSurface.fill(ctx, views, ctx.getString(R.string.widget_next_title),

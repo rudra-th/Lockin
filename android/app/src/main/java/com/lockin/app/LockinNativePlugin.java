@@ -100,25 +100,65 @@ public class LockinNativePlugin extends Plugin {
         JSObject input = call.getObject("snapshot");
         WidgetStore.Snapshot snapshot = new WidgetStore.Snapshot();
         if (input != null) {
+            snapshot.day = input.optString("day", "");
             snapshot.minutes = Math.max(0, Math.min(1440, input.optInt("minutes", 0)));
             snapshot.goal = Math.max(1, Math.min(1440, input.optInt("goal", 120)));
             snapshot.streak = Math.max(0, input.optInt("streak", 0));
+            snapshot.examDate = input.optString("examDate", "");
+            snapshot.examName = input.optString("examName", "");
+            snapshot.examWhen = input.optString("examWhen", "");
+            snapshot.session = input.optBoolean("session", false);
+            snapshot.until = Math.max(0L, input.optLong("until", 0L));
+
+            /* Facts the widget resolves itself. Missing arrays keep the
+               pushed target for every weekday, so a partial push is safe. */
+            for (int i = 0; i < 7; i += 1) snapshot.goalWeek[i] = snapshot.goal;
+            JSONArray week = input.optJSONArray("goalWeek");
+            if (week != null) {
+                for (int i = 0; i < Math.min(7, week.length()); i += 1) {
+                    snapshot.goalWeek[i] = Math.max(0, week.optInt(i, snapshot.goal));
+                }
+            }
+            JSONArray rows = input.optJSONArray("days7");
+            if (rows != null) {
+                for (int i = 0; i < rows.length(); i += 1) {
+                    JSONObject item = rows.optJSONObject(i);
+                    if (item == null) continue;
+                    WidgetStore.Row row = new WidgetStore.Row();
+                    row.day = item.optString("day", "");
+                    row.min = Math.max(0, Math.min(1440, item.optInt("min", 0)));
+                    row.goal = Math.max(0, Math.min(1440, item.optInt("goal", 0)));
+                    if (!row.day.isEmpty()) snapshot.days7.add(row);
+                }
+            }
+            JSONArray blocks = input.optJSONArray("blocks");
+            if (blocks != null) {
+                for (int i = 0; i < blocks.length(); i += 1) {
+                    JSONObject item = blocks.optJSONObject(i);
+                    if (item == null) continue;
+                    WidgetStore.Block block = new WidgetStore.Block();
+                    block.start = item.optLong("start", 0L);
+                    block.end = item.optLong("end", 0L);
+                    block.name = item.optString("name", "");
+                    if (block.start > 0L) snapshot.blocks.add(block);
+                }
+            }
+
+            /* Legacy answers, still stored for one release. */
             snapshot.next = input.optString("next", "");
             snapshot.nextName = input.optString("nextName", "");
             snapshot.nextStart = input.optString("nextStart", "");
             snapshot.nextEnd = input.optString("nextEnd", "");
-            snapshot.examName = input.optString("examName", "");
             snapshot.examDays = Math.max(-1, input.optInt("examDays", -1));
-            snapshot.examWhen = input.optString("examWhen", "");
             snapshot.weekMinutes = Math.max(0, Math.min(10080, input.optInt("weekMinutes", 0)));
             snapshot.weekMetDays = Math.max(0, Math.min(7, input.optInt("weekMetDays", 0)));
-            snapshot.session = input.optBoolean("session", false);
-            snapshot.until = Math.max(0L, input.optLong("until", 0L));
         }
         snapshot.updatedAt = System.currentTimeMillis();
+        if (snapshot.day.isEmpty()) snapshot.day = GlanceMath.todayKey(snapshot.updatedAt);
 
         WidgetStore.write(getContext(), snapshot);
         LockinWidgetProvider.refreshAll(getContext());
+        WidgetTicker.schedule(getContext());
         call.resolve();
     }
 

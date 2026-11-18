@@ -83,13 +83,6 @@ function dayRing(occs, now, next) {
 
   graph.append(el('circle', { cx: RING.cx, cy: RING.cy, r: RING.r, class: 'dr-track' }));
 
-  for (let i = 0; i < 24; i += 1) {
-    const major = i % 6 === 0;
-    const [x1, y1] = polar(i / 24, RING.r + 9);
-    const [x2, y2] = polar(i / 24, RING.r + (major ? 18 : 14));
-    graph.append(el('line', { x1, y1, x2, y2, class: `dr-tick${major ? ' major' : ''}` }));
-  }
-
   for (const occ of occs) {
     const startFrac = fracOf(occ.start);
     const endFrac = fracOf(occ.end);
@@ -109,11 +102,7 @@ function dayRing(occs, now, next) {
     el('circle', { cx: RING.cx, cy: RING.cy - (RING.r - 11), r: 2.5, class: 'dr-hand-dot' })));
 
   const center = el('div', { class: 'dr-center' },
-    el('span', { class: 'dr-kicker' }, next ? (next.ongoing ? 'Now' : 'Next') : 'Today'),
-    el('b', {}, hhmm(next ? next.start : now)),
-    el('span', { class: 'dr-sub' }, next
-      ? (next.ongoing ? `until ${hhmm(next.end)}` : daysLabel(next.schedule.days))
-      : 'open day'));
+    el('b', {}, hhmm(next ? next.start : now)));
 
   const label = occs.length
     ? `${occs.length} block${occs.length === 1 ? '' : 's'} today. ${next ? `Next: ${next.schedule.name} at ${hhmm(next.start)}.` : ''}`

@@ -3,11 +3,24 @@ package com.lockin.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * The last glance snapshot the web app pushed. The home-screen widget and the
- * Quick Settings tile live outside the WebView, so they cannot read the store;
- * this is a copy of the numbers the screen already shows, refreshed whenever the
- * app writes. Device-local by design — nothing here is synced.
+ * The last glance snapshot the web app pushed. The home-screen surfaces live
+ * outside the WebView, so they cannot read the store; this is the facts they
+ * need to draw the truth themselves.
+ *
+ * Facts, not answers: the day the numbers describe, the exam date, per-weekday
+ * targets, seven days of rows and the next two weeks of block instants. Every
+ * getter below resolves against `System.currentTimeMillis()`, so a phone that
+ * sat closed through midnight still shows today, not yesterday.
+ *
+ * Device-local by design — nothing here is synced.
  */
 final class WidgetStore {
 
@@ -15,77 +28,290 @@ final class WidgetStore {
 
     private WidgetStore() {}
 
+    /** One past day: what was focused, and the target it was measured against. */
+    static final class Row {
+        String day = "";
+        int min;
+        int goal;
+    }
+
+    /** One upcoming block occurrence, as absolute instants. */
+    static final class Block {
+        long start;
+        long end;
+        String name = "";
+    }
+
     static final class Snapshot {
+        /* facts */
+        String day = "";
         int minutes;
         int goal = 120;
         int streak;
-        String next = "";
-        String nextName = "";
-        String nextStart = "";
-        String nextEnd = "";
+        int[] goalWeek = new int[7];
+        String examDate = "";
         String examName = "";
-        int examDays = -1;
         String examWhen = "";
-        int weekMinutes;
-        int weekMetDays;
+        List<Row> days7 = new ArrayList<>();
+        List<Block> blocks = new ArrayList<>();
         boolean session;
         long until;
         long updatedAt;
 
-        int percent() {
-            if (goal <= 0) return 0;
-            return Math.max(0, Math.min(100, Math.round(minutes * 100f / goal)));
+        /* legacy answer-shaped fields, kept so an older APK still draws */
+        String next = "";
+        String nextName = "";
+        String nextStart = "";
+        String nextEnd = "";
+        int examDays = -1;
+        int weekMinutes;
+        int weekMetDays;
+
+        /* ---------- resolved at draw time ---------- */
+
+        int minutesToday(long now) {
+            return GlanceMath.isToday(day, now) ? minutes : 0;
         }
 
-        boolean met() {
-            return goal > 0 && minutes >= goal;
+        int goalToday(long now) {
+            if (GlanceMath.isToday(day, now)) return goal;
+            return GlanceMath.goalFor(GlanceMath.todayKey(now), goalWeek, goal);
+        }
+
+        int percent(long now) {
+            int target = goalToday(now);
+            if (target <= 0) return 0;
+            return Math.max(0, Math.min(100, Math.round(minutesToday(now) * 100f / target)));
+        }
+
+        boolean met(long now) {
+            int target = goalToday(now);
+            return target > 0 && minutesToday(now) >= target;
         }
 
         /** A running session whose fail-open end has not passed yet. */
         boolean live(long now) {
             return session && (until <= 0 || until > now);
         }
+
+        /**
+         * The streak survives one unfinished day (today). Beyond that the
+         * snapshot is too old to claim it; a missed yesterday ends it now
+         * rather than on the next app launch.
+         */
+        int streakNow(long now) {
+            if (GlanceMath.isToday(day, now)) return streak;
+            Row yesterday = rowOn(GlanceMath.shift(GlanceMath.todayKey(now), -1));
+            if (yesterday == null) return 0;
+            boolean metYesterday = yesterday.min > 0 && yesterday.min >= yesterday.goal;
+            return metYesterday ? streak : 0;
+        }
+
+        int weekMinutesNow(long now) {
+            int total = 0;
+            for (int i = 6; i >= 0; i -= 1) {
+                String key = GlanceMath.shift(GlanceMath.todayKey(now), -i);
+                total += i == 0 ? minutesToday(now) : rowMinutes(key);
+            }
+            return total;
+        }
+
+        int weekMetDaysNow(long now) {
+            int met = 0;
+            for (int i = 6; i >= 0; i -= 1) {
+                String key = GlanceMath.shift(GlanceMath.todayKey(now), -i);
+                int min;
+                int target;
+                if (i == 0) {
+                    min = minutesToday(now);
+                    target = goalToday(now);
+                } else {
+                    Row row = rowOn(key);
+                    if (row == null) continue;
+                    min = row.min;
+                    target = row.goal;
+                }
+                if (min > 0 && target > 0 && min >= target) met += 1;
+            }
+            return met;
+        }
+
+        /** Days until the exam, or -1 when none is set. Recomputed every draw. */
+        int examDaysLeft(long now) {
+            return GlanceMath.daysUntil(examDate, now);
+        }
+
+        /** The first block that has not started yet — honest null when the lookahead ran out. */
+        Block nextBlock(long now) {
+            for (Block block : blocks) {
+                if (block.start > now) return block;
+            }
+            return null;
+        }
+
+        Row rowOn(String key) {
+            for (Row row : days7) {
+                if (row.day.equals(key)) return row;
+            }
+            return null;
+        }
+
+        int rowMinutes(String key) {
+            Row row = rowOn(key);
+            return row == null ? 0 : row.min;
+        }
     }
 
     static void write(Context ctx, Snapshot snapshot) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("day", snapshot.day)
                 .putInt("minutes", snapshot.minutes)
                 .putInt("goal", snapshot.goal)
                 .putInt("streak", snapshot.streak)
+                .putString("goalWeek", intArray(snapshot.goalWeek).toString())
+                .putString("examDate", snapshot.examDate)
+                .putString("examName", snapshot.examName == null ? "" : snapshot.examName)
+                .putString("examWhen", snapshot.examWhen == null ? "" : snapshot.examWhen)
+                .putString("days7", rowsJson(snapshot.days7).toString())
+                .putString("blocks", blocksJson(snapshot.blocks).toString())
+                .putBoolean("session", snapshot.session)
+                .putLong("until", snapshot.until)
+                .putLong("updatedAt", snapshot.updatedAt)
                 .putString("next", snapshot.next == null ? "" : snapshot.next)
                 .putString("nextName", snapshot.nextName == null ? "" : snapshot.nextName)
                 .putString("nextStart", snapshot.nextStart == null ? "" : snapshot.nextStart)
                 .putString("nextEnd", snapshot.nextEnd == null ? "" : snapshot.nextEnd)
-                .putString("examName", snapshot.examName == null ? "" : snapshot.examName)
-                .putInt("examDays", snapshot.examDays)
-                .putString("examWhen", snapshot.examWhen == null ? "" : snapshot.examWhen)
-                .putInt("weekMinutes", snapshot.weekMinutes)
-                .putInt("weekMetDays", snapshot.weekMetDays)
-                .putBoolean("session", snapshot.session)
-                .putLong("until", snapshot.until)
-                .putLong("updatedAt", snapshot.updatedAt)
+                .putInt("legacyExamDays", snapshot.examDays)
+                .putInt("legacyWeekMinutes", snapshot.weekMinutes)
+                .putInt("legacyWeekMetDays", snapshot.weekMetDays)
                 .apply();
     }
 
     static Snapshot read(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Snapshot snapshot = new Snapshot();
+        snapshot.day = prefs.getString("day", "");
         snapshot.minutes = Math.max(0, prefs.getInt("minutes", 0));
         snapshot.goal = Math.max(1, prefs.getInt("goal", 120));
         snapshot.streak = Math.max(0, prefs.getInt("streak", 0));
+        snapshot.goalWeek = readIntArray(prefs.getString("goalWeek", ""), snapshot.goal);
+        snapshot.examDate = prefs.getString("examDate", "");
+        snapshot.examName = prefs.getString("examName", "");
+        snapshot.examWhen = prefs.getString("examWhen", "");
+        snapshot.days7 = readRows(prefs.getString("days7", ""));
+        snapshot.blocks = readBlocks(prefs.getString("blocks", ""));
+        snapshot.session = prefs.getBoolean("session", false);
+        snapshot.until = prefs.getLong("until", 0L);
+        snapshot.updatedAt = prefs.getLong("updatedAt", 0L);
+
         snapshot.next = prefs.getString("next", "");
         snapshot.nextName = prefs.getString("nextName", "");
         snapshot.nextStart = prefs.getString("nextStart", "");
         snapshot.nextEnd = prefs.getString("nextEnd", "");
-        snapshot.examName = prefs.getString("examName", "");
-        snapshot.examDays = prefs.getInt("examDays", -1);
-        snapshot.examWhen = prefs.getString("examWhen", "");
-        snapshot.weekMinutes = Math.max(0, prefs.getInt("weekMinutes", 0));
-        snapshot.weekMetDays = Math.max(0, Math.min(7, prefs.getInt("weekMetDays", 0)));
-        snapshot.session = prefs.getBoolean("session", false);
-        snapshot.until = prefs.getLong("until", 0L);
-        snapshot.updatedAt = prefs.getLong("updatedAt", 0L);
+        snapshot.examDays = prefs.getInt("legacyExamDays", -1);
+        snapshot.weekMinutes = Math.max(0, prefs.getInt("legacyWeekMinutes", 0));
+        snapshot.weekMetDays = Math.max(0, Math.min(7, prefs.getInt("legacyWeekMetDays", 0)));
+
+        /* A 1.19.x snapshot has answers but no facts. Keep the day it describes
+           so today's numbers still resolve until the app is opened once. */
+        if (snapshot.day.isEmpty()) {
+            snapshot.day = GlanceMath.todayKey(System.currentTimeMillis());
+        }
         return snapshot;
+    }
+
+    /* ---------- JSON plumbing (org.json ships with Android) ---------- */
+
+    private static JSONArray intArray(int[] values) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < 7; i += 1) {
+            out.put(values != null && i < values.length ? Math.max(0, values[i]) : 0);
+        }
+        return out;
+    }
+
+    private static JSONArray rowsJson(List<Row> rows) {
+        JSONArray out = new JSONArray();
+        for (Row row : rows) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("d", row.day);
+                item.put("m", row.min);
+                item.put("g", row.goal);
+            } catch (JSONException ignored) {
+                continue;
+            }
+            out.put(item);
+        }
+        return out;
+    }
+
+    private static JSONArray blocksJson(List<Block> blocks) {
+        JSONArray out = new JSONArray();
+        for (Block block : blocks) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("s", block.start);
+                item.put("e", block.end);
+                item.put("n", block.name);
+            } catch (JSONException ignored) {
+                continue;
+            }
+            out.put(item);
+        }
+        return out;
+    }
+
+    private static int[] readIntArray(String json, int fallback) {
+        int[] out = new int[7];
+        for (int i = 0; i < 7; i += 1) out[i] = fallback;
+        try {
+            JSONArray array = new JSONArray(json);
+            for (int i = 0; i < Math.min(7, array.length()); i += 1) {
+                out[i] = Math.max(0, array.optInt(i, fallback));
+            }
+        } catch (JSONException ignored) {
+            /* unset: every day keeps the pushed target */
+        }
+        return out;
+    }
+
+    private static List<Row> readRows(String json) {
+        List<Row> out = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(json);
+            for (int i = 0; i < array.length(); i += 1) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                Row row = new Row();
+                row.day = item.optString("d", "");
+                row.min = Math.max(0, item.optInt("m", 0));
+                row.goal = Math.max(0, item.optInt("g", 0));
+                if (!row.day.isEmpty()) out.add(row);
+            }
+        } catch (JSONException ignored) {
+            /* unset */
+        }
+        return out;
+    }
+
+    private static List<Block> readBlocks(String json) {
+        List<Block> out = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(json);
+            for (int i = 0; i < array.length(); i += 1) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                Block block = new Block();
+                block.start = item.optLong("s", 0L);
+                block.end = item.optLong("e", 0L);
+                block.name = item.optString("n", "");
+                if (block.start > 0L) out.add(block);
+            }
+        } catch (JSONException ignored) {
+            /* unset */
+        }
+        return out;
     }
 
     /** "1h 35m" / "45m" / "2h" — the same shape the app uses. */

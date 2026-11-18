@@ -6,7 +6,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.widget.RemoteViews;
 
-/** Seven days of focus time, plus how many days reached the target. */
+/**
+ * Seven days of focus time, plus how many days reached the target that was in
+ * force on each. Built from the stored rows, so the week rolls over at midnight
+ * without the app opening.
+ */
 public class WeekWidgetProvider extends AppWidgetProvider {
 
     static void refreshAll(Context ctx) {
@@ -22,6 +26,7 @@ public class WeekWidgetProvider extends AppWidgetProvider {
 
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
         String big;
         String kicker;
         String badge;
@@ -30,9 +35,9 @@ public class WeekWidgetProvider extends AppWidgetProvider {
             kicker = ctx.getString(R.string.widget_unset);
             badge = "";
         } else {
-            big = WidgetStore.duration(snapshot.weekMinutes);
+            big = WidgetStore.duration(snapshot.weekMinutesNow(now));
             kicker = ctx.getString(R.string.widget_week_caption);
-            badge = ctx.getString(R.string.widget_week_days, snapshot.weekMetDays);
+            badge = ctx.getString(R.string.widget_week_days, snapshot.weekMetDaysNow(now));
         }
 
         RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_small);

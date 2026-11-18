@@ -101,10 +101,6 @@ function mount(host) {
           ? 'A demo month for the trial. Real numbers live on the Android app.'
           : 'Foreground time from Android, minus the home screen and Lockin. It stays on this phone.'),
       ),
-      el('button', {
-        class: 'iconbtn', type: 'button', 'aria-label': 'Back to Phone',
-        onclick: () => Router.go('/control'),
-      }, svg('chevL', 18)),
     );
 
     if (!usageOn) {

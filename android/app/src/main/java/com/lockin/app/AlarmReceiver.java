@@ -61,6 +61,10 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         createChannels(context);
 
+        /* A block just started (or its reminder just fired): "next" has moved.
+           Redraw now rather than up to 30 minutes later. */
+        LockinWidgetProvider.refreshAll(context);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
