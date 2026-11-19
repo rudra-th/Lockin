@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-widget style. Two voices, one surface; the choice is stored against
+     this widget's id so two widgets can differ. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#08090C"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/widget_screen_style_title"
+            android:textColor="#F4F5F7"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/widget_screen_style_lede"
+            android:textColor="#A2ACB8"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/widget_style_preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/widget_bg"
+            android:padding="16dp"
+            android:text="@string/widget_screen_style_preview"
+            android:textColor="#F4F5F7"
+            android:textSize="30sp" />
+
+        <RadioGroup
+            android:id="@+id/widget_style_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/widget_style_dark"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#C6F24E"
+                android:minHeight="44dp"
+                android:text="@string/widget_screen_style_dark"
+                android:textColor="#F4F5F7"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="34dp"
+                android:layout_marginBottom="10dp"
+                android:text="@string/widget_screen_style_dark_sub"
+                android:textColor="#99A0AA"
+                android:textSize="13sp" />
+
+            <RadioButton
+                android:id="@+id/widget_style_themed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#C6F24E"
+                android:minHeight="44dp"
+                android:text="@string/widget_screen_style_themed"
+                android:textColor="#F4F5F7"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="34dp"
+                android:text="@string/widget_screen_style_themed_sub"
+                android:textColor="#99A0AA"
+                android:textSize="13sp" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/widget_style_cancel"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_alarm_quiet"
+                android:text="@string/widget_screen_style_cancel"
+                android:textAllCaps="false"
+                android:textColor="#F4F5F7"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/widget_style_apply"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_alarm_primary"
+                android:text="@string/widget_screen_style_apply"
+                android:textAllCaps="false"
+                android:textColor="#0A1004"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

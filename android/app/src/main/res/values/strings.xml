@@ -79,11 +79,25 @@
     <string name="widget_week_days">%1$d of 7 on target</string>
 
     <string name="widget_screen_name">Lockin screen time</string>
-    <string name="widget_screen_desc">Today’s screen time and the app that took most of it.</string>
+    <string name="widget_screen_desc">Today’s screen time, the apps behind it, and a style that is yours.</string>
     <string name="widget_screen_title">Screen time</string>
     <string name="widget_screen_today">today</string>
+    <plurals name="widget_screen_apps">
+        <item quantity="one">%1$d app today</item>
+        <item quantity="other">%1$d apps today</item>
+    </plurals>
     <string name="widget_screen_most">Mostly %1$s</string>
     <string name="widget_screen_unset">Open Lockin to allow usage</string>
+
+    <string name="widget_screen_style_title">Screen time widget</string>
+    <string name="widget_screen_style_lede">Pick a voice for this widget. Each one on your home screen keeps its own.</string>
+    <string name="widget_screen_style_dark">Dark</string>
+    <string name="widget_screen_style_dark_sub">White text on the dark surface</string>
+    <string name="widget_screen_style_themed">App themed</string>
+    <string name="widget_screen_style_themed_sub">Lockin green on the dark surface</string>
+    <string name="widget_screen_style_preview">4h 12m</string>
+    <string name="widget_screen_style_cancel">Cancel</string>
+    <string name="widget_screen_style_apply">Use this style</string>
 
     <!-- Quick Settings tile -->
     <string name="tile_label">Focus</string>

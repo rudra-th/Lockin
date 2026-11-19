@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Four by two cells: today's screen time and the app behind it. -->
+<!-- One resizable screen-time widget: two cells square at its smallest, where
+     it shows today's total and the busiest app. Growing it adds app rows.
+     The style is chosen per placed widget in the configuration screen. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.lockin.app.ScreenWidgetConfigureActivity"
     android:description="@string/widget_screen_desc"
-    android:initialLayout="@layout/widget_small"
-    android:minWidth="180dp"
+    android:initialLayout="@layout/widget_screen"
+    android:minWidth="110dp"
     android:minHeight="110dp"
-    android:previewLayout="@layout/widget_small"
+    android:previewLayout="@layout/widget_screen"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
-    android:targetCellWidth="4"
-    android:updatePeriodMillis="900000"
-    android:widgetCategory="home_screen" />
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

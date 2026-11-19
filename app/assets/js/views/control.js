@@ -12,7 +12,7 @@ import {
   isNative, blockingStatus, saveBlocking, listLaunchableApps,
   saveAppLimits, openAccessibilitySettings, strictStatus, saveStrictPackages,
   nativeStatus, queryUsageToday, queryUsageDaily, openUsageAccessSettings,
-  requestWidgetPin,
+  requestWidgetPin, screenWidgets, setScreenWidgetStyle, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
@@ -1256,9 +1256,20 @@ function strictCard(opts = {}) {
 /* ---------- screen time widget ---------- */
 
 function widgetCard(opts = {}) {
-  const row = (Store.state.screenTime || []).find((item) => item.day === todayKey());
-  const mins = Math.max(0, Number(row?.mins) || 0);
-  const top = row?.apps?.[0]?.label || '';
+  const seed = (Store.state.screenTime || []).find((item) => item.day === todayKey());
+  let total = Math.max(0, Number(seed?.mins) || 0) * 60000;
+  let apps = (seed?.apps || []).map((app) => ({
+    package: app.package,
+    label: app.label,
+    ms: Math.max(0, Number(app.mins) || 0) * 60000,
+  }));
+  let placed = [];
+  let icons = {};
+  let loading = isNative;
+  let busy = false;
+
+  const preview = el('div', { class: 'widget-preview', 'aria-hidden': 'true' });
+  const placedWrap = el('div', { class: 'wp-placed' });
 
   const add = el('button', {
     class: 'btn btn-primary btn-block', type: 'button',
@@ -1269,43 +1280,151 @@ function widgetCard(opts = {}) {
     const res = await requestWidgetPin('screen');
     add.disabled = false;
     hint(res.requested
-      ? 'Place the widget wherever you want it'
+      ? 'Place the widget, then pick its style'
       : 'Long-press the home screen, then Widgets → Lockin');
+    if (res.requested) setTimeout(load, 1400);
   };
 
-  const preview = el('div', {
-    class: 'widget-preview', 'aria-hidden': 'true',
-  },
-    el('div', { class: 'wp-head' },
-      el('span', {}, 'Lockin'),
-      el('span', {}, top ? `Mostly ${top}` : 'Today')),
-    el('b', {}, mins ? fmtDur(mins * 60000) : '0m'),
-    el('span', { class: 'wp-foot' }, 'today · screen time'));
-
-  /* The widget itself reads usage live; the preview should not show a staler
-     number than the thing it is previewing. */
-  const previewBig = preview.querySelector('b');
-  const previewTop = preview.querySelector('.wp-head span:last-child');
-  if (isNative) {
-    queryUsageToday().then((usage) => {
-      if (!usage.length) return;
-      const total = usage.reduce((n, row) => n + (Number(row.ms) || 0), 0);
-      if (total > 0) previewBig.textContent = fmtDur(total);
-      const first = usage[0];
-      const name = first?.label || '';
-      if (name) previewTop.textContent = `Mostly ${name}`;
-    }).catch(() => {});
+  function iconNode(app) {
+    const label = String(app.label || app.package || 'App');
+    const url = app.package ? icons[app.package] : '';
+    if (url) {
+      return el('span', { class: 'wp-icon' },
+        el('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }));
+    }
+    return el('span', {
+      class: 'wp-icon is-letter', style: `--h:${appHue(label)}`,
+    }, label.charAt(0).toUpperCase());
   }
+
+  /* A two-row preview, not the compact one: it shows what growing the widget
+     buys, which is the point of a resizable surface. */
+  function paintPreview() {
+    const top = apps.slice(0, 2);
+    preview.replaceChildren(
+      el('div', { class: 'wp-head' },
+        el('span', {}, 'Screen time'),
+        el('span', {}, 'today')),
+      el('b', {}, total ? fmtDur(total) : '0m'),
+      el('span', { class: 'wp-kicker' },
+        top.length
+          ? `${apps.length} app${apps.length === 1 ? '' : 's'} today`
+          : 'Today on your home screen'),
+      top.length
+        ? el('div', { class: 'wp-rows' }, top.map((app) => el('div', { class: 'wp-row' },
+          iconNode(app),
+          el('span', { class: 'wp-name' }, app.label || app.package),
+          el('span', { class: 'wp-time' }, fmtDur(app.ms)))))
+        : '',
+    );
+  }
+
+  async function chooseStyle(widget, style) {
+    if (widget.style === style) return;
+    const previous = widget.style;
+    widget.style = style;
+    paintPlaced();
+    haptic(3);
+    const saved = await setScreenWidgetStyle(widget.id, style);
+    if (!saved) {
+      widget.style = previous;
+      paintPlaced();
+      hint('Could not change that widget. Try again.');
+      return;
+    }
+    widget.style = saved;
+    paintPlaced();
+  }
+
+  function styleToggle(widget) {
+    const seg = el('div', {
+      class: 'segmented wp-style', role: 'group',
+      'aria-label': `Style for screen-time widget ${widget.index || ''}`.trim(),
+    }, [
+      ['dark', 'Dark'],
+      ['themed', 'App themed'],
+    ].map(([style, label]) => el('button', {
+      class: 'seg-btn', type: 'button',
+      'aria-pressed': String(widget.style === style),
+      onclick: () => chooseStyle(widget, style),
+    }, label)));
+    slideThumb(seg);
+    return seg;
+  }
+
+  function paintPlaced() {
+    placedWrap.replaceChildren();
+
+    if (!isNative) return;
+    if (loading) {
+      placedWrap.append(el('p', { class: 'tiny wp-empty' }, 'Reading your home screen…'));
+      return;
+    }
+    if (!placed.length) {
+      placedWrap.append(el('p', { class: 'tiny wp-empty' },
+        'No screen-time widget is placed yet. Add one, then choose its voice here or when you place it.'));
+      return;
+    }
+
+    placedWrap.append(
+      el('div', { class: 'most-head' },
+        el('b', {}, 'On your home screen'),
+        el('span', {}, `${placed.length} placed`)),
+      ...placed.map((widget, i) => {
+        const tall = widget.minHeight >= 230;
+        const two = widget.minHeight >= 170;
+        return el('div', { class: 'wp-placed-row' },
+          el('div', { class: 'wp-placed-meta' },
+            el('b', {}, `Widget ${widget.index || i + 1}`),
+            el('span', {}, tall
+              ? 'Tall · apps and times'
+              : two ? 'Two app rows' : 'Compact')),
+          styleToggle(widget));
+      }),
+    );
+  }
+
+  async function load() {
+    if (!isNative || busy) return;
+    busy = true;
+    try {
+      const [live, widgets] = await Promise.all([
+        queryUsageToday(), screenWidgets(),
+      ]);
+      if (live.length) {
+        apps = live;
+        total = live.reduce((sum, app) => sum + (Number(app.ms) || 0), 0);
+      }
+      placed = widgets;
+
+      const packages = apps.slice(0, 2).map((app) => app.package).filter(Boolean);
+      if (packages.length) {
+        const found = await appIcons(packages);
+        icons = { ...icons, ...found };
+      }
+    } finally {
+      loading = false;
+      busy = false;
+      paintPreview();
+      paintPlaced();
+    }
+  }
+
+  paintPreview();
+  paintPlaced();
+  if (isNative) setTimeout(load, 0);
 
   return {
     node: el('div', { class: 'card ctl-widget' },
       opts.head !== false ? el('h2', {}, 'Screen time widget') : null,
       el('p', { class: 'tiny', style: 'margin:0 0 14px' },
-        'Today’s minutes and the app that took them. It redraws every fifteen minutes, closed or open.'),
+        'One resizable widget: today’s minutes, then the apps behind them as you make it taller. Its style is chosen per widget.'),
       preview,
       add,
+      placedWrap,
       el('p', { class: 'tiny', style: 'margin:12px 0 0' },
         'Read on this phone by Android’s usage service. Nothing is uploaded.')),
+    paint: load,
   };
 }
 

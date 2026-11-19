@@ -26,7 +26,33 @@ final class WidgetStore {
 
     private static final String PREFS = "lockin_widget";
 
+    /* Two voices, both dark surfaces: white text, or the app's green. */
+    static final String STYLE_DARK = "dark";
+    static final String STYLE_THEMED = "themed";
+    private static final String STYLE_PREFIX = "style_";
+
     private WidgetStore() {}
+
+    /** The style chosen for one placed widget. Dark is the honest default. */
+    static String styleFor(Context ctx, int appWidgetId) {
+        String style = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(STYLE_PREFIX + appWidgetId, STYLE_DARK);
+        return STYLE_THEMED.equals(style) ? STYLE_THEMED : STYLE_DARK;
+    }
+
+    /** Per-widget, keyed by the launcher's id — never a single global switch. */
+    static void setStyle(Context ctx, int appWidgetId, String style) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(STYLE_PREFIX + appWidgetId,
+                        STYLE_THEMED.equals(style) ? STYLE_THEMED : STYLE_DARK)
+                .apply();
+    }
+
+    static void forgetStyle(Context ctx, int appWidgetId) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .remove(STYLE_PREFIX + appWidgetId)
+                .apply();
+    }
 
     /** One past day: what was focused, and the target it was measured against. */
     static final class Row {

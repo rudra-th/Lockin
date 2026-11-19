@@ -566,7 +566,71 @@ export async function requestWidgetPin(kind = 'today') {
   }
 }
 
+/**
+ * The screen-time widgets on this home screen. Each row is one placed widget
+ * with its own style: { id, index, style, minHeight, minWidth }.
+ */
+export async function screenWidgets() {
+  if (!isNative) return [];
+  try {
+    const res = await plugin.screenWidgets();
+    const rows = Array.isArray(res?.widgets) ? res.widgets : [];
+    return rows
+      .map((row) => ({
+        id: Number(row.id),
+        index: Number(row.index) || 0,
+        style: row.style === 'themed' ? 'themed' : 'dark',
+        minHeight: Number(row.minHeight) || 0,
+        minWidth: Number(row.minWidth) || 0,
+      }))
+      .filter((row) => Number.isFinite(row.id) && row.id >= 0);
+  } catch (_) {
+    return [];
+  }
+}
+
+/** Change one placed widget's style; the bridge redraws only that widget. */
+export async function setScreenWidgetStyle(id, style) {
+  if (!isNative) return null;
+  try {
+    const res = await plugin.setScreenWidgetStyle({
+      id: Number(id),
+      style: style === 'themed' ? 'themed' : 'dark',
+    });
+    return res?.style === 'themed' ? 'themed' : 'dark';
+  } catch (_) {
+    return null;
+  }
+}
+
 /* ---------- screen time ---------- */
+
+/* Launcher marks cost a package-manager lookup and a PNG encode each. The
+   screen-time screen asks for the same handful every paint, so the bridge is
+   called once per package per session. */
+const iconCache = new Map();
+
+/** Real launcher icons for these packages: { [package]: dataUrl }. */
+export async function appIcons(packages) {
+  if (!isNative) return {};
+  const wanted = [...new Set((Array.isArray(packages) ? packages : [])
+    .map((pkg) => String(pkg || '').trim())
+    .filter((pkg) => pkg && !iconCache.has(pkg)))]
+    .slice(0, 60);
+  if (!wanted.length) {
+    return Object.fromEntries([...iconCache].filter(([, url]) => url));
+  }
+  try {
+    const res = await plugin.appIcons({ packages: wanted });
+    const icons = res?.icons && typeof res.icons === 'object' ? res.icons : {};
+    for (const pkg of wanted) {
+      iconCache.set(pkg, typeof icons[pkg] === 'string' ? icons[pkg] : '');
+    }
+  } catch (_) {
+    for (const pkg of wanted) iconCache.set(pkg, '');
+  }
+  return Object.fromEntries([...iconCache].filter(([, url]) => url));
+}
 
 function usageList(rows) {
   return (Array.isArray(rows) ? rows : [])

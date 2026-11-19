@@ -20,6 +20,16 @@
         <item name="android:background">@drawable/splash</item>
     </style>
 
+    <!-- The widget style chooser: the same ink surface the widget sits on. -->
+    <style name="AppTheme.Widget" parent="Theme.AppCompat.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:windowBackground">#08090C</item>
+        <item name="android:statusBarColor">#08090C</item>
+        <item name="android:navigationBarColor">#08090C</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
     <!-- A schedule alarm takes the screen: ink, lime, no app chrome. -->
     <style name="AppTheme.Alarm" parent="Theme.AppCompat.NoActionBar">
         <item name="windowActionBar">false</item>

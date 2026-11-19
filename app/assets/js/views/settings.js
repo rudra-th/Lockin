@@ -327,7 +327,7 @@ function nativeCard() {
 
   const widgets = [
     { kind: 'today', label: 'Today', sub: 'Minutes against the target' },
-    { kind: 'screen', label: 'Screen time', sub: 'Today’s usage and the top app' },
+    { kind: 'screen', label: 'Screen time', sub: 'Today’s usage, resizable and themed' },
     { kind: 'exam', label: 'Exam countdown', sub: 'Days left until your exam' },
     { kind: 'next', label: 'Next block', sub: 'The next thing on the schedule' },
     { kind: 'week', label: 'This week', sub: 'Focus time and days on target' },
@@ -339,7 +339,9 @@ function nativeCard() {
       onclick: async () => {
         close();
         const res = await requestWidgetPin(w.kind);
-        if (res.requested) hint('Place the widget wherever you want it');
+        if (res.requested) hint(w.kind === 'screen'
+          ? 'Place it, then pick its style'
+          : 'Place the widget wherever you want it');
         else hint('Long-press the home screen → Widgets → Lockin');
       },
     },

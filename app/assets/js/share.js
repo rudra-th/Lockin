@@ -1,8 +1,12 @@
 /* Lockin — share card.
  *
  * The card is drawn locally with Canvas, at 2x and with the app's own type:
- * Fraunces for the numbers, Hanken Grotesk for sentences, IBM Plex Mono for
- * the small tracked labels. Today's card is a square; the weekly card is 4:5.
+ * Fraunces for the numbers, Inter for sentences, Geist Mono for the small
+ * tracked labels. Today's card is a square; the weekly card is 4:5.
+ *
+ * Opening the sheet never waits on scroll position or a sheet transition.
+ * Fonts and the logo are prewarmed at boot, the last card is cached, and a
+ * font load that stalls is raced with a short timeout so a card always lands.
  *
  * Sharing goes native first (the Android WebView cannot hand a File to
  * navigator.share), then the Web Share API with files, then a download plus a
@@ -31,8 +35,12 @@ const MUTED = '#a7ac9e';
 const DIM = '#7f857a';
 
 const SERIF = 'Fraunces, Georgia, serif';
-const SANS = '"Hanken Grotesk", system-ui, sans-serif';
-const MONO = '"IBM Plex Mono", monospace';
+const SANS = 'Inter, system-ui, sans-serif';
+const MONO = '"Geist Mono", ui-monospace, monospace';
+
+/* A transparent pixel keeps the <img> box in place while the real card is
+   drawn; the skeleton behind it is what the sheet shows first. */
+const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 const GITHUB = 'M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.25 3.34.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 2.87-.39c.97 0 1.95.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.73.81 1.18 1.84 1.18 3.1 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z';
 
@@ -537,34 +545,70 @@ export function weekCaption(summary) {
 
 /* ---------- building the files ---------- */
 
-async function fontsReady() {
-  if (!document.fonts?.ready) return;
-  try {
-    await Promise.all([
-      document.fonts.load('500 100px Fraunces'),
-      document.fonts.load('600 20px "IBM Plex Mono"'),
-      document.fonts.load('400 30px "Hanken Grotesk"'),
-      document.fonts.load('500 15px "IBM Plex Mono"'),
-    ]);
-    await document.fonts.ready;
-  } catch (_) {
+/* Fonts are a nicety, never a gate. The families below are the ones the app
+   actually ships; a missing family used to leave the sheet building forever.
+   The race means a slow font file cannot hold the image hostage. */
+const FONT_WAIT_MS = 1200;
+let fontsPromise = null;
+
+function fontsReady() {
+  if (!document.fonts?.load) return Promise.resolve();
+  if (fontsPromise) return fontsPromise;
+
+  const load = Promise.all([
+    document.fonts.load('500 100px Fraunces'),
+    document.fonts.load('400 15px Inter'),
+    document.fonts.load('500 30px Inter'),
+    document.fonts.load('500 15px "Geist Mono"'),
+    document.fonts.load('600 22px "Geist Mono"'),
+  ]).then(() => document.fonts.ready);
+
+  fontsPromise = Promise.race([
+    load,
+    new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS)),
+  ]).catch(() => {
     /* fall back to the system stack */
-  }
+  });
+  return fontsPromise;
 }
 
+let logoPromise = null;
+
 function loadLogo() {
-  return new Promise((resolve) => {
+  if (logoPromise) return logoPromise;
+  logoPromise = new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = new URL('../icons/icon-192.png', import.meta.url).href;
   });
+  return logoPromise;
+}
+
+/* Warm the type and the mark while the app boots, so the first tap is a
+   draw rather than a wait. The card itself is prebuilt once idle. */
+export function prewarmShare() {
+  fontsReady();
+  loadLogo();
+  const run = () => {
+    const mins = Store.focusMinutesOn(todayKey());
+    if (mins <= 0) return;
+    buildCard({
+      mins,
+      goal: Store.goalToday() || mins,
+      name: Store.state.profile.name || '',
+      credit: true,
+    }).catch(() => {});
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1600 });
+  else setTimeout(run, 800);
 }
 
 async function toFile(canvas, name) {
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  /* The canvas is deliberately not kept: a 1080-square at 2x is heavy, and
+     every share path below only needs the encoded PNG. */
   return {
-    canvas,
     blob,
     file: blob ? new File([blob], name, { type: 'image/png' }) : null,
   };
@@ -587,6 +631,62 @@ async function makeWeekFile(options) {
   return toFile(canvas, `lockin-week-${day}.png`);
 }
 
+/* ---------- cache + single-flight ---------- */
+
+const CACHE_TTL = 60_000;
+const CACHE_MAX = 4;
+const cards = new Map();    // signature -> { made, at }
+const building = new Map(); // signature -> Promise<made>
+
+function cardSignature({ mins, goal, name, credit }) {
+  return `${Math.max(0, Math.round(mins || 0))}|${Math.max(1, Math.round(goal || 0))}`
+    + `|${String(name || '').trim()}|${credit ? 1 : 0}`;
+}
+
+function cachedCard(options) {
+  const key = cardSignature(options);
+  const hit = cards.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > CACHE_TTL) {
+    cards.delete(key);
+    return null;
+  }
+  return hit.made;
+}
+
+function rememberCard(key, made) {
+  cards.set(key, { made, at: Date.now() });
+  while (cards.size > CACHE_MAX) cards.delete(cards.keys().next().value);
+}
+
+function buildCard(options) {
+  const key = cardSignature(options);
+  const ready = cachedCard(options);
+  if (ready) return Promise.resolve(ready);
+
+  const pending = building.get(key);
+  if (pending) return pending;
+
+  const task = makeFile(options)
+    .then((made) => {
+      rememberCard(key, made);
+      return made;
+    })
+    .finally(() => building.delete(key));
+  building.set(key, task);
+  return task;
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve) => {
+    if (!blob) { resolve(''); return; }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(blob);
+  });
+}
+
 function download(blob, day) {
   const url = URL.createObjectURL(blob);
   const a = el('a', { href: url, download: `lockin-${day}.png` });
@@ -606,9 +706,10 @@ async function sharePhoto({ made, caption, title, name }) {
   if (isNative) {
     try {
       /* The WebView has no file sharing; the bridge writes the PNG to cache
-         and opens the system chooser with a FileProvider URI. */
-      const dataURL = made.canvas.toDataURL('image/png');
-      if (await shareImage({ dataURL, name, text: caption })) return 'shared';
+         and opens the system chooser with a FileProvider URI. The card is
+         cached as an encoded blob, so the data URL is made here on demand. */
+      const dataURL = await blobToDataUrl(made.blob);
+      if (dataURL && await shareImage({ dataURL, name, text: caption })) return 'shared';
     } catch (_) {
       /* fall through to the web paths */
     }
@@ -652,13 +753,12 @@ const SHARE_MESSAGE = {
 };
 
 function previewUrlFor(made) {
-  if (made.blob) return URL.createObjectURL(made.blob);
-  return made.canvas.toDataURL('image/png');
+  return made.blob ? URL.createObjectURL(made.blob) : '';
 }
 
 /* ---------- the sheets ---------- */
 
-/** Open the preview sheet; the image is built only when this is called. */
+/** Open the preview sheet. Never waits for scroll or for a sheet transition. */
 export function openShareSheet({ mins, goal } = {}) {
   const focusMin = Math.max(0, Math.round(mins ?? Store.focusMinutesOn(todayKey())));
   const target = Math.max(1, Math.round(goal ?? Store.goalToday() ?? focusMin));
@@ -667,28 +767,41 @@ export function openShareSheet({ mins, goal } = {}) {
   const builds = latestOnly();
 
   const preview = el('img', {
-    class: 'share-preview share-preview-square',
+    class: 'share-preview share-preview-square is-loading',
+    src: BLANK_PIXEL,
     alt: 'Your focus card preview',
+    'aria-busy': 'true',
   });
   const status = el('p', { class: 'share-status', role: 'status' }, '');
   const caption = shareCaption(focusMin);
 
+  const options = () => ({
+    mins: focusMin,
+    goal: target,
+    name: Store.state.profile.name || '',
+    credit,
+  });
+
+  const show = (made) => {
+    const next = previewUrlFor(made);
+    if (!next) return;
+    preview.src = next;
+    preview.classList.remove('is-loading');
+    preview.removeAttribute('aria-busy');
+    if (previewUrl && previewUrl !== next) URL.revokeObjectURL(previewUrl);
+    previewUrl = next;
+  };
+
+  /* A prewarmed card paints before the sheet finishes its entrance. */
+  const ready = cachedCard(options());
+  if (ready) show(ready);
+
   const build = () => {
     const mine = builds.next();
-    const task = makeFile({
-      mins: focusMin,
-      goal: target,
-      name: Store.state.profile.name || '',
-      credit,
-    }).then((made) => {
-      if (!builds.isCurrent(mine)) return made; // a newer toggle already won
-      const next = previewUrlFor(made);
-      preview.src = next;
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = next;
+    return buildCard(options()).then((made) => {
+      if (builds.isCurrent(mine)) show(made); // a newer toggle already won
       return made;
     });
-    return task;
   };
 
   const copyCaption = async () => {
@@ -776,27 +889,34 @@ export function openWeekShare() {
   const builds = latestOnly();
 
   const preview = el('img', {
-    class: 'share-preview share-preview-week',
+    class: 'share-preview share-preview-week is-loading',
+    src: BLANK_PIXEL,
     alt: 'Your weekly focus card preview',
+    'aria-busy': 'true',
   });
   const status = el('p', { class: 'share-status', role: 'status' }, '');
   const caption = weekCaption(summary);
 
+  const show = (made) => {
+    const next = previewUrlFor(made);
+    if (!next) return;
+    preview.src = next;
+    preview.classList.remove('is-loading');
+    preview.removeAttribute('aria-busy');
+    if (previewUrl && previewUrl !== next) URL.revokeObjectURL(previewUrl);
+    previewUrl = next;
+  };
+
   const build = () => {
     const mine = builds.next();
-    const task = makeWeekFile({
+    return makeWeekFile({
       summary,
       name: Store.state.profile.name || '',
       credit,
     }).then((made) => {
-      if (!builds.isCurrent(mine)) return made; // a newer toggle already won
-      const next = previewUrlFor(made);
-      preview.src = next;
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = next;
+      if (builds.isCurrent(mine)) show(made); // a newer toggle already won
       return made;
     });
-    return task;
   };
 
   const copyCaption = async () => {

@@ -13,13 +13,29 @@ import { el, parseKey, todayKey, addDays } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint } from '../ui.js';
 import {
-  isNative, nativeStatus, queryUsageDaily, openUsageAccessSettings,
+  isNative, nativeStatus, queryUsage, queryUsageDaily, openUsageAccessSettings,
   listLaunchableApps, saveScreenExclusions, readScreenExclusions,
-  blockingStatus, saveBlocking,
+  blockingStatus, saveBlocking, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
 import { slideThumb, haptic } from '../motion.js';
+
+/* Launcher marks are fetched once per package and live for the session. A
+   missing mark falls back to the letter badge, never an empty slot. */
+const iconIndex = new Map();
+
+function badge(pkg, label) {
+  const name = label || appLabel(pkg);
+  const url = pkg ? iconIndex.get(String(pkg)) : '';
+  return el('span', {
+    class: `app-badge${url ? ' has-icon' : ''}`,
+    style: `--h:${appHue(name)}`,
+    'aria-hidden': 'true',
+  }, url
+    ? el('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' })
+    : name.charAt(0).toUpperCase());
+}
 
 export function initScreenTime(Router) {
   Router.register('/screen-time', { mount });
@@ -44,13 +60,6 @@ function appLabel(pkg) {
   return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
-function badge(label) {
-  return el('span', {
-    class: 'app-badge', style: `--h:${appHue(label)}`,
-    'aria-hidden': 'true',
-  }, label.charAt(0).toUpperCase());
-}
-
 function tile(label, value, caption) {
   return el('div', { class: 'tile' },
     el('div', { class: 'tlabel' }, label),
@@ -72,14 +81,74 @@ function mount(host) {
   let loading = isNative;
   let busy = false;
   let catalog = []; // installed apps, filled the first time a picker opens
+  let rangeApps = [];
+  let rangeTotal = 0;
+  const rangeCache = new Map();
+  const iconRequests = new Set();
+
+  /* The trial measures one demo week. Longer ranges loop that shape with a
+     deterministic wobble, so the chart, the per-app card and the foot agree
+     instead of showing 23 empty days. */
+  function trialRows(n) {
+    const t = trialScreenTime();
+    const base = t.apps.reduce((sum, app) => sum + app.ms, 0) || 1;
+    const days = [];
+    for (let i = n - 1; i >= 0; i -= 1) {
+      const wobble = i < 7 ? 1 : 0.82 + ((i * 37) % 31) / 100;
+      const ms = Math.round(t.week[6 - (i % 7)].ms * wobble);
+      const apps = t.apps.map((app) => ({
+        label: app.label,
+        package: app.package,
+        ms: Math.round(ms * (app.ms / base)),
+      }));
+      days.push({ day: addDays(todayKey(), -i), ms, apps });
+    }
+    return days;
+  }
+
+  function trialRangeApps(n) {
+    const t = trialScreenTime();
+    const total = trialRows(n).reduce((sum, row) => sum + row.ms, 0);
+    const base = t.apps.reduce((sum, app) => sum + app.ms, 0) || 1;
+    return t.apps
+      .map((app) => ({ ...app, ms: Math.round(total * (app.ms / base)) }))
+      .sort((a, b) => b.ms - a.ms);
+  }
 
   if (isTrial) {
-    const t = trialScreenTime();
-    rows = t.week.map((row) => ({ ...row, apps: t.apps }));
+    rows = trialRows(7);
+    rangeApps = trialRangeApps(7);
+    rangeTotal = rangeApps.reduce((sum, app) => sum + app.ms, 0);
   }
 
   const root = el('section', { class: 'view-anim' });
   host.append(root);
+
+  /** Fetch real launcher marks once, then repaint the rows that use them. */
+  function hydrateIcons(packages) {
+    if (!isNative) return;
+    const wanted = [...new Set((packages || [])
+      .map((pkg) => String(pkg || ''))
+      .filter((pkg) => pkg && !iconIndex.has(pkg) && !iconRequests.has(pkg)))]
+      .slice(0, 60);
+    if (!wanted.length) return;
+
+    for (const pkg of wanted) iconRequests.add(pkg);
+    appIcons(wanted).then((found) => {
+      let changed = false;
+      for (const pkg of wanted) {
+        iconRequests.delete(pkg);
+        const url = found[pkg] || '';
+        if (iconIndex.get(pkg) !== url) {
+          iconIndex.set(pkg, url);
+          if (url) changed = true;
+        }
+      }
+      if (changed && document.contains(root)) paint();
+    }).catch(() => {
+      for (const pkg of wanted) iconRequests.delete(pkg);
+    });
+  }
 
   /* ---------- exclusions ---------- */
 
@@ -228,7 +297,7 @@ function mount(host) {
         list.map((pkg) => {
           const label = index.get(pkg) || appLabel(pkg);
           return el('div', { class: 'ctl-preset-row' },
-            badge(label),
+            badge(pkg, label),
             el('span', { class: 'ctl-preset-name' }, label),
             el('button', {
               class: 'ctl-inline-btn', type: 'button',
@@ -259,6 +328,7 @@ function mount(host) {
     const label = app.label || appLabel(app.package);
     const ignored = excluded.has(app.package);
     const share = app.ms && selectedTotal() ? Math.round((app.ms / selectedTotal()) * 100) : 0;
+    const rangeApp = rangeApps.find((row) => row.package && row.package === app.package);
 
     const rows = [];
     let closeSheet = () => {};
@@ -306,10 +376,14 @@ function mount(host) {
       closeSheet = close;
       return [
         el('div', { class: 'app-sheet-head' },
-          badge(label),
+          badge(app.package, label),
           el('div', { class: 'grow' },
             el('b', {}, fmtDur(app.ms)),
             el('span', {}, `${share}% of ${dayName(selected).toLowerCase()}`))),
+        rangeApp
+          ? el('p', { class: 'app-sheet-range' },
+            `${fmtDur(rangeApp.ms)} across the last ${range} days`)
+          : null,
         isNative
           ? el('div', { class: 'menu', style: 'margin:4px 0 0' }, rows)
           : el('p', { class: 'muted', style: 'margin:0' },
@@ -327,15 +401,99 @@ function mount(host) {
     return rows.find((row) => row.day === selected)?.ms || 0;
   }
 
+  /** One tappable app row, shared by the day card and the range card. */
+  function appLine(app, max) {
+    const label = String(app.label || app.package || 'App');
+    const pct = Math.max(4, Math.round((app.ms / max) * 100));
+    return el('button', {
+      class: 'app-line app-line-btn', type: 'button',
+      onclick: () => openAppActions({ ...app, label }),
+    },
+      badge(app.package, label),
+      el('span', { class: 'app-name' }, label),
+      el('span', { class: 'app-time' }, fmtDur(app.ms)),
+      el('span', {
+        class: 'app-track', role: 'progressbar',
+        'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct),
+        'aria-label': `${label}: ${fmtDur(app.ms)}`,
+      }, el('i', { style: `width:${pct}%` })));
+  }
+
+  /** The range total by app, not just the selected day's slice. */
+  function rangeCard() {
+    const total = rangeTotal || rangeApps.reduce((sum, app) => sum + app.ms, 0);
+    const shown = rangeApps.slice(0, 6);
+    const max = Math.max(...shown.map((app) => app.ms), 1);
+    const more = rangeApps.length - shown.length;
+
+    return el('div', { class: 'card range-apps' },
+      el('div', { class: 'card-head' },
+        svg('chart', 14),
+        el('span', {}, `Last ${range} days by app`),
+        el('span', { class: 'blocking-count' }, total ? fmtDur(total) : '')),
+      shown.length
+        ? el('div', { class: 'app-stack' }, shown.map((app) => appLine(app, max)))
+        : el('p', { class: 'muted' },
+          loading ? 'Reading app time…' : 'No app breakdown for this range yet.'),
+      more > 0
+        ? el('p', { class: 'tiny range-more' },
+          `+ ${more} more app${more === 1 ? '' : 's'}`)
+        : null);
+  }
+
+  /** Load the per-app totals for the active range, cached per range. */
+  async function loadRange() {
+    if (!isNative) return;
+    const want = range;
+    try {
+      const usage = await queryUsage(want);
+      const total = usage.reduce((sum, app) => sum + app.ms, 0);
+      rangeCache.set(want, { apps: usage, total });
+      if (range !== want || !document.contains(root)) return;
+      rangeApps = usage;
+      rangeTotal = total;
+      paint();
+    } catch (_) {
+      /* keep the previous range card rather than blanking it */
+    }
+  }
+
+  function switchRange(n) {
+    if (range === n) return;
+    range = n;
+    if (!recentDays(rows, n).some((row) => row.day === selected)) selected = todayKey();
+
+    const cached = rangeCache.get(n);
+    if (cached) {
+      rangeApps = cached.apps;
+      rangeTotal = cached.total;
+    } else if (isTrial) {
+      rows = trialRows(n);
+      rangeApps = trialRangeApps(n);
+      rangeTotal = rangeApps.reduce((sum, app) => sum + app.ms, 0);
+    } else {
+      rangeApps = [];
+      rangeTotal = 0;
+    }
+    paint();
+    loadRange();
+  }
+
   function paint() {
     const byDay = new Map(rows.map((row) => [row.day, row]));
     const days = recentDays(rows, range);
     const todayRow = byDay.get(todayKey());
     const todayMs = todayRow?.ms || 0;
 
-    const previous = days
-      .filter((row) => row.day !== todayKey() && row.ms > 0)
-      .slice(-7);
+    const measured = days.filter((row) => row.ms > 0);
+    const rangeMs = days.reduce((sum, row) => sum + row.ms, 0);
+    const chartAverage = measured.length
+      ? measured.reduce((sum, row) => sum + row.ms, 0) / measured.length
+      : 0;
+    /* The comparison under the hero is always the last seven days, so it
+       reads the same whether the chart shows one week or one month. */
+    const previous = recentDays(rows, 8)
+      .filter((row) => row.day !== todayKey() && row.ms > 0);
     const average = previous.length
       ? previous.reduce((n, row) => n + row.ms, 0) / previous.length
       : 0;
@@ -351,12 +509,12 @@ function mount(host) {
       class: `day-chart${range === 30 ? ' is-month' : ''}`,
       role: 'img',
       'aria-label': `Daily screen time: ${days.map((row) => `${dayName(row.day)} ${fmtDur(row.ms)}`).join(', ')}.`,
-    }, days.map((row, i) => {
+    }, days.map((row) => {
       const isToday = row.day === todayKey();
       const on = row.day === selected;
-      const label = range === 30
-        ? (i % 5 === 0 || isToday ? shortName(row.day) : '')
-        : (isToday ? 'Today' : shortName(row.day));
+      /* Thirty columns have no room for a label; the card head and each bar's
+         title carry the date instead. */
+      const label = range === 30 ? '' : (isToday ? 'Now' : shortName(row.day));
       return el('button', {
         class: `day-col${isToday ? ' is-today' : ''}${on ? ' is-on' : ''}`,
         type: 'button',
@@ -368,11 +526,22 @@ function mount(host) {
         el('span', {}, label));
     }));
 
+    const chartTrack = range === 30 ? 66 : 56;
+    const chartWrap = el('div', { class: 'chart-wrap' },
+      chart,
+      chartAverage
+        ? el('div', {
+            class: 'chart-avg',
+            style: `bottom:${18 + Math.round((chartAverage / max) * chartTrack)}px`,
+            'aria-hidden': 'true',
+          }, el('span', {}, `avg ${fmtDur(chartAverage)}`))
+        : null);
+
     const head = el('header', { class: 'app-head' },
       el('div', { class: 'grow' },
         el('h1', {}, 'Screen time'),
         el('div', { class: 'sub' }, demo
-          ? 'A demo month for the trial. Real numbers live on the Android app.'
+          ? 'Demo data for the trial. Real numbers live on the Android app.'
           : 'Foreground time from Android, minus the home screen and Lockin. It stays on this phone.'),
       ),
     );
@@ -399,26 +568,12 @@ function mount(host) {
     }
 
     const selectedRow = byDay.get(selected) || { day: selected, ms: 0, apps: [] };
-    const selectedApps = (selectedRow.apps || []).slice(0, 6);
+    const allSelectedApps = selectedRow.apps || [];
+    const selectedApps = allSelectedApps.slice(0, 8);
     const appMax = Math.max(...selectedApps.map((a) => a.ms), 1);
 
     const appList = selectedApps.length
-      ? el('div', {}, selectedApps.map((app) => {
-        const label = String(app.label || app.package || 'App');
-        const pct = Math.max(4, Math.round((app.ms / appMax) * 100));
-        return el('button', {
-          class: 'app-line app-line-btn', type: 'button',
-          onclick: () => openAppActions({ ...app, label }),
-        },
-          badge(label),
-          el('span', { class: 'app-name' }, label),
-          el('span', { class: 'app-time' }, fmtDur(app.ms)),
-          el('span', {
-            class: 'app-track', role: 'progressbar',
-            'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct),
-            'aria-label': `${label}: ${fmtDur(app.ms)}`,
-          }, el('i', { style: `width:${pct}%` })));
-      }))
+      ? el('div', { class: 'app-stack' }, selectedApps.map((app) => appLine(app, appMax)))
       : el('p', { class: 'muted' }, selectedRow.ms
         ? 'No app breakdown stored for this day.'
         : 'No foreground time recorded for this day.');
@@ -438,12 +593,7 @@ function mount(host) {
       [7, 30].map((n) => el('button', {
         class: 'seg-btn', type: 'button',
         'aria-pressed': String(range === n),
-        onclick: () => {
-          if (range === n) return;
-          range = n;
-          if (!recentDays(rows, n).some((row) => row.day === selected)) selected = todayKey();
-          paint();
-        },
+        onclick: () => switchRange(n),
       }, `${n} days`)));
 
     /* Four facts the chart cannot say out loud. */
@@ -453,10 +603,17 @@ function mount(host) {
     const topToday = (todayRow?.apps || [])[0];
     const facts = el('div', { class: 'tilestrip' },
       tile('This week', weekMs ? fmtDur(weekMs) : '0m', 'seven days, today included'),
-      tile('Daily average', average ? fmtDur(average) : '—', average ? 'on days with time' : 'not enough days'),
+      tile('Daily average', chartAverage ? fmtDur(chartAverage) : '—', chartAverage ? 'on days with time' : 'not enough days'),
       tile('Biggest day', biggest.ms ? fmtDur(biggest.ms) : '—', biggest.ms ? dayName(biggest.day) : 'no data yet'),
       tile('Top app', topToday ? (topToday.label || appLabel(topToday.package)) : '—',
         topToday ? fmtDur(topToday.ms) : 'nothing yet today'));
+
+    const shownCount = selectedApps.length;
+    const note = !shownCount
+      ? 'Top apps for this day'
+      : allSelectedApps.length > shownCount
+        ? `Top ${shownCount} of ${allSelectedApps.length} apps · tap for actions`
+        : `${shownCount} app${shownCount === 1 ? '' : 's'} · tap for actions`;
 
     root.replaceChildren(
       el('button', { class: 'backrow', type: 'button', onclick: () => Router.back('/control') },
@@ -469,36 +626,48 @@ function mount(host) {
           el('span', {}, 'today')),
         el('p', { class: `phone-delta${diff > 0 ? ' is-up' : ''}` }, deltaText)),
       facts,
-      el('div', { class: 'card' },
+      el('div', { class: 'card screen-chart-card' },
         el('div', { class: 'card-head' },
-          svg('clock', 14), el('span', {}, `Last ${range} days`)),
-        chart),
+          svg('clock', 14), el('span', {}, `Last ${range} days`),
+          el('span', { class: 'blocking-count' },
+            loading ? '…' : rangeMs ? `total ${fmtDur(rangeMs)}` : '')),
+        chartWrap,
+        el('div', { class: 'chart-foot' },
+          el('span', {}, 'Tap a bar to open the day'),
+          el('span', {}, `${measured.length} day${measured.length === 1 ? '' : 's'} measured`))),
       el('div', { class: 'select-day' },
-        el('span', { class: 'sd-date' }, dayName(selected)),
-        el('div', { class: 'sd-total' }, fmtDur(selectedRow.ms)),
-        el('span', { class: 'sd-note' },
-          selectedApps.length
-            ? `${selectedApps.length} app${selectedApps.length === 1 ? '' : 's'} · tap an app for actions`
-            : 'Top apps for this day'),
-        el('div', { class: 'split-bar' }, appList)),
-      isNative ? excludedCard() : null,
+        el('div', { class: 'sd-head' },
+          el('div', { class: 'sd-lead' },
+            el('span', { class: 'sd-date' }, dayName(selected)),
+            el('div', { class: 'sd-total' }, fmtDur(selectedRow.ms)))),
+        el('span', { class: 'sd-note' }, note),
+        appList),
+      rangeCard(),
+      ...(isNative ? [excludedCard()] : []),
       el('div', { class: 'most-head' },
         el('b', {}, 'Past days'),
         el('span', {}, loading ? 'Refreshing…' : demo ? 'Demo' : 'On device')),
       list,
-      demo
-        ? el('p', { class: 'tiny', style: 'margin-top:16px' }, 'Demo data for the trial. On Android this is your real foreground time, read on the phone.')
-        : null,
+      ...(demo
+        ? [el('p', { class: 'tiny', style: 'margin-top:16px' }, 'Demo data for the trial. On Android this is your real foreground time, read on the phone.')]
+        : []),
     );
     slideThumb(rangeSeg);
+
+    hydrateIcons([
+      ...selectedApps.map((app) => app.package),
+      ...rangeApps.map((app) => app.package),
+      ...[...excluded],
+    ]);
   }
 
   async function load() {
     if (busy || !isNative) return;
     busy = true;
+    const want = range;
     try {
-      const [status, daily] = await Promise.all([
-        nativeStatus(), queryUsageDaily(30),
+      const [status, daily, usage] = await Promise.all([
+        nativeStatus(), queryUsageDaily(30), queryUsage(want),
       ]);
       usageOn = Boolean(status?.usage);
       if (usageOn) {
@@ -509,6 +678,13 @@ function mount(host) {
               apps: (row.apps || []).map((a) => ({ label: a.label, package: a.package, ms: a.ms })),
             }))
           : rows;
+
+        const total = usage.reduce((sum, app) => sum + app.ms, 0);
+        rangeCache.set(want, { apps: usage, total });
+        if (range === want) {
+          rangeApps = usage;
+          rangeTotal = total;
+        }
         demo = false;
       }
     } finally {

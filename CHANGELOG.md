@@ -3,6 +3,33 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.26.0 — 2026-11-19
+
+### One widget, your voice, and a share that is already there
+
+- **Share today opens with the image.** The card used to wait for fonts and a
+  logo after the sheet slid up, so the first second was a blank frame. Fonts are
+  now shipped with the app, warmed before the button is pressed, and the card
+  itself is built ahead of time and cached for a minute. The sheet paints a
+  finished 2160×2160 image instead of a promise of one.
+- **The screen-time widget is one widget that grows.** Place it at 2×2 and it is
+  today's minutes and the busiest app; drag it taller and real app marks, names
+  and times appear one row at a time. It still reads Android's usage service
+  live, redraws every fifteen minutes and at midnight, and a tap opens the detail
+  screen.
+- **Each widget keeps its own style.** Adding one asks for **Dark** (white text)
+  or **App themed** (green on the same dark surface), and the choice is stored
+  against that widget's id — two on the same home screen can differ. Change it
+  later from the widget itself or from Control → Screen time widget, which now
+  lists what is placed and toggles each one.
+- **The screen-time screen shows the apps.** Real icons, up to eight apps for the
+  selected day, and a card for the whole range — the total per app across the
+  seven or thirty days, not just today. The chart gets an average line, and the
+  month view reads as thirty days instead of thirty labels.
+- **The trial shows the shape of a month.** Thirty days of history used to be
+  one real week followed by twenty-three empty bars. It now loops the demo week,
+  so the chart you judge the app by looks like the month you would have.
+
 ## 1.25.0 — 2026-11-19
 
 ### Rooms, all-day cover, and a screen-time widget

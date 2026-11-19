@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const APP = join(ROOT, 'app');
 const WIDTHS = [390, 375, 360, 320];
-const ROUTES = ['home', 'plan', 'focus', 'control', 'progress', 'settings'];
+const ROUTES = ['home', 'plan', 'focus', 'control', 'progress', 'settings', 'screen-time'];
 const VIEW_FOR = { plan: 'schedule' };
 const requireBrowser = process.argv.includes('--require-browser');
 
@@ -370,7 +370,7 @@ async function main() {
     }
     await cdp.send('Target.disposeBrowserContext', { browserContextId });
 
-    /* 2. the six routes, trial data, at each width */
+    /* 2. the seven routes, trial data, at each width */
     const main = await open();
     await goto(main.sessionId, `${base}?trial=1#/home`, 'home');
     for (const width of WIDTHS) {

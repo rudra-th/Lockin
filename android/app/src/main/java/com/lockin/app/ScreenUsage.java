@@ -8,8 +8,10 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
 import android.os.Process;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,11 +32,25 @@ final class ScreenUsage {
 
     private ScreenUsage() {}
 
-    /** Today's foreground time and the busiest app behind it. */
+    /** One app behind today's number, largest first. */
+    static final class AppRow {
+        String pkg = "";
+        String label = "";
+        long ms;
+        Bitmap icon;
+    }
+
+    /** Today's foreground time, the busiest app, and the rows behind it. */
     static final class Now {
         long ms;
+        int appCount;
         String topLabel = "";
+        List<AppRow> apps = new ArrayList<>();
     }
+
+    /* The compact widget needs the top name; the tallest layout has four
+       visible rows. Five covers both without decoding the whole phone. */
+    private static final int MAX_APPS = 5;
 
     static Now read(Context ctx) {
         Now out = new Now();
@@ -67,16 +83,25 @@ final class ScreenUsage {
             if (previous == null || time > previous) best.put(pkg, time);
         }
 
-        String topPackage = "";
-        long topMs = 0L;
-        for (Map.Entry<String, Long> entry : best.entrySet()) {
+        List<Map.Entry<String, Long>> ranked = new ArrayList<>(best.entrySet());
+        ranked.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        out.appCount = ranked.size();
+
+        int iconPx = Math.max(1, Math.round(
+                22 * ctx.getResources().getDisplayMetrics().density));
+        for (Map.Entry<String, Long> entry : ranked) {
             out.ms += entry.getValue();
-            if (entry.getValue() > topMs) {
-                topMs = entry.getValue();
-                topPackage = entry.getKey();
-            }
+            if (out.apps.size() >= MAX_APPS) continue;
+
+            String pkg = entry.getKey();
+            AppRow row = new AppRow();
+            row.pkg = pkg;
+            row.label = label(ctx, pkg);
+            row.ms = entry.getValue();
+            row.icon = AppIcons.bitmap(ctx, pkg, iconPx);
+            out.apps.add(row);
         }
-        out.topLabel = label(ctx, topPackage);
+        out.topLabel = out.apps.isEmpty() ? "" : out.apps.get(0).label;
         return out;
     }
 

@@ -18,6 +18,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
@@ -322,6 +323,59 @@ public class LockinNativePlugin extends Plugin {
         call.resolve(result);
     }
 
+    /**
+     * The screen-time widgets actually on this home screen, each with its own
+     * style. Style is stored per appWidgetId, never globally: two widgets can
+     * sit side by side in different voices.
+     */
+    @PluginMethod
+    public void screenWidgets(PluginCall call) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(getContext());
+        ComponentName provider = new ComponentName(getContext(), ScreenTimeWidgetProvider.class);
+
+        JSArray rows = new JSArray();
+        int index = 0;
+        for (int id : manager.getAppWidgetIds(provider)) {
+            Bundle options = manager.getAppWidgetOptions(id);
+            int minHeight = options == null
+                    ? 110
+                    : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
+            int minWidth = options == null
+                    ? 180
+                    : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180);
+
+            JSObject row = new JSObject();
+            row.put("id", id);
+            row.put("index", ++index);
+            row.put("style", WidgetStore.styleFor(getContext(), id));
+            row.put("minHeight", minHeight);
+            row.put("minWidth", minWidth);
+            rows.put(row);
+        }
+
+        JSObject result = new JSObject();
+        result.put("widgets", rows);
+        call.resolve(result);
+    }
+
+    /** Change one placed widget's style and redraw only that widget. */
+    @PluginMethod
+    public void setScreenWidgetStyle(PluginCall call) {
+        int id = call.getInt("id", AppWidgetManager.INVALID_APPWIDGET_ID);
+        String style = call.getString("style", WidgetStore.STYLE_DARK);
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            call.reject("No widget");
+            return;
+        }
+        WidgetStore.setStyle(getContext(), id, style);
+        ScreenTimeWidgetProvider.updateOne(getContext(), id);
+
+        JSObject result = new JSObject();
+        result.put("id", id);
+        result.put("style", WidgetStore.styleFor(getContext(), id));
+        call.resolve(result);
+    }
+
     /* ---------- alarms ---------- */
 
     @PluginMethod
@@ -467,10 +521,17 @@ public class LockinNativePlugin extends Plugin {
     public void queryUsage(PluginCall call) {
         int days = Math.max(1, Math.min(30, call.getInt("days", 7)));
         long end = System.currentTimeMillis();
-        long start = end - days * 86_400_000L;
+
+        /* Anchor to local midnight, not a rolling 24-hour window: the detail
+           screen's "last 7 days" must agree with the seven dated rows below
+           it, DST included. */
+        Calendar startDay = Calendar.getInstance();
+        startDay.setTimeInMillis(end);
+        startDay.add(Calendar.DAY_OF_YEAR, -(days - 1));
+        long start = BlockingStore.startOfDay(startDay.getTimeInMillis());
 
         JSObject result = new JSObject();
-        result.put("usage", usageRows(start, end, 50, excludedFromUsage()));
+        result.put("usage", usageRows(start, end, 60, excludedFromUsage()));
         result.put("days", days);
         call.resolve(result);
     }
@@ -526,7 +587,7 @@ public class LockinNativePlugin extends Plugin {
             ranked.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
 
             JSArray apps = new JSArray();
-            for (int j = 0; j < ranked.size() && j < 8; j++) {
+            for (int j = 0; j < ranked.size() && j < 10; j++) {
                 String pkg = ranked.get(j).getKey();
                 JSObject app = new JSObject();
                 app.put("package", pkg);
@@ -778,6 +839,43 @@ public class LockinNativePlugin extends Plugin {
         for (String pkg : BlockingStore.readExclusions(getContext())) saved.put(pkg);
         JSObject result = new JSObject();
         result.put("packages", saved);
+        call.resolve(result);
+    }
+
+    /**
+     * Real launcher marks for the screen-time rows. The WebView cannot read
+     * another app's icon; it can draw a PNG handed to it. Batched so one call
+     * covers every visible row instead of one round trip per app.
+     */
+    @PluginMethod
+    public void appIcons(PluginCall call) {
+        JSArray input = call.getArray("packages");
+        JSObject icons = new JSObject();
+        if (input != null) {
+            List<Object> items;
+            try {
+                items = input.toList();
+            } catch (JSONException err) {
+                items = new ArrayList<>();
+            }
+
+            int px = Math.max(1, Math.round(
+                    48 * getContext().getResources().getDisplayMetrics().density));
+            Set<String> seen = new LinkedHashSet<>();
+            for (Object raw : items) {
+                if (!(raw instanceof String)) continue;
+                String pkg = ((String) raw).trim();
+                if (pkg.isEmpty() || pkg.length() > 200) continue;
+                if (!seen.add(pkg)) continue;
+                if (seen.size() > 60) break;
+                String url = AppIcons.dataUrl(getContext(), pkg, px);
+                if (!url.isEmpty()) {
+                    icons.put(pkg, url);
+                }
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("icons", icons);
         call.resolve(result);
     }
 

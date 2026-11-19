@@ -186,6 +186,14 @@
                 android:resource="@xml/lockin_week_widget_info" />
         </receiver>
 
+        <!-- Per-widget style, started by the launcher on add and reconfigure. -->
+        <activity
+            android:name=".ScreenWidgetConfigureActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/widget_screen_name"
+            android:theme="@style/AppTheme.Widget" />
+
         <!-- Home-screen widget: today's screen time, read live from usage. -->
         <receiver
             android:name=".ScreenTimeWidgetProvider"
