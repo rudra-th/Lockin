@@ -26,9 +26,19 @@ final class WidgetSurface {
     }
 
     static void open(Context ctx, RemoteViews views) {
+        open(ctx, views, "");
+    }
+
+    /** Open Lockin on a given in-app route, e.g. "/screen-time". */
+    static void open(Context ctx, RemoteViews views, String route) {
         Intent open = new Intent(ctx, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pending = PendingIntent.getActivity(ctx, 0, open,
+        if (route != null && !route.isEmpty()) open.putExtra("openRoute", route);
+        /* One pending intent per route: extras are not part of the intent's
+           identity, so sharing a request code would let one widget's tap
+           overwrite another's destination. */
+        int request = route == null || route.isEmpty() ? 0 : route.hashCode();
+        PendingIntent pending = PendingIntent.getActivity(ctx, request, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.widget_root, pending);
     }

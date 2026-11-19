@@ -12,12 +12,37 @@ const DETAIL_TITLES = {
 export const Router = {
   current: null,
 
+  /* How many in-app pushes sit above the entry the app started on. Every
+     `go()` adds one, every back removes one, so hardware back knows when it
+     may pop and when the app itself is the last thing left. */
+  depth: 0,
+
   register(path, view) {
     routes.set(path, view); // view: { mount(el, params), unmount?(el) }
   },
 
   go(path) {
+    if (location.hash === path) return;
+    this.depth += 1;
     location.hash = path;
+  },
+
+  /* A redirect replaces the current entry instead of stacking on it, so the
+     back gesture never lands on a screen that immediately redirects again. */
+  replace(path) {
+    if (location.hash === path) return;
+    location.replace(`#${path}`);
+  },
+
+  /* Back inside the app. Pops real history when there is any; a deep-linked
+     screen falls back to its parent without growing the stack. */
+  back(fallback = '/home') {
+    if (this.depth > 0) {
+      this.depth -= 1;
+      history.back();
+      return;
+    }
+    this.replace(fallback);
   },
 
   parse() {

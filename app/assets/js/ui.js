@@ -30,6 +30,11 @@ let sheetReturnFocus = null; // element to hand focus back to on close
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
+/** True while a sheet owns the screen; hardware back closes it first. */
+export function isSheetOpen() {
+  return Boolean(sheetEl);
+}
+
 function sheetFocusables() {
   return [...sheetEl.querySelectorAll(FOCUSABLE)]
     .filter((n) => !n.disabled && n.getClientRects().length > 0);

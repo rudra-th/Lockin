@@ -60,6 +60,7 @@ function blankState() {
       remindDefault: 5,
       pomo: { focus: 25, short: 5, long: 15 },
       kiosk: false,
+      screenExclude: [], // packages screen time ignores (calls, banking, …)
     },
     session: null, // live-session runtime snapshot (see focus.js)
     flags: {
@@ -149,6 +150,13 @@ function migrate(raw) {
   raw.settings.goalHistory = normalizeGoalHistory(raw.settings.goalHistory, createdDay, goalMin);
   /* v1.24: weekday targets, dated from the day they were written. */
   raw.settings.goalRule = normalizeGoalRule(raw.settings.goalRule, createdDay);
+
+  /* v1.25: apps the student does not want counted as phone time. */
+  raw.settings.screenExclude = Array.isArray(raw.settings.screenExclude)
+    ? [...new Set(raw.settings.screenExclude
+      .filter((pkg) => typeof pkg === 'string' && pkg.trim())
+      .map((pkg) => pkg.trim()))].slice(0, 100)
+    : [];
 
   /* v1.4: recurring schedule blocks with per-block alarms. */
   raw.schedules = (Array.isArray(raw.schedules) ? raw.schedules : [])
@@ -488,13 +496,15 @@ const Store = {
     if (isTrial || !Array.isArray(days) || !days.length) return false;
     const today = todayKey();
     const now = Date.now();
+    const ignored = new Set(this.state.settings?.screenExclude || []);
     const normApps = (list) => (list || [])
       .map((a) => ({
         package: String(a.package || ''),
         label: String(a.label || a.package || '').slice(0, 48),
         mins: Math.max(0, Math.round((Number(a.ms) || 0) / 60000)),
       }))
-      .filter((a) => a.label && a.mins > 0 && !SELF_PACKAGES.has(a.package))
+      .filter((a) => a.label && a.mins > 0
+        && !SELF_PACKAGES.has(a.package) && !ignored.has(a.package))
       .sort((a, b) => b.mins - a.mins)
       .slice(0, 6);
     const fallback = normApps(todayApps);

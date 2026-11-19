@@ -21,18 +21,27 @@ function snapshot() {
   const now = new Date();
   const session = Store.state?.session;
   const live = Boolean(session && ['running', 'break', 'paused'].includes(session.phase));
+  const day = dateKey(now);
 
-  return glanceFacts({
-    now,
-    schedules: Store.schedules(),
-    isSkipped: (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)),
-    minutesOn: (day) => Store.focusMinutesOn(day),
-    goalForDay: (day) => Store.goalFor(day),
-    streak: Store.goalStreak(),
-    profile: Store.state.profile || {},
-    session: live,
-    until: live ? Number(session.plannedEnd) || 0 : 0,
-  });
+  return {
+    ...glanceFacts({
+      now,
+      schedules: Store.schedules(),
+      isSkipped: (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)),
+      minutesOn: (day) => Store.focusMinutesOn(day),
+      goalForDay: (day) => Store.goalFor(day),
+      streak: Store.goalStreak(),
+      profile: Store.state.profile || {},
+      session: live,
+      until: live ? Number(session.plannedEnd) || 0 : 0,
+    }),
+    /* The screen-time widget reads usage live natively; this is the fallback
+       for a phone that has not granted usage access, and the first paint. */
+    screen: {
+      day,
+      minutes: Number((Store.state.screenTime || []).find((row) => row.day === day)?.mins) || 0,
+    },
+  };
 }
 
 async function sync() {

@@ -14,7 +14,7 @@ function mount(host) {
   host.append(el('section', { class: 'view-anim' },
     el('button', {
       class: 'backrow', type: 'button',
-      onclick: () => Router.go('/home'),
+      onclick: () => Router.back('/home'),
     }, svg('chevL', 16), 'Home'),
     el('header', { class: 'app-head' },
       el('div', { class: 'grow' }, el('h1', {}, 'Progress')),

@@ -9,6 +9,7 @@ import {
   nextOccurrence, parseKey, DAYS,
 } from '../util.js';
 import { svg } from '../icons.js';
+import { openShareSheet } from '../share.js';
 
 export function initHome(Router) {
   Router.register('/home', { mount, unmount });
@@ -281,6 +282,10 @@ function paint(host, animate = true) {
     topBar(),
     hero.node,
     hero.action,
+    el('button', {
+      class: 'home-share', type: 'button',
+      onclick: () => openShareSheet(),
+    }, svg('share', 15), 'Share today'),
     next.node,
     weekStrip(),
   ));

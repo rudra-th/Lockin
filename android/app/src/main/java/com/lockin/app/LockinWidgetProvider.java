@@ -25,6 +25,7 @@ public class LockinWidgetProvider extends AppWidgetProvider {
         ExamWidgetProvider.refreshAll(ctx);
         NextWidgetProvider.refreshAll(ctx);
         WeekWidgetProvider.refreshAll(ctx);
+        ScreenTimeWidgetProvider.refreshAll(ctx);
         FocusTileService.requestUpdate(ctx);
     }
 

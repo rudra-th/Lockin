@@ -88,6 +88,16 @@ public class LockinNativePlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** Back at Home: leave the app instead of leaving it half-open. */
+    @PluginMethod
+    public void exitApp(PluginCall call) {
+        call.resolve();
+        getActivity().runOnUiThread(() -> {
+            Activity activity = getActivity();
+            if (activity != null) activity.finish();
+        });
+    }
+
     /** Start/Skip taps taken while the app was closed, drained once. */
     @PluginMethod
     public void consumeAlarmActions(PluginCall call) {
@@ -260,6 +270,15 @@ public class LockinNativePlugin extends Plugin {
             snapshot.examDays = Math.max(-1, input.optInt("examDays", -1));
             snapshot.weekMinutes = Math.max(0, Math.min(10080, input.optInt("weekMinutes", 0)));
             snapshot.weekMetDays = Math.max(0, Math.min(7, input.optInt("weekMetDays", 0)));
+
+            /* The screen-time widget reads usage live; this is the fallback
+               for a phone that has not granted usage access yet. */
+            JSONObject screen = input.optJSONObject("screen");
+            if (screen != null) {
+                snapshot.screenDay = screen.optString("day", "");
+                snapshot.screenMinutes = Math.max(0,
+                        Math.min(1440, screen.optInt("minutes", 0)));
+            }
         }
         snapshot.updatedAt = System.currentTimeMillis();
         if (snapshot.day.isEmpty()) snapshot.day = GlanceMath.todayKey(snapshot.updatedAt);
@@ -293,6 +312,8 @@ public class LockinNativePlugin extends Plugin {
             providerClass = NextWidgetProvider.class;
         } else if ("week".equals(kind)) {
             providerClass = WeekWidgetProvider.class;
+        } else if ("screen".equals(kind)) {
+            providerClass = ScreenTimeWidgetProvider.class;
         } else {
             providerClass = LockinWidgetProvider.class;
         }
@@ -536,6 +557,7 @@ public class LockinNativePlugin extends Plugin {
         Set<String> out = new HashSet<>();
         out.add(getContext().getPackageName());
         out.add("com.lockin.app");
+        out.addAll(BlockingStore.readExclusions(getContext()));
 
         PackageManager pm = getContext().getPackageManager();
         List<ResolveInfo> homes = pm.queryIntentActivities(
@@ -631,6 +653,7 @@ public class LockinNativePlugin extends Plugin {
     @PluginMethod
     public void setBlockingApps(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        boolean always = Boolean.TRUE.equals(call.getBoolean("always", false));
         JSArray input = call.getArray("packages");
         JSONArray packages = new JSONArray();
 
@@ -654,7 +677,7 @@ public class LockinNativePlugin extends Plugin {
             for (String pkg : unique) packages.put(pkg);
         }
 
-        BlockingStore.writeApps(getContext(), enabled, packages);
+        BlockingStore.writeApps(getContext(), enabled, always, packages);
         LockinAccessibilityService.refreshIfRunning();
         call.resolve(blockingStatusObject());
     }
@@ -730,6 +753,32 @@ public class LockinNativePlugin extends Plugin {
         BlockingStore.writeLimits(getContext(), limits);
         LockinAccessibilityService.refreshIfRunning();
         call.resolve(blockingStatusObject());
+    }
+
+    /* ---------- screen time ---------- */
+
+    /**
+     * Apps the student wants screen time to ignore. The list lives next to the
+     * blocking config and is applied inside every usage query, so the day total
+     * and the per-app rows always agree.
+     */
+    @PluginMethod
+    public void setScreenExclusions(PluginCall call) {
+        BlockingStore.writeExclusions(getContext(), packagesArray(call.getArray("packages")));
+        JSArray saved = new JSArray();
+        for (String pkg : BlockingStore.readExclusions(getContext())) saved.put(pkg);
+        JSObject result = new JSObject();
+        result.put("packages", saved);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void screenExclusions(PluginCall call) {
+        JSArray saved = new JSArray();
+        for (String pkg : BlockingStore.readExclusions(getContext())) saved.put(pkg);
+        JSObject result = new JSObject();
+        result.put("packages", saved);
+        call.resolve(result);
     }
 
     /* ---------- strict study mode (kiosk) ---------- */
@@ -899,6 +948,7 @@ public class LockinNativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("service", accessibilityEnabled());
         result.put("enabled", config.enabled);
+        result.put("always", config.always);
 
         JSArray packages = new JSArray();
         for (String pkg : config.packages) packages.put(pkg);

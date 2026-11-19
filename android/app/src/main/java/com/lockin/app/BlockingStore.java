@@ -33,9 +33,11 @@ public final class BlockingStore {
 
     private static final String PREFS = "lockin_blocking";
     private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_ALWAYS = "always";
     private static final String KEY_PACKAGES = "packages";
     private static final String KEY_WINDOWS = "windows";
     private static final String KEY_LIMITS = "limits";
+    private static final String KEY_EXCLUDE = "screen_exclude";
     private static final String KEY_STRICT = "strict";
     private static final String KEY_STRICT_PACKAGES = "strict_packages";
     private static final String KEY_STRICT_UNTIL = "strict_until";
@@ -61,6 +63,8 @@ public final class BlockingStore {
 
     public static final class Config {
         public final boolean enabled;
+        /** Block every chosen app all day, not only inside a focus window. */
+        public final boolean always;
         public final Set<String> packages;
         public final List<Window> windows;
         /** package -> daily allowance in minutes; absent/0 means no limit. */
@@ -69,10 +73,11 @@ public final class BlockingStore {
         public final long strictUntil;
         public final Set<String> strictPackages;
 
-        Config(boolean enabled, Set<String> packages, List<Window> windows,
+        Config(boolean enabled, boolean always, Set<String> packages, List<Window> windows,
                Map<String, Integer> limits, boolean strict, long strictUntil,
                Set<String> strictPackages) {
             this.enabled = enabled;
+            this.always = always;
             this.packages = Collections.unmodifiableSet(packages);
             this.windows = Collections.unmodifiableList(windows);
             this.limits = Collections.unmodifiableMap(limits);
@@ -82,7 +87,7 @@ public final class BlockingStore {
         }
 
         public boolean blocks(String pkg, long now) {
-            return enabled && packages.contains(pkg) && activeWindow(now) != null;
+            return enabled && packages.contains(pkg) && (always || activeWindow(now) != null);
         }
 
         public int limitFor(String pkg) {
@@ -156,6 +161,7 @@ public final class BlockingStore {
     public static Config read(Context context) {
         SharedPreferences p = prefs(context);
         boolean enabled = p.getBoolean(KEY_ENABLED, false);
+        boolean always = p.getBoolean(KEY_ALWAYS, false);
 
         Set<String> packages = new LinkedHashSet<>();
         try {
@@ -210,15 +216,16 @@ public final class BlockingStore {
             /* fail open */
         }
 
-        return new Config(enabled, packages, windows, limits, strict, strictUntil, strictPackages);
+        return new Config(enabled, always, packages, windows, limits, strict, strictUntil, strictPackages);
     }
 
     /* ---------- write ---------- */
 
     /** Replace the master switch and the chosen packages; everything else is kept. */
-    public static void writeApps(Context context, boolean enabled, JSONArray packages) {
+    public static void writeApps(Context context, boolean enabled, boolean always, JSONArray packages) {
         prefs(context).edit()
                 .putBoolean(KEY_ENABLED, enabled)
+                .putBoolean(KEY_ALWAYS, always)
                 .putString(KEY_PACKAGES, packages.toString())
                 .apply();
     }
@@ -234,6 +241,30 @@ public final class BlockingStore {
     public static void writeLimits(Context context, JSONObject limits) {
         prefs(context).edit()
                 .putString(KEY_LIMITS, limits.toString())
+                .apply();
+    }
+
+    /**
+     * Apps the student asked screen time to ignore (banking, calls, anything
+     * they do not consider phone time). Read by every usage query.
+     */
+    public static Set<String> readExclusions(Context context) {
+        Set<String> out = new LinkedHashSet<>();
+        try {
+            JSONArray raw = new JSONArray(prefs(context).getString(KEY_EXCLUDE, "[]"));
+            for (int i = 0; i < raw.length(); i++) {
+                String pkg = raw.optString(i, "").trim();
+                if (!pkg.isEmpty()) out.add(pkg);
+            }
+        } catch (JSONException ignored) {
+            /* fail open: nothing extra hidden */
+        }
+        return out;
+    }
+
+    public static void writeExclusions(Context context, JSONArray packages) {
+        prefs(context).edit()
+                .putString(KEY_EXCLUDE, packages.toString())
                 .apply();
     }
 

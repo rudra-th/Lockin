@@ -19,6 +19,7 @@ import { startGlance } from './glance.js';
 import { startUsageSnapshots } from './usage.js';
 import { startUpdateWatch } from './update.js';
 import { initAccount } from './account.js';
+import { bindBack } from './back.js';
 
 Store.load();
 
@@ -77,14 +78,16 @@ initProgress(Router);
 initSettings(Router);
 initWalkthrough(Router);
 
-/* a live session always owns the screen; otherwise new users start with the film */
+/* a live session always owns the screen; otherwise new users start with the film.
+   Both are redirects, not pushes: a cold start has no history to go back to. */
 if (Store.state.session && ['running', 'break', 'paused'].includes(Store.state.session.phase)) {
-  Router.go('/focus');
+  Router.replace('/focus');
 } else if (!Store.state.flags.onboarded) {
-  Router.go('/start');
+  Router.replace('/start');
 }
 
 Router.start();
+bindBack(); // Android's back gesture belongs to the app, not the launcher
 applyTheme();
 startAlarms();
 startNative();

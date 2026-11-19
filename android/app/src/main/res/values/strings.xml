@@ -26,6 +26,10 @@
     <string name="block_leave">Leave this app</string>
     <string name="block_foot">You chose this window. It ends when the clock does.</string>
 
+    <string name="block_always_kicker">Always on</string>
+    <string name="block_always_title">You asked for this one.</string>
+    <string name="block_always_foot">This app is on your blocked list. Change it in Control whenever you want.</string>
+
     <string name="block_limit_kicker">Daily limit</string>
     <string name="block_limit_title">That’s the allowance.</string>
     <string name="block_limit_left">until the limit resets</string>
@@ -73,6 +77,13 @@
     <string name="widget_week_title">Week</string>
     <string name="widget_week_caption">This week</string>
     <string name="widget_week_days">%1$d of 7 on target</string>
+
+    <string name="widget_screen_name">Lockin screen time</string>
+    <string name="widget_screen_desc">Today’s screen time and the app that took most of it.</string>
+    <string name="widget_screen_title">Screen time</string>
+    <string name="widget_screen_today">today</string>
+    <string name="widget_screen_most">Mostly %1$s</string>
+    <string name="widget_screen_unset">Open Lockin to allow usage</string>
 
     <!-- Quick Settings tile -->
     <string name="tile_label">Focus</string>

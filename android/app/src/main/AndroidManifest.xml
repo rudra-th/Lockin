@@ -186,6 +186,19 @@
                 android:resource="@xml/lockin_week_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget: today's screen time, read live from usage. -->
+        <receiver
+            android:name=".ScreenTimeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_screen_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_screen_widget_info" />
+        </receiver>
+
         <!-- Quick Settings tile: opens Focus setup, never a silent session. -->
         <service
             android:name=".FocusTileService"

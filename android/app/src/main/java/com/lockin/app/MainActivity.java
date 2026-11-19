@@ -3,6 +3,8 @@ package com.lockin.app;
 import android.content.Intent;
 import android.os.Bundle;
 
+import androidx.activity.OnBackPressedCallback;
+
 import com.getcapacitor.BridgeActivity;
 
 import org.json.JSONObject;
@@ -21,6 +23,27 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LockinNativePlugin.class);
         super.onCreate(savedInstanceState);
         captureRoute(getIntent());
+        bindBack();
+    }
+
+    /**
+     * Back belongs to the web layer: it closes a sheet, pops one screen, or
+     * asks to leave. Only when the bridge is not up yet does the activity
+     * handle it itself.
+     */
+    private void bindBack() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (bridge != null && bridge.getWebView() != null) {
+                    bridge.getWebView().post(() -> bridge.getWebView().evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('lockin:back'))", null));
+                    return;
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+            }
+        });
     }
 
     @Override

@@ -3,6 +3,33 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.25.0 — 2026-11-19
+
+### Rooms, all-day cover, and a screen-time widget
+
+- **Control is a hub.** The Phone tab is the number you came for plus five
+  rooms — App blocking, Daily limits, Distractions, Kiosk, Screen time widget —
+  each one its own page with a back row.
+- **Blocking can run all day.** The blocking room asks *when*: **During focus**
+  or **Always on**. Always on covers every chosen app without waiting for a
+  window, and the wall says so instead of promising a countdown that does not
+  exist.
+- **Screen time can ignore apps.** Banking, calls, the camera: an ignore list
+  removes them from the day total and the per-app rows, and the phone applies
+  the same list to every usage query so the two always agree.
+- **Every app row is an action.** Tap an app on the screen-time screen to ignore
+  it from the count, give it a daily limit, or add it to the blocklist.
+- **The screen-time widget.** Today's minutes and the app that took most of
+  them, on the home screen. It reads Android's usage service live, redraws every
+  fifteen minutes and at midnight, and a tap opens the detail screen.
+- **Share today.** A quiet **Share today** under Home's number, and a Share
+  button on the Progress today card.
+- **Back is the app's back.** Android's gesture closes an alarm, closes a sheet,
+  pops the screen you came from, steps a deep link to its parent, and only then
+  leaves the app.
+- **The card inside a room no longer repeats the room's name.** The heading is
+  the room; the card starts with the control.
+
 ## 1.24.0 — 2026-11-18
 
 ### Quiet

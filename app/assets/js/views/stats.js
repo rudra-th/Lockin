@@ -7,7 +7,7 @@ import { Store } from '../store.js';
 import { Router } from '../router.js';
 import { el, todayKey, addDays, prettyDate, fmtMin, parseKey, clockLabel } from '../util.js';
 import { svg } from '../icons.js';
-import { openWeekShare } from '../share.js';
+import { openShareSheet, openWeekShare } from '../share.js';
 
 const DAY_LETTERS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -91,7 +91,12 @@ function todayCard() {
           el('small', {}, 'of target')),
       ),
       el('div', { class: 'grow' },
-        el('h2', { style: 'margin-bottom:7px' }, 'Today'),
+        el('div', { class: 'row', style: 'justify-content:space-between;gap:10px' },
+          el('h2', { style: 'margin:0' }, 'Today'),
+          el('button', {
+            class: 'ctl-inline-btn', type: 'button',
+            onclick: () => openShareSheet({ mins, goal }),
+          }, svg('share', 14), 'Share')),
         el('div', { class: 'stat-lead' }, `${fmtMin(mins)} of ${fmtMin(goal)}`),
         el('div', { class: 'stat-sub' }, note),
       ),

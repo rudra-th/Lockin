@@ -19,13 +19,13 @@ import { accountState, signIn, signOut, deleteCloudData } from '../account.js';
 import { syncNow } from '../sync.js';
 import { ensurePairCode, rotatePairCode } from '../summary.js';
 import { isTrial, resetTrial } from '../trial.js';
-import { RUNNING, checkForUpdate, showUpdateSheet } from '../update.js';
+import { RUNNING, checkForUpdate, lastCheck, showUpdateSheet } from '../update.js';
 
 export function initSettings(Router) {
   Router.register('/settings', { mount, unmount });
   /* Old #/stats bookmarks and links land on the Progress screen. */
   Router.register('/stats', {
-    mount: () => { Router.go('/progress'); },
+    mount: () => { Router.replace('/progress'); },
     unmount: null,
   });
 }
@@ -327,6 +327,7 @@ function nativeCard() {
 
   const widgets = [
     { kind: 'today', label: 'Today', sub: 'Minutes against the target' },
+    { kind: 'screen', label: 'Screen time', sub: 'Today’s usage and the top app' },
     { kind: 'exam', label: 'Exam countdown', sub: 'Days left until your exam' },
     { kind: 'next', label: 'Next block', sub: 'The next thing on the schedule' },
     { kind: 'week', label: 'This week', sub: 'Focus time and days on target' },
@@ -725,38 +726,59 @@ function accountCard() {
 const Storetoday = () => new Date().toISOString().slice(0, 10);
 
 /**
- * The manual half of the update check. The app also asks on its own at most
- * every six hours; this is for the person who wants to know right now.
+ * The update row. The app checks on its own at every launch, so this card
+ * usually already knows the answer: it shows the newer version the moment you
+ * arrive. The button only does a manual check when nothing is known yet.
  */
 function updatesCard() {
-  const status = el('p', { class: 'tiny', style: 'margin:10px 0 0' },
-    RUNNING ? `Version ${RUNNING}` : 'Version unknown');
+  const status = el('p', { class: 'tiny', style: 'margin:10px 0 0' });
+  const button = el('button', { class: 'btn btn-block', type: 'button' });
 
-  const button = el('button', {
-    class: 'btn btn-subtle btn-block', type: 'button',
-    onclick: async () => {
-      button.disabled = true;
-      status.textContent = 'Checking…';
-      const result = await checkForUpdate({ manual: true });
-      button.disabled = false;
-      if (result.status === 'available') {
-        status.textContent = `${RUNNING || 'This build'} → ${result.manifest.version}`;
-        showUpdateSheet(result);
-      } else if (result.status === 'latest') {
-        status.textContent = `Version ${RUNNING} · up to date`;
-        hint('You are on the newest build');
-      } else {
-        status.textContent = RUNNING ? `Version ${RUNNING} · could not check` : 'Could not check';
-        hint('Could not reach the update server — you may be offline');
-      }
-    },
-  }, svg('refresh', 16), 'Check for updates');
+  const paint = () => {
+    const known = lastCheck();
+    const ready = known?.status === 'available' ? known : null;
+    if (ready) {
+      status.textContent = `${RUNNING || 'This build'} → ${ready.manifest.version}`;
+      button.className = 'btn btn-primary btn-block';
+      button.replaceChildren(svg('download', 16), el('span', {}, 'See what’s new'));
+    } else {
+      status.textContent = RUNNING ? `Version ${RUNNING}` : 'Version unknown';
+      button.className = 'btn btn-subtle btn-block';
+      button.replaceChildren(svg('refresh', 16), el('span', {}, 'Check for updates'));
+    }
+  };
+
+  button.onclick = async () => {
+    const ready = lastCheck();
+    if (ready?.status === 'available') {
+      showUpdateSheet(ready);
+      return;
+    }
+    button.disabled = true;
+    status.textContent = 'Checking…';
+    const result = await checkForUpdate({ manual: true });
+    button.disabled = false;
+    paint();
+    if (result.status === 'available') {
+      showUpdateSheet(result);
+    } else if (result.status === 'latest') {
+      hint('You are on the newest build');
+    } else {
+      hint('Could not reach the update server — you may be offline');
+    }
+  };
+
+  /* A check that lands while this card is open updates the row in place. */
+  const repaint = () => { if (document.contains(status)) paint(); };
+  document.addEventListener('lockin:update', repaint);
+  onCleanup(() => document.removeEventListener('lockin:update', repaint));
+  paint();
 
   return el('div', { class: 'card' },
     el('h2', {}, 'Updates'),
     el('p', { class: 'muted', style: 'margin:0 0 12px' }, isNative
-      ? 'Lockin downloads the signed build from lockin.surge.sh and hands it to Android’s installer. Nothing you have stored is touched.'
-      : 'The browser build updates when the page reloads. The download page carries the same notes for the newest release.'),
+      ? 'Installs over this build — nothing you have is touched.'
+      : 'The browser build updates when the page reloads.'),
     button,
     status,
   );
@@ -827,7 +849,7 @@ function sectionScreen(meta) {
 
   return el('section', { class: 'view-anim' },
     el('button', {
-      class: 'backrow', type: 'button', onclick: () => Router.go('/settings'),
+      class: 'backrow', type: 'button', onclick: () => Router.back('/settings'),
     }, svg('chevL', 16), 'You'),
     el('header', { class: 'app-head' },
       el('div', { class: 'grow' }, el('h1', {}, meta.label)),
@@ -837,7 +859,7 @@ function sectionScreen(meta) {
 }
 
 function render(host, params = {}) {
-  if (params.section === 'progress') { Router.go('/progress'); return; }
+  if (params.section === 'progress') { Router.replace('/progress'); return; }
   const meta = SECTIONS.find((s) => s.id === params.section);
   host.append(meta ? sectionScreen(meta) : hub());
 }

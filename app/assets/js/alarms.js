@@ -104,6 +104,13 @@ async function notify(title, body, tag) {
 
 /* ---------- in-app alarm ---------- */
 
+/** Hardware back closes the ringing card before it touches navigation. */
+export function dismissAlarm() {
+  if (!overlay) return false;
+  closeAlarm();
+  return true;
+}
+
 function closeAlarm() {
   if (escHandler) { removeEventListener('keydown', escHandler); escHandler = null; }
   if (!overlay) return;

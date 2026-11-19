@@ -325,6 +325,7 @@ h1 {
   background: transparent;
   color: var(--tx-3);
   font: 500 13px/1 var(--font-sans);
+  text-transform: none;
 }
 
 .seg-btn[aria-pressed='true'] {
@@ -706,6 +707,23 @@ h1 {
 
 /* The page's one primary action, directly under the number it acts on. */
 .home-primary { margin-top: -6px; }
+
+/* Sharing is a quiet second thought, not a second button. */
+.home-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px auto 0;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--tx-3);
+  font: 500 12px/1 var(--font-sans);
+  letter-spacing: 0.01em;
+  border-radius: var(--r-sm);
+}
+.home-share svg { width: 15px; height: 15px; }
+.home-share:active { color: var(--tx); }
 
 /* next block — a hairline row, not a card */
 .next {
@@ -1180,6 +1198,32 @@ h1 {
 .app-line .app-track { grid-column: 2 / 4; height: 3px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
 .app-line .app-track i { display: block; height: 100%; background: var(--tx-3); border-radius: 999px; }
 
+/* An app row is also the way into its actions; it keeps the row shape. */
+.app-line-btn {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  border-radius: 10px;
+  padding-left: 6px;
+  padding-right: 6px;
+  margin-left: -6px;
+  margin-right: -6px;
+}
+.app-line-btn:active { background: var(--panel-2); }
+
+.app-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 12px;
+}
+.app-sheet-head .app-badge { flex: none; width: 38px; height: 38px; border-radius: 12px; font-size: 14px; }
+.app-sheet-head .grow b { display: block; font: 500 20px/1.2 var(--font-mono); letter-spacing: -0.03em; }
+.app-sheet-head .grow span { display: block; margin-top: 3px; color: var(--tx-3); font-size: 12px; }
+
 /* ---------- detail screens ---------- */
 
 .detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
@@ -1523,13 +1567,317 @@ h1 {
   .hint { background: var(--panel-2); }
 }
 
+/* ============================================================
+   1.25.0 — Control: one status, fewer words
+   The phone screen answers "is anything blocked right now?" before
+   it asks you to configure anything. Choosing apps happens in a
+   sheet, so the page stays three cards long.
+   ============================================================ */
+
+/* ---------- the status line ---------- */
+
+.ctl-tag.is-live {
+  color: var(--acc);
+  border-color: color-mix(in srgb, var(--acc) 34%, var(--line));
+}
+
+.ctl-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--panel-2) 72%, transparent);
+  color: var(--tx-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ctl-status-text { flex: 1; min-width: 0; }
+.ctl-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tx-3);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tx-3) 18%, transparent);
+}
+.ctl-status.is-live {
+  color: var(--tx);
+  border-color: color-mix(in srgb, var(--acc) 28%, var(--line));
+  background: color-mix(in srgb, var(--acc) 6%, var(--panel-2));
+}
+.ctl-status.is-live .ctl-status-dot {
+  background: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-dim);
+  animation: ctl-pulse 2.4s var(--ease) infinite;
+}
+.ctl-status.is-warn {
+  color: color-mix(in srgb, var(--warn) 82%, var(--tx));
+}
+.ctl-status.is-warn .ctl-status-dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-dim);
+}
+
+.ctl-inline-btn {
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--acc);
+  font: 600 12px/1 var(--font-sans);
+  transition: transform var(--dur-press) var(--ease-out),
+    border-color var(--dur-state) var(--ease);
+}
+/* A 32px chip still answers a thumb: the hit area reaches 44. */
+.ctl-inline-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.ctl-inline-btn:active { transform: scale(0.96); }
+
+/* ---------- blocked apps ---------- */
+
+.ctl-apps-block {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.ctl-apps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ctl-apps-head b {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--tx-2);
+}
+
+.app-pick-chip {
+  position: relative;
+  min-height: 34px;
+}
+.app-pick-chip::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 99px;
+}
+.app-pick-chip:active { transform: scale(0.96); }
+.app-pick-chip.is-new {
+  animation: ctl-chip-in var(--dur-control) var(--ease-out) both;
+}
+
+@keyframes ctl-chip-in {
+  from { opacity: 0; transform: scale(0.88); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---------- the app sheet ---------- */
+
+.sheet-app-list { max-height: min(40vh, 300px); }
+
+.app-row { min-height: 46px; }
+
+/* The first thirty rows arrive together, 14ms apart. Typing replaces the
+   list without the entrance, so searching stays instant. */
+.app-row.is-in {
+  animation: ctl-row-in var(--dur-control) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 14ms);
+}
+
+@keyframes ctl-row-in {
+  from { opacity: 0; translate: 0 4px; }
+}
+
+.sheet .sheet-lede { margin-bottom: 12px; }
+.sheet .sheet-note { margin: 12px 0 0; }
+.sheet .sheet-note.warn { color: var(--warn); }
+
+/* ---------- distraction groups ---------- */
+
+.ctl-preset-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ctl-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel-2);
+  color: var(--tx-2);
+  font: 500 14px/1.2 var(--font-sans);
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-out),
+    border-color var(--dur-state) var(--ease),
+    background var(--dur-state) var(--ease),
+    color var(--dur-state) var(--ease);
+}
+.ctl-preset-row:active { transform: scale(0.995); }
+.ctl-preset-name { flex: 1; min-width: 0; }
+.ctl-preset-meta {
+  font: 500 12px/1 var(--font-mono);
+  color: var(--tx-3);
+  white-space: nowrap;
+}
+.ctl-preset-row.is-on {
+  color: var(--tx);
+  border-color: color-mix(in srgb, var(--acc) 34%, var(--line));
+  background: color-mix(in srgb, var(--acc) 7%, var(--panel-2));
+}
+.ctl-preset-row.is-part { color: var(--tx); border-color: var(--line-2); }
+
+.ctl-check {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  color: var(--acc-ink);
+  transition: background var(--dur-state) var(--ease),
+    border-color var(--dur-state) var(--ease);
+}
+.ctl-check svg { width: 13px; height: 13px; }
+.ctl-check i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--acc);
+}
+.ctl-preset-row.is-on .ctl-check { background: var(--acc); border-color: var(--acc); }
+
+/* ---------- compact rows (kiosk) ---------- */
+
+.ctl-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0 2px;
+}
+.ctl-row-txt { flex: 1; min-width: 0; }
+.ctl-row-txt b { display: block; font-size: 14px; font-weight: 600; }
+.ctl-row-txt span {
+  display: block;
+  margin-top: 3px;
+  color: var(--tx-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ---------- limit steppers: a little wider than they look ---------- */
+
+.ctl-mini { position: relative; width: 38px; height: 38px; }
+.ctl-mini::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 12px;
+}
+.ctl-limit-controls { gap: 8px; }
+.ctl-limit-meter i { transition: width var(--dur-control) var(--ease-out), background var(--dur-state); }
+
+/* ---------- when blocking applies ---------- */
+.ctl-when {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+}
+.ctl-when-label {
+  font: 500 12px/1 var(--font-sans);
+  letter-spacing: 0.04em;
+  color: var(--tx-3);
+}
+.ctl-when .segmented { flex: 1 1 auto; max-width: 280px; }
+.ctl-when .seg-btn { flex: 1 1 0; }
+
+/* ---------- screen time widget preview ---------- */
+
+.widget-preview {
+  display: grid;
+  gap: 3px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(120% 130% at 100% 0%, color-mix(in srgb, var(--acc) 12%, transparent), transparent 58%),
+    var(--panel-2);
+}
+.widget-preview .wp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+.widget-preview .wp-head span:last-child {
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--acc);
+}
+.widget-preview b {
+  font: 500 32px/1.1 var(--font-mono);
+  letter-spacing: -0.05em;
+  color: var(--tx);
+}
+.widget-preview .wp-foot {
+  font: 400 12px/1.3 var(--font-sans);
+  color: var(--tx-2);
+}
+.ctl-widget .btn { margin-top: 14px; }
+
+/* ---------- sheets arrive as one surface, then settle ---------- */
+
+.sheet.show > :not(.grab) {
+  animation: sheet-part var(--dur-control) var(--ease-out) both;
+}
+.sheet.show > :nth-child(2) { animation-delay: 26ms; }
+
+@keyframes sheet-part {
+  from { opacity: 0; translate: 0 7px; }
+  to   { opacity: 1; translate: 0 0; }
+}
+
 /* ---------- reduced motion: cross-fade only ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .view-anim,
   .stagger > *,
-  .hint { animation: none !important; }
-  .seg-thumb { transition: none !important; }
+  .hint,
+  .sheet.show > *,
+  .app-row.is-in,
+  .app-pick-chip.is-new,
+  .ctl-status.is-live .ctl-status-dot { animation: none !important; }
+  .seg-thumb,
+  .ctl-limit-meter i { transition: none !important; }
   .view-anim,
   .stagger > * { opacity: 1; translate: none; }
 }

@@ -5,17 +5,18 @@
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
-import { el, fmtMin, parseKey, clockLabel } from '../util.js';
+import { el, fmtMin, parseKey, clockLabel, todayKey } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint } from '../ui.js';
-import { setrow } from '../controls.js';
 import {
   isNative, blockingStatus, saveBlocking, listLaunchableApps,
   saveAppLimits, openAccessibilitySettings, strictStatus, saveStrictPackages,
   nativeStatus, queryUsageToday, queryUsageDaily, openUsageAccessSettings,
+  requestWidgetPin,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
+import { haptic, slideThumb } from '../motion.js';
 
 export function initControl(Router) {
   Router.register('/control', { mount, unmount });
@@ -64,6 +65,7 @@ const REMOVE_CMD = 'adb shell dpm remove-active-admin com.lockin.app/.LockinDevi
 
 let device = null;        // blockingStatus()
 let deviceError = false;
+let saveError = false;    // the last write to the native service failed
 let strict = null;        // strictStatus()
 let appList = [];
 let appsLoaded = false;
@@ -89,7 +91,7 @@ async function refresh() {
   refreshing = true;
   try {
     const [st, strictSt] = await Promise.all([blockingStatus(), strictStatus()]);
-    if (st) { device = st; deviceError = false; } else { deviceError = true; }
+    if (st) { device = st; deviceError = false; saveError = false; } else { deviceError = true; }
     if (strictSt) strict = strictSt;
     if (!appsLoaded) await loadApps();
     paintAll();
@@ -117,18 +119,22 @@ async function persistBlocking() {
       blockingDirty = false;
       const next = await saveBlocking({
         enabled: Boolean(device.enabled),
+        always: Boolean(device.always),
         packages: [...device.packages],
       });
       if (!next) {
+        saveError = true;
         hint('Could not save app blocking. Try again.');
         const actual = await blockingStatus();
         if (actual) device = actual;
         break;
       }
+      saveError = false;
       /* Keep edits made while the save was in flight; take fresh usage. */
       device = {
         ...next,
         enabled: device.enabled,
+        always: device.always,
         packages: device.packages,
         limits: device.limits,
       };
@@ -182,40 +188,99 @@ function setLimit(pkg, minutes) {
   persistLimits();
 }
 
-/* ---------- mount ---------- */
+/* ---------- screens ---------- *
+   Control is a hub, the way You is: the summary you came for, then one row
+   per room. Each room is a normal page with a back row, so the hardware back
+   gesture and the back row mean the same thing. */
 
-function mount(host) {
-  paints = [];
-  const blocking = blockingCard();
-  const limits = limitsCard();
-  const distractions = distractionCard();
-  const strictCardView = strictCard();
+const SECTIONS = [
+  { id: 'blocking', label: 'App blocking', icon: 'lock', sub: 'Covered all day, or during focus' },
+  { id: 'limits', label: 'Daily limits', icon: 'target', sub: 'An allowance for one app' },
+  { id: 'distractions', label: 'Distractions', icon: 'broom', sub: 'The usual time sinks, in one tap' },
+  { id: 'kiosk', label: 'Kiosk', icon: 'shield', sub: 'One screen during sessions' },
+  { id: 'widget', label: 'Screen time widget', icon: 'grid', sub: 'Today on your home screen' },
+];
+
+function menuRow(meta) {
+  return el('button', {
+    class: 'menu-row', type: 'button',
+    onclick: () => Router.go(`/control?section=${meta.id}`),
+  },
+    el('span', { class: 'menu-icon' }, svg(meta.icon, 18)),
+    el('span', { class: 'menu-txt' }, el('b', {}, meta.label), el('span', {}, meta.sub)),
+    el('span', { class: 'menu-go', innerHTML: svg('chevR', 16) }),
+  );
+}
+
+function hub() {
   const screen = phoneHero();
+  cleanup = () => screen.cleanup();
 
-  paints = [
-    blocking.paint, limits.paint, distractions.paint, strictCardView.paint,
-  ].filter(Boolean);
-
-  host.append(el('section', { class: 'view-anim stagger' },
+  return el('section', { class: 'view-anim stagger' },
     el('div', { class: 'app-head' },
       el('div', { class: 'grow' }, el('h1', {}, 'Phone')),
-      isNative
-        ? el('button', {
-          class: 'iconbtn', 'aria-label': 'Refresh device state',
-          onclick: () => { refresh(); screen.load(); },
-        }, svg('refresh', 17))
-        : null,
+      el('button', {
+        class: 'iconbtn', 'aria-label': 'Refresh device state',
+        onclick: () => { refresh(); screen.load(); },
+      }, svg('refresh', 17)),
     ),
-    isNative
-      ? [screen.node, blocking.node, limits.node, distractions.node, strictCardView.node]
-      : [...(isTrial ? [screen.node] : []), webCard()],
-  ));
+    screen.node,
+    el('div', { class: 'menu' }, SECTIONS.map(menuRow)),
+  );
+}
+
+function sectionScreen(meta) {
+  /* The page heading names the room, so the card inside it does not repeat
+     the name in a second, smaller heading. */
+  const bare = { head: false };
+  const cards = {
+    blocking: [blockingCard(bare)],
+    limits: [limitsCard(bare)],
+    distractions: [distractionCard(bare)],
+    kiosk: [strictCard(bare)],
+    widget: [widgetCard(bare)],
+  }[meta.id] || [];
+
+  paints = cards.map((card) => card.paint).filter(Boolean);
+
+  return el('section', { class: 'view-anim stagger' },
+    el('button', {
+      class: 'backrow', type: 'button', onclick: () => Router.back('/control'),
+    }, svg('chevL', 16), 'Phone'),
+    el('header', { class: 'app-head' },
+      el('div', { class: 'grow' }, el('h1', {}, meta.label)),
+    ),
+    cards.map((card) => card.node).filter(Boolean),
+  );
+}
+
+function webScreen() {
+  const screen = isTrial ? phoneHero() : null;
+  if (screen) cleanup = () => screen.cleanup();
+
+  return el('section', { class: 'view-anim stagger' },
+    el('div', { class: 'app-head' },
+      el('div', { class: 'grow' }, el('h1', {}, 'Phone')),
+    ),
+    screen ? screen.node : null,
+    webCard(),
+  );
+}
+
+function mount(host, params = {}) {
+  paints = [];
+  cleanup = null;
+
+  const meta = isNative ? SECTIONS.find((s) => s.id === params.section) : null;
+  if (!isNative) host.append(webScreen());
+  else host.append(meta ? sectionScreen(meta) : hub());
 
   const onVisible = () => { if (!document.hidden) refresh(); };
   addEventListener('visibilitychange', onVisible);
+  const stop = cleanup;
   cleanup = () => {
     removeEventListener('visibilitychange', onVisible);
-    screen.cleanup();
+    if (stop) stop();
   };
 
   refresh();
@@ -381,15 +446,11 @@ function phoneHero() {
 
 /* ---------- app blocking ---------- */
 
-function blockingCard() {
-  let query = '';
-  let failed = false;
-
-  const servicePill = el('span', { class: 'native-pill' }, '…');
-  const serviceBtn = el('button', {
-    class: 'btn btn-subtle btn-sm',
-    onclick: () => openAccessibilitySettings(),
-  }, 'Enable');
+/* The card is the state, not the editor: one switch, one sentence that says
+   what is happening right now, and the apps that are covered. Choosing apps
+   happens in a sheet, because a list of every app belongs in its own room. */
+function blockingCard(opts = {}) {
+  const headTag = el('span', { class: 'ctl-tag' }, 'During focus');
 
   const master = el('button', {
     class: 'switch', role: 'switch', 'aria-checked': 'false',
@@ -397,206 +458,292 @@ function blockingCard() {
     onclick: () => {
       if (!device) return;
       device = { ...device, enabled: !device.enabled };
+      haptic(6);
       paintAll();
       persistBlocking();
     },
   });
 
-  const summary = el('p', { class: 'tiny blocking-summary' });
-  const count = el('span', { class: 'blocking-count' }, '0 selected');
-  const search = el('input', {
-    class: 'inp', type: 'search', placeholder: 'Search apps…', 'aria-label': 'Search apps to block',
-    autocomplete: 'off', spellcheck: 'false',
-    oninput: () => { query = search.value.trim().toLowerCase(); renderApps(); },
-  });
-  const list = el('div', { class: 'app-list', role: 'group', 'aria-label': 'Every app on this phone' });
-  const listWrap = el('div', { class: 'app-list-wrap' }, list);
+  const statusText = el('span', { class: 'ctl-status-text' });
+  const statusBtn = el('button', { class: 'ctl-inline-btn', type: 'button', hidden: true });
+  const status = el('div', { class: 'ctl-status' },
+    el('i', { class: 'ctl-status-dot', 'aria-hidden': 'true' }),
+    statusText,
+    statusBtn);
 
-  /* The full picker is a long scrolling list. Keep it closed by default: the
-     chips show what is already blocked, and presets, limits and the kiosk
-     stay above the fold until someone asks to browse. */
+  /* When blocking applies. Two answers, one row — a schedule editor would be
+     a second app, and the schedule already lives on its own tab. */
+  const modeSeg = el('div', {
+    class: 'segmented ctl-mode', role: 'group', 'aria-label': 'When chosen apps are blocked',
+  }, [
+    ['focus', 'During focus'],
+    ['always', 'Always on'],
+  ].map(([id, label]) => el('button', {
+    class: 'seg-btn', type: 'button', 'data-mode': id,
+    'aria-pressed': String(id === 'focus'),
+    onclick: () => setMode(id),
+  }, label)));
+
+  const masterSub = el('span', {}, 'During schedule blocks and Study Mode.');
+
+  function setMode(mode) {
+    if (!device) return;
+    const always = mode === 'always';
+    if (Boolean(device.always) === always) return;
+    device = { ...device, always };
+    haptic(6);
+    paintAll();
+    persistBlocking();
+  }
+
+  const count = el('span', { class: 'blocking-count' }, 'None yet');
   const picked = el('div', { class: 'app-picked', role: 'group', 'aria-label': 'Apps to block' });
-  const browseLabel = el('span', {}, 'Browse all apps');
-  const browse = el('button', {
-    class: 'btn btn-subtle btn-sm app-browse', type: 'button',
-    'aria-expanded': 'false', 'aria-controls': 'blocking-app-list',
-  }, svg('grid', 15), browseLabel);
-  const pickerBody = el('div', {
-    class: 'blocking-picker-body', id: 'blocking-app-list', hidden: true,
-  }, search, listWrap, el('p', { class: 'tiny' },
-    'Only apps with a launcher icon are listed. The overlay appears when an app comes to the front, and within about 15 seconds if it was already open when a window starts.'));
+  const choose = el('button', {
+    class: 'btn btn-subtle btn-block', type: 'button',
+    onclick: () => openBlockPicker(),
+  }, svg('grid', 16), 'Choose apps');
 
-  browse.onclick = () => {
-    const open = pickerBody.hidden;
-    pickerBody.hidden = !open;
-    browse.setAttribute('aria-expanded', String(open));
-    browseLabel.textContent = open ? 'Hide app list' : 'Browse all apps';
-    if (open) search.focus({ preventScroll: true });
-  };
+  /* Chips that just appeared animate in; the ones already there stay still. */
+  let shown = new Set();
 
-  function renderPicked() {
+  function togglePackage(pkg) {
+    if (!device) return;
+    const set = new Set(device.packages);
+    if (set.has(pkg)) set.delete(pkg); else set.add(pkg);
+    device = { ...device, packages: [...set] };
+    haptic(4);
+    paintAll();
+    persistBlocking();
+  }
+
+  function openBlockPicker() {
+    openSheet('Apps to block', (close) => {
+      const search = el('input', {
+        class: 'inp', type: 'search', placeholder: 'Search apps',
+        'aria-label': 'Search apps to block', autocomplete: 'off', spellcheck: 'false',
+      });
+      const list = el('div', {
+        class: 'app-list sheet-app-list', role: 'group', 'aria-label': 'Every app on this phone',
+      });
+      const wrap = el('div', { class: 'app-list-wrap' }, list);
+      const done = el('button', { class: 'btn btn-primary btn-block', type: 'button' });
+      done.onclick = () => close();
+
+      let q = '';
+      let first = true;
+
+      function summary() {
+        const n = device?.packages?.length || 0;
+        done.textContent = n ? `Done · ${n} blocked` : 'Done';
+      }
+
+      function render() {
+        const scroll = list.scrollTop;
+        list.replaceChildren();
+        if (!appsLoaded) {
+          list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
+          return;
+        }
+        const matches = appList.filter((app) => !q
+          || app.label.toLowerCase().includes(q)
+          || app.package.toLowerCase().includes(q));
+        if (!matches.length) {
+          list.append(el('p', { class: 'app-empty' },
+            appList.length ? 'No app matches that.' : 'No launchable apps found.'));
+          return;
+        }
+
+        const chosen = new Set(device?.packages || []);
+        matches.slice(0, 60).forEach((app, i) => {
+          const on = chosen.has(app.package);
+          const row = el('button', {
+            class: `app-row${on ? ' on' : ''}${first ? ' is-in' : ''}`,
+            type: 'button',
+            'aria-pressed': String(on),
+            title: app.package,
+            ...(first ? { style: `--i:${Math.min(i, 14)}` } : {}),
+          },
+            el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
+            el('span', { class: 'app-name' }, app.label));
+
+          row.onclick = () => {
+            togglePackage(app.package);
+            const now = new Set(device?.packages || []);
+            const next = now.has(app.package);
+            row.classList.toggle('on', next);
+            row.setAttribute('aria-pressed', String(next));
+            row.querySelector('.app-check').replaceChildren(next ? svg('check', 13) : '');
+            summary();
+          };
+          list.append(row);
+        });
+
+        if (matches.length > 60) {
+          list.append(el('p', { class: 'app-empty' },
+            `${matches.length - 60} more — keep typing to narrow the list.`));
+        }
+        list.scrollTop = scroll;
+        first = false;
+      }
+
+      search.oninput = () => {
+        q = search.value.trim().toLowerCase();
+        first = false;
+        render();
+      };
+      search.onkeydown = (ev) => { if (ev.key === 'Enter') ev.preventDefault(); };
+      render();
+      summary();
+
+      const note = el('p', { class: 'tiny sheet-note' },
+        device?.service
+          ? 'Covered whenever a schedule block or Study Mode is running.'
+          : 'The accessibility service is off, so nothing is covered yet.');
+      note.classList.toggle('warn', Boolean(device) && !device.service);
+
+      return [
+        el('p', { class: 'sheet-lede' }, 'Pick the apps that should disappear while you study.'),
+        search, wrap, done, note,
+      ];
+    });
+  }
+
+  function renderPicked(pkgs) {
     picked.replaceChildren();
     if (!device) {
+      shown = new Set();
       picked.append(el('p', { class: 'app-picked-empty' }, 'Reading blocking state…'));
       return;
     }
-    if (!device.packages.length) {
+    if (!pkgs.length) {
+      shown = new Set();
       picked.append(el('p', { class: 'app-picked-empty' },
-        'No apps picked yet — nothing is blocked.'));
+        'Nothing chosen — no app is covered.'));
       return;
     }
-    const names = new Map(appList.map((app) => [app.package, app.label]));
-    for (const pkg of device.packages) {
-      const label = names.get(pkg) || pkg.split('.').pop();
+    const next = new Set();
+    for (const pkg of pkgs) {
+      const label = appLabel(pkg);
+      const fresh = !shown.has(pkg);
+      if (fresh) next.add(pkg); else next.add(pkg);
       picked.append(el('button', {
-        class: 'app-pick-chip', type: 'button', title: pkg,
+        class: `app-pick-chip${fresh ? ' is-new' : ''}`,
+        type: 'button', title: pkg,
         'aria-label': `Stop blocking ${label}`,
-        onclick: () => {
-          if (!device) return;
-          device = { ...device, packages: device.packages.filter((p) => p !== pkg) };
-          paintAll();
-          persistBlocking();
-        },
+        onclick: () => togglePackage(pkg),
       }, el('span', {}, label), svg('x', 11)));
     }
-  }
-
-  const syncFade = () => {
-    listWrap.classList.toggle('more',
-      list.scrollHeight - list.scrollTop - list.clientHeight > 4);
-  };
-  list.addEventListener('scroll', syncFade);
-
-  function renderApps() {
-    const scroll = list.scrollTop;
-    list.replaceChildren();
-
-    if (!device) {
-      list.append(el('p', { class: 'app-empty' }, 'Reading blocking state…'));
-      syncFade();
-      return;
-    }
-    if (!appsLoaded) {
-      list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
-      syncFade();
-      return;
-    }
-
-    const chosen = new Set(device.packages);
-    const matches = appList.filter((app) => !query
-      || app.label.toLowerCase().includes(query)
-      || app.package.toLowerCase().includes(query));
-
-    if (!matches.length) {
-      list.append(el('p', { class: 'app-empty' },
-        appList.length ? 'No app matches that.' : 'No launchable apps found.'));
-      syncFade();
-      return;
-    }
-
-    for (const app of matches.slice(0, 80)) {
-      const on = chosen.has(app.package);
-      list.append(el('button', {
-        class: `app-row${on ? ' on' : ''}`,
-        type: 'button',
-        'aria-pressed': String(on),
-        title: app.package,
-        onclick: () => {
-          if (!device) return;
-          const set = new Set(device.packages);
-          if (set.has(app.package)) set.delete(app.package); else set.add(app.package);
-          device = { ...device, packages: [...set] };
-          paintAll();
-          persistBlocking();
-        },
-      },
-        el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
-        el('span', { class: 'app-name' }, app.label)));
-    }
-
-    if (matches.length > 80) {
-      list.append(el('p', { class: 'app-empty' },
-        `${matches.length - 80} more — keep typing to narrow the list.`));
-    }
-    list.scrollTop = scroll;
-    syncFade();
+    shown = next;
   }
 
   function paint() {
     const ready = Boolean(device);
-    servicePill.textContent = device ? (device.service ? 'On' : 'Off') : '…';
-    servicePill.classList.toggle('on', Boolean(device?.service));
-    serviceBtn.textContent = device?.service ? 'Settings' : 'Enable';
+    const pkgs = device?.packages || [];
+    const always = Boolean(device?.always);
+    const live = Boolean(ready && device.service && device.enabled
+      && pkgs.length && (always || device.active));
 
     master.setAttribute('aria-checked', String(Boolean(device?.enabled)));
     master.disabled = !ready;
-    count.textContent = `${device?.packages?.length || 0} selected`;
+
+    headTag.textContent = always ? 'Always on' : live ? 'Covering' : 'During focus';
+    headTag.classList.toggle('is-live', live);
+    masterSub.textContent = always
+      ? 'Every chosen app, all day. No window to wait for.'
+      : 'During schedule blocks and Study Mode.';
+    [...modeSeg.querySelectorAll('.seg-btn')].forEach((btn) => {
+      btn.setAttribute('aria-pressed', String((btn.dataset.mode === 'always') === always));
+    });
+    slideThumb(modeSeg);
+
+    count.textContent = pkgs.length
+      ? `${pkgs.length} ${pkgs.length === 1 ? 'app' : 'apps'}`
+      : 'None yet';
 
     let text;
     let warn = false;
+    let action = null;
     if (deviceError) {
-      text = 'Could not read the blocking state. Pull to refresh or reopen Control.';
+      text = 'Could not read the blocking state.';
       warn = true;
+      action = { label: 'Retry', run: () => refresh() };
     } else if (!ready) {
       text = 'Reading blocking status…';
-    } else if (failed) {
-      text = 'Could not save that change. Try again.';
+    } else if (saveError) {
+      text = 'Could not save that change.';
       warn = true;
     } else if (!device.service) {
-      text = 'Service off — nothing is blocked yet. Turn on the accessibility service, then pick apps.';
+      text = 'Accessibility is off — nothing is blocked.';
       warn = true;
+      action = { label: 'Turn on', run: () => openAccessibilitySettings() };
     } else if (!device.enabled) {
-      text = 'Service on. Blocking is switched off.';
-    } else if (!device.packages.length) {
-      text = 'Service on, but no apps are selected.';
-      warn = true;
+      text = 'Service on. Blocking is off.';
+    } else if (!pkgs.length) {
+      text = 'No apps chosen yet.';
+      action = { label: 'Choose', run: () => openBlockPicker() };
+    } else if (always) {
+      text = 'Covered all day, wherever you go.';
     } else if (device.active) {
-      text = `Covering now: ${device.active.label}, until ${clockLabel(device.active.end)}.`;
+      text = `Covering ${device.active.label} until ${clockLabel(device.active.end)}.`;
     } else if (device.next) {
-      text = `Next window: ${device.next.label}, ${new Date(device.next.start).toLocaleDateString([], { weekday: 'short' })} ${clockLabel(device.next.start)}.`;
+      text = `Next: ${device.next.label}, ${new Date(device.next.start).toLocaleDateString([], { weekday: 'short' })} ${clockLabel(device.next.start)}.`;
     } else {
-      text = 'No focus windows in the next 14 days. Add a schedule block or start a session.';
+      text = 'No focus windows in the next 14 days.';
     }
-    summary.textContent = text;
-    summary.classList.toggle('warn', warn);
-    renderPicked();
-    renderApps();
+
+    statusText.textContent = text;
+    status.classList.toggle('is-warn', warn);
+    status.classList.toggle('is-live', live);
+
+    if (action) {
+      statusBtn.hidden = false;
+      statusBtn.textContent = action.label;
+      statusBtn.onclick = action.run;
+    } else {
+      statusBtn.hidden = true;
+      statusBtn.onclick = null;
+    }
+
+    renderPicked(pkgs);
   }
 
   const node = el('div', { class: 'card ctl-blocking' },
-    el('div', { class: 'ctl-card-head' },
+    opts.head !== false ? el('div', { class: 'ctl-card-head' },
       el('h2', { class: 'blocking-head' }, svg('lock', 16), el('span', {}, 'App blocking')),
-      el('span', { class: 'ctl-tag' }, 'During focus')),
+      headTag) : null,
     el('div', { class: 'ctl-master' },
       el('div', { class: 'ctl-master-icon' }, svg('shield', 21)),
       el('div', { class: 'ctl-master-txt' },
         el('b', {}, 'Block selected apps'),
-        el('span', {}, 'Only during schedule blocks and Study Mode.')),
+        masterSub),
       master),
-    setrow('Accessibility service',
-      'Android needs it to see which app comes to the front. Lockin never reads screen content, text or keystrokes.',
-      el('div', { class: 'native-ctrl' }, servicePill, serviceBtn)),
-    summary,
-    el('div', { class: 'blocking-picker' },
-      el('div', { class: 'blocking-picker-head' },
-        el('b', {}, 'Apps to block'), count),
+    el('div', { class: 'ctl-when' },
+      el('span', { class: 'ctl-when-label' }, 'When'),
+      modeSeg),
+    status,
+    el('div', { class: 'ctl-apps-block' },
+      el('div', { class: 'ctl-apps-head' },
+        el('b', {}, 'Blocked apps'), count),
       picked,
-      browse,
-      pickerBody));
+      choose));
 
   return { node, paint };
 }
 
 /* ---------- daily limits ---------- */
 
-function limitsCard() {
+function limitsCard(opts = {}) {
   const body = el('div', { class: 'ctl-limits' });
   const empty = el('p', { class: 'ctl-empty-line' }, 'No daily limits yet.');
   const pickBtn = el('button', {
-    class: 'btn btn-subtle btn-block',
+    class: 'btn btn-subtle btn-block', type: 'button',
     onclick: () => openLimitPicker(),
   }, svg('plus', 16), 'Add a limit');
-  const serviceNote = el('p', { class: 'tiny' });
+  const serviceNote = el('p', { class: 'tiny ctl-note warn' },
+    'Accessibility is off, so limits cannot count. Turn it on in App blocking.');
+
+  /* Rows are reused so a stepped allowance slides instead of rebuilding. */
+  const rows = new Map();
 
   function stepLimit(pkg, dir) {
     if (!device) return;
@@ -607,23 +754,60 @@ function limitsCard() {
     let next;
     if (dir > 0) next = LIMIT_STEPS[Math.min(LIMIT_STEPS.length - 1, idx + 1)];
     else next = idx <= 0 ? 0 : LIMIT_STEPS[idx - 1];
+    haptic(4);
     setLimit(pkg, next);
+  }
+
+  function makeRow(pkg) {
+    const name = el('b');
+    const time = el('span', { class: 'ctl-limit-time' });
+    const meter = el('i');
+    const bar = el('div', {
+      class: 'ctl-limit-meter', role: 'progressbar',
+      'aria-valuemin': '0', 'aria-valuemax': '100',
+    }, meter);
+    const cap = el('span', { class: 'ctl-limit-cap' });
+    const val = el('span', { class: 'ctl-limit-val' });
+    const node = el('div', { class: 'ctl-limit' },
+      el('div', { class: 'ctl-limit-top' }, name, time),
+      bar,
+      el('div', { class: 'ctl-limit-controls' },
+        cap,
+        el('button', {
+          class: 'ctl-mini', 'aria-label': `Fewer minutes for ${appLabel(pkg)}`,
+          onclick: () => stepLimit(pkg, -1),
+        }, svg('minus', 14)),
+        val,
+        el('button', {
+          class: 'ctl-mini', 'aria-label': `More minutes for ${appLabel(pkg)}`,
+          onclick: () => stepLimit(pkg, 1),
+        }, svg('plus', 14)),
+        el('button', {
+          class: 'ctl-mini ctl-off', 'aria-label': `Remove the ${appLabel(pkg)} limit`,
+          onclick: () => setLimit(pkg, 0),
+        }, svg('x', 13))));
+    return { node, name, time, meter, bar, cap, val };
   }
 
   function openLimitPicker() {
     if (!device) return;
     openSheet('Add a daily limit', (close) => {
       const search = el('input', {
-        class: 'inp', type: 'search', placeholder: 'Search apps…',
+        class: 'inp', type: 'search', placeholder: 'Search apps',
         'aria-label': 'Search apps for a limit', autocomplete: 'off', spellcheck: 'false',
       });
-      const list = el('div', { class: 'app-list', role: 'group', 'aria-label': 'Apps to limit' });
+      const list = el('div', {
+        class: 'app-list sheet-app-list', role: 'group', 'aria-label': 'Apps to limit',
+      });
       const wrap = el('div', { class: 'app-list-wrap' }, list);
-      const done = el('button', { class: 'btn btn-subtle btn-block', style: 'margin-top:12px' }, 'Done');
+      const done = el('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Done');
       done.onclick = () => close();
 
       let q = '';
+      let first = true;
+
       function render() {
+        const scroll = list.scrollTop;
         list.replaceChildren();
         if (!appsLoaded) {
           list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
@@ -636,29 +820,43 @@ function limitsCard() {
           list.append(el('p', { class: 'app-empty' }, 'No app matches that.'));
           return;
         }
-        for (const app of matches.slice(0, 80)) {
+        matches.slice(0, 60).forEach((app, i) => {
           const limit = device?.limits?.[app.package] || 0;
-          list.append(el('button', {
-            class: `app-row${limit ? ' on' : ''}`,
+          const row = el('button', {
+            class: `app-row${limit ? ' on' : ''}${first ? ' is-in' : ''}`,
             type: 'button',
             'aria-pressed': String(Boolean(limit)),
             title: app.package,
-            onclick: () => {
-              setLimit(app.package, limit ? 0 : 30);
-              render();
-            },
+            ...(first ? { style: `--i:${Math.min(i, 14)}` } : {}),
           },
             el('span', { class: 'app-check' }, limit ? svg('check', 13) : ''),
             el('span', { class: 'app-name' }, app.label),
-            el('span', { class: 'app-limit-tag' }, limit ? fmtMin(limit) : '')));
+            el('span', { class: 'app-limit-tag' }, limit ? fmtMin(limit) : ''));
+          row.onclick = () => {
+            haptic(4);
+            setLimit(app.package, limit ? 0 : 30);
+            render();
+          };
+          list.append(row);
+        });
+        if (matches.length > 60) {
+          list.append(el('p', { class: 'app-empty' },
+            `${matches.length - 60} more — keep typing to narrow the list.`));
         }
+        list.scrollTop = scroll;
+        first = false;
       }
 
-      search.oninput = () => { q = search.value.trim().toLowerCase(); render(); };
+      search.oninput = () => {
+        q = search.value.trim().toLowerCase();
+        first = false;
+        render();
+      };
       render();
+
       return [
-        el('p', { class: 'tiny', style: 'margin:0 0 10px' },
-          'Thirty minutes to start. Change the allowance on the card after adding.'),
+        el('p', { class: 'sheet-lede' },
+          'Tap an app to start at 30 minutes. Fine-tune the allowance on the card.'),
         search, wrap, done,
       ];
     });
@@ -669,7 +867,6 @@ function limitsCard() {
 
     if (!device) {
       body.append(el('p', { class: 'app-empty' }, 'Reading limits…'));
-      empty.hidden = true;
     } else {
       const entries = Object.entries(device.limits).sort((a, b) => {
         const pa = (device.usage[a[0]] || 0) / (a[1] * 60000);
@@ -677,63 +874,50 @@ function limitsCard() {
         return pb - pa;
       });
 
-      empty.hidden = entries.length > 0;
       if (!entries.length) body.append(empty);
 
       for (const [pkg, limit] of entries) {
+        let row = rows.get(pkg);
+        if (!row) { row = makeRow(pkg); rows.set(pkg, row); }
+
         const used = device.usage[pkg] || 0;
         const ratio = Math.min(1, used / Math.max(1, limit * 60000));
         const over = used >= limit * 60000;
         const label = appLabel(pkg);
 
-        body.append(el('div', { class: `ctl-limit${over ? ' is-over' : ''}` },
-          el('div', { class: 'ctl-limit-top' },
-            el('b', {}, label),
-            el('span', { class: 'ctl-limit-time' },
-              el('b', {}, fmtDur(used)), ` / ${fmtMin(limit)}`)),
-          el('div', {
-            class: 'ctl-limit-meter', role: 'progressbar',
-            'aria-valuemin': '0', 'aria-valuemax': '100',
-            'aria-valuenow': String(Math.round(ratio * 100)),
-            'aria-label': `${label}: ${fmtDur(used)} of ${fmtMin(limit)} used today`,
-          }, el('i', { class: ratio >= 0.8 ? 'is-warn' : '', style: `width:${Math.max(2, ratio * 100)}%` })),
-          el('div', { class: 'ctl-limit-controls' },
-            el('span', { class: 'ctl-limit-cap' }, over ? 'Limit spent' : 'Allowance'),
-            el('button', {
-              class: 'ctl-mini', 'aria-label': `Reduce the ${label} allowance`,
-              onclick: () => stepLimit(pkg, -1),
-            }, svg('minus', 14)),
-            el('span', { class: 'ctl-limit-val' }, fmtMin(limit)),
-            el('button', {
-              class: 'ctl-mini', 'aria-label': `Increase the ${label} allowance`,
-              onclick: () => stepLimit(pkg, 1),
-            }, svg('plus', 14)),
-            el('button', {
-              class: 'ctl-mini ctl-off', 'aria-label': `Remove the ${label} limit`,
-              onclick: () => setLimit(pkg, 0),
-            }, svg('x', 13)))));
+        row.node.classList.toggle('is-over', over);
+        row.name.textContent = label;
+        row.time.replaceChildren(el('b', {}, fmtDur(used)), ` / ${fmtMin(limit)}`);
+        row.bar.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+        row.bar.setAttribute('aria-label', `${label}: ${fmtDur(used)} of ${fmtMin(limit)} used today`);
+        row.meter.style.width = `${Math.max(2, ratio * 100)}%`;
+        row.meter.classList.toggle('is-warn', ratio >= 0.8);
+        row.cap.textContent = over ? 'Over limit' : 'Allowance';
+        row.val.textContent = fmtMin(limit);
+        body.append(row.node);
+      }
+
+      const keep = new Set(entries.map(([pkg]) => pkg));
+      for (const [pkg, row] of rows) {
+        if (!keep.has(pkg)) { row.node.remove(); rows.delete(pkg); }
       }
     }
 
-    const on = Boolean(device?.service);
-    serviceNote.textContent = on
-      ? 'Counts foreground time while the accessibility service is on. Resets at midnight.'
-      : 'The accessibility service is off, so limits cannot count or cover anything. Turn it on in App blocking above.';
-    serviceNote.classList.toggle('warn', !on);
+    serviceNote.hidden = !device || Boolean(device.service);
+    pickBtn.disabled = !device;
   }
 
   const node = el('div', { class: 'card' },
-    el('div', { class: 'ctl-card-head' },
+    opts.head !== false ? el('div', { class: 'ctl-card-head' },
       el('h2', { class: 'blocking-head' }, svg('clock', 16), el('span', {}, 'Daily limits')),
-      el('span', { class: 'ctl-tag' }, 'Per app')),
-    el('p', { class: 'muted ctl-lede' },
-      'A soft ceiling per app, every day. When it is spent, the app is covered until midnight.'),
+      el('span', { class: 'ctl-tag' }, 'Per app')) : null,
     body,
     pickBtn,
     serviceNote);
 
   return { node, paint };
 }
+
 
 /* ---------- distraction presets ---------- */
 
@@ -748,22 +932,45 @@ function installedPresets() {
     .filter((section) => section.apps.length);
 }
 
-function distractionCard() {
-  const node = el('div', { class: 'card' });
+/* Three rows instead of twelve chips: a group is the unit of intent, and the
+   app sheet is where one single app is chosen. */
+function distractionCard(opts = {}) {
+  const tag = el('span', { class: 'native-pill' }, 'None');
+  const list = el('div', { class: 'ctl-preset-list' });
+  const allBtn = el('button', { class: 'btn btn-subtle btn-block', type: 'button' });
 
-  function togglePackage(pkg) {
-    if (!device) return;
-    const set = new Set(device.packages);
-    const removing = set.has(pkg);
-    if (removing) set.delete(pkg);
-    else {
-      set.add(pkg);
-      device = { ...device, enabled: true };
-    }
-    device = { ...device, packages: [...set] };
+  function apply(packages, enable, message) {
+    device = { ...device, packages, enabled: enable ? true : device.enabled };
+    haptic(5);
     paintAll();
     persistBlocking();
-    hint(removing ? 'Removed from app blocking.' : 'Added to app blocking.');
+    hint(message);
+  }
+
+  function toggleSection(section) {
+    if (!device) return;
+    const set = new Set(device.packages);
+    const total = section.apps.length;
+    const on = section.apps.filter((a) => set.has(a.pkg)).length;
+    const clearing = on === total;
+    section.apps.forEach((a) => {
+      if (clearing) set.delete(a.pkg); else set.add(a.pkg);
+    });
+    apply([...set], !clearing,
+      clearing ? `${section.group} lifted.` : `${section.group} is covered in focus.`);
+  }
+
+  function toggleAll(sections) {
+    if (!device) return;
+    const set = new Set(device.packages);
+    const total = sections.reduce((n, s) => n + s.apps.length, 0);
+    const on = sections.reduce((n, s) => n + s.apps.filter((a) => set.has(a.pkg)).length, 0);
+    const clearing = total > 0 && on === total;
+    sections.forEach((s) => s.apps.forEach((a) => {
+      if (clearing) set.delete(a.pkg); else set.add(a.pkg);
+    }));
+    apply([...set], !clearing,
+      clearing ? 'Every group lifted.' : 'Every distraction group is covered.');
   }
 
   function paint() {
@@ -771,65 +978,62 @@ function distractionCard() {
     const total = sections.reduce((n, s) => n + s.apps.length, 0);
     const chosen = sections.reduce(
       (n, s) => n + s.apps.filter((a) => device?.packages?.includes(a.pkg)).length, 0);
-    const allOn = total > 0 && chosen === total;
 
-    const body = sections.length
-      ? sections.map((section) => el('div', { class: 'ctl-preset' },
-        el('div', { class: 'ctl-preset-label' }, section.group),
-        el('div', { class: 'ctl-chips' },
-          section.apps.map((app) => {
-            const on = Boolean(device?.packages?.includes(app.pkg));
-            const label = appLabel(app.pkg);
-            return el('button', {
-              class: `ctl-chip ctl-chip-btn${on ? ' is-on' : ''}`,
-              type: 'button', 'aria-pressed': String(on),
-              'aria-label': `${on ? 'Stop blocking' : 'Block'} ${label}`,
-              title: app.pkg,
-              onclick: () => togglePackage(app.pkg),
-            }, on ? svg('check', 12) : svg('plus', 12), label);
-          }))))
-      : [el('p', { class: 'ctl-empty-line' },
-        appsLoaded
-          ? 'No YouTube, Instagram, TikTok, X, Reddit, Discord, Netflix or Twitch found on this phone.'
-          : 'Reading installed apps…')];
+    tag.textContent = chosen ? `${chosen} of ${total}` : 'None';
+    tag.classList.toggle('on', chosen > 0);
 
-    node.replaceChildren(
-      el('div', { class: 'ctl-card-head' },
-        el('h2', { class: 'blocking-head' }, svg('film', 16), el('span', {}, 'Distraction apps')),
-        el('span', { class: `native-pill${chosen ? ' on' : ''}` },
-          chosen ? `${chosen}/${total}` : 'None')),
-      el('p', { class: 'muted ctl-lede' },
-        'One tap puts short videos, feeds and streams inside App blocking. Tap again to lift it.'),
-      ...body,
-      el('button', {
-        class: 'btn btn-subtle btn-block',
-        disabled: !total || !device,
-        onclick: () => {
-          if (!device) return;
-          const set = new Set(device.packages);
-          if (allOn) {
-            sections.forEach((s) => s.apps.forEach((a) => set.delete(a.pkg)));
-          } else {
-            sections.forEach((s) => s.apps.forEach((a) => set.add(a.pkg)));
-            device = { ...device, enabled: true };
-          }
-          device = { ...device, packages: [...set] };
-          paintAll();
-          persistBlocking();
-          hint(allOn ? 'Removed from app blocking.' : 'All distraction apps are covered during focus.');
+    list.replaceChildren();
+    if (!sections.length) {
+      list.append(el('p', { class: 'ctl-empty-line' }, appsLoaded
+        ? 'None of the usual distraction apps are installed.'
+        : 'Reading installed apps…'));
+    } else {
+      for (const section of sections) {
+        const count = section.apps.filter(
+          (a) => device?.packages?.includes(a.pkg)).length;
+        const all = count === section.apps.length;
+        list.append(el('button', {
+          class: `ctl-preset-row${all ? ' is-on' : count ? ' is-part' : ''}`,
+          type: 'button',
+          'aria-pressed': String(all),
+          'aria-label': `${all ? 'Stop blocking' : 'Block'} ${section.group}`,
+          onclick: () => toggleSection(section),
         },
-      }, allOn ? 'Clear all presets' : 'Block every installed preset'),
-      el('p', { class: 'tiny ctl-note' },
-        'Android sees an app, not a page. It cannot tell Shorts from a normal YouTube video without reading the screen, which Lockin refuses to do. On a laptop, the Lockin extension blocks the /shorts and /reels URLs themselves.'),
-    );
+          el('span', { class: 'ctl-preset-name' }, section.group),
+          el('span', { class: 'ctl-preset-meta' },
+            all ? `All ${count}` : count
+              ? `${count} of ${section.apps.length}`
+              : 'Off'),
+          el('span', {
+            class: 'ctl-check',
+            'aria-hidden': 'true',
+          }, all ? svg('check', 12) : count ? el('i') : '')));
+      }
+    }
+
+    allBtn.hidden = !sections.length;
+    allBtn.textContent = total && chosen === total ? 'Lift every group' : `Cover all ${total}`;
+    allBtn.disabled = !device || !total;
   }
+
+  allBtn.onclick = () => toggleAll(installedPresets());
+
+  const node = el('div', { class: 'card' },
+    opts.head !== false ? el('div', { class: 'ctl-card-head' },
+      el('h2', { class: 'blocking-head' }, svg('film', 16), el('span', {}, 'Distraction apps')),
+      tag) : null,
+    list,
+    allBtn,
+    el('p', { class: 'tiny ctl-note' },
+      'Android covers the whole app, not one page — Lockin never reads screen content.'));
 
   return { node, paint };
 }
 
+
 /* ---------- optional kiosk ---------- */
 
-function strictCard() {
+function strictCard(opts = {}) {
   const pillEl = el('span', { class: 'native-pill' }, 'Reading…');
   const liveRow = el('div', { class: 'ctl-live is-idle' },
     el('i', { class: 'ctl-live-dot' }),
@@ -889,15 +1093,18 @@ function strictCard() {
   function openStrictPicker() {
     openSheet('Allowed in the kiosk', (close) => {
       const search = el('input', {
-        class: 'inp', type: 'search', placeholder: 'Search apps…',
+        class: 'inp', type: 'search', placeholder: 'Search apps',
         'aria-label': 'Search allowed apps', autocomplete: 'off', spellcheck: 'false',
       });
-      const list = el('div', { class: 'app-list', role: 'group', 'aria-label': 'Allowed apps' });
+      const list = el('div', {
+        class: 'app-list sheet-app-list', role: 'group', 'aria-label': 'Allowed apps',
+      });
       const wrap = el('div', { class: 'app-list-wrap' }, list);
-      const done = el('button', { class: 'btn btn-subtle btn-block', style: 'margin-top:12px' }, 'Done');
+      const done = el('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Done');
       done.onclick = () => close();
 
       let q = '';
+      let first = true;
       function render() {
         list.replaceChildren();
         if (!appsLoaded) {
@@ -912,16 +1119,18 @@ function strictCard() {
           return;
         }
         const chosen = new Set(strict?.packages || []);
-        for (const app of matches.slice(0, 80)) {
+        for (const app of matches.slice(0, 60)) {
           const on = chosen.has(app.package);
           list.append(el('button', {
-            class: `app-row${on ? ' on' : ''}`,
+            class: `app-row${on ? ' on' : ''}${first ? ' is-in' : ''}`,
             type: 'button',
             'aria-pressed': String(on),
             title: app.package,
+            ...(first ? { style: `--i:${Math.min(matches.indexOf(app), 14)}` } : {}),
             onclick: () => {
               const set = new Set(strict?.packages || []);
               if (set.has(app.package)) set.delete(app.package); else set.add(app.package);
+              haptic(4);
               persist([...set]);
               render();
             },
@@ -929,13 +1138,14 @@ function strictCard() {
             el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
             el('span', { class: 'app-name' }, app.label)));
         }
+        first = false;
       }
 
-      search.oninput = () => { q = search.value.trim().toLowerCase(); render(); };
+      search.oninput = () => { q = search.value.trim().toLowerCase(); first = false; render(); };
       render();
       return [
-        el('p', { class: 'tiny', style: 'margin:0 0 10px' },
-          'Lockin itself is always allowed. Everything else on the phone is covered while a kiosk session runs.'),
+        el('p', { class: 'sheet-lede' },
+          'Lockin is always allowed. Everything else on the phone stays covered while a kiosk session runs.'),
         search, wrap, done,
       ];
     });
@@ -1010,6 +1220,8 @@ function strictCard() {
             'Without it, the kiosk still covers apps and pins the screen, but Android always lets you leave with Home. Lockin says “Limited kiosk” instead of pretending.'),
         ],
     );
+    setupBody.append(el('p', { class: 'tiny ctl-note' },
+      'The kiosk fails open if Lockin stops responding. Launchers, Settings and the dialer sit outside the overlay.'));
   }
 
   function copy(text) {
@@ -1023,24 +1235,78 @@ function strictCard() {
   }
 
   const node = el('div', { class: 'card ctl-strict' },
-    el('div', { class: 'ctl-card-head' },
+    opts.head !== false ? el('div', { class: 'ctl-card-head' },
       el('h2', { class: 'blocking-head' }, svg('shield', 16), el('span', {}, 'Kiosk')),
-      pillEl),
-    el('p', { class: 'muted ctl-lede' },
-      'No exits, no “just one reel”. While a kiosk session runs, Lockin holds the phone and only the apps you allow can open.'),
+      pillEl) : null,
     liveRow,
-    setrow('Pin the phone during sessions',
-      'Every new Study Mode session arms the kiosk. Finish or end the session in Lockin to release it.',
+    el('div', { class: 'ctl-row' },
+      el('div', { class: 'ctl-row-txt' },
+        el('b', {}, 'Pin during sessions'),
+        el('span', {}, 'Every Study Mode session arms it.')),
       kioskSwitch),
     el('div', { class: 'ctl-allow-head' },
       el('b', {}, 'Allowed apps'), allowCount),
     chipsEl,
     chooseBtn,
-    setup,
-    el('p', { class: 'tiny ctl-note' },
-      'The kiosk releases itself if Lockin stops responding: the native deadline fails open. Launchers, Settings and the dialer are never covered by the accessibility overlay — only the kiosk can close them.'));
+    setup);
 
   return { node, paint };
+}
+
+/* ---------- screen time widget ---------- */
+
+function widgetCard(opts = {}) {
+  const row = (Store.state.screenTime || []).find((item) => item.day === todayKey());
+  const mins = Math.max(0, Number(row?.mins) || 0);
+  const top = row?.apps?.[0]?.label || '';
+
+  const add = el('button', {
+    class: 'btn btn-primary btn-block', type: 'button',
+  }, svg('grid', 16), 'Add to home screen');
+
+  add.onclick = async () => {
+    add.disabled = true;
+    const res = await requestWidgetPin('screen');
+    add.disabled = false;
+    hint(res.requested
+      ? 'Place the widget wherever you want it'
+      : 'Long-press the home screen, then Widgets → Lockin');
+  };
+
+  const preview = el('div', {
+    class: 'widget-preview', 'aria-hidden': 'true',
+  },
+    el('div', { class: 'wp-head' },
+      el('span', {}, 'Lockin'),
+      el('span', {}, top ? `Mostly ${top}` : 'Today')),
+    el('b', {}, mins ? fmtDur(mins * 60000) : '0m'),
+    el('span', { class: 'wp-foot' }, 'today · screen time'));
+
+  /* The widget itself reads usage live; the preview should not show a staler
+     number than the thing it is previewing. */
+  const previewBig = preview.querySelector('b');
+  const previewTop = preview.querySelector('.wp-head span:last-child');
+  if (isNative) {
+    queryUsageToday().then((usage) => {
+      if (!usage.length) return;
+      const total = usage.reduce((n, row) => n + (Number(row.ms) || 0), 0);
+      if (total > 0) previewBig.textContent = fmtDur(total);
+      const first = usage[0];
+      const name = first?.label || '';
+      if (name) previewTop.textContent = `Mostly ${name}`;
+    }).catch(() => {});
+  }
+
+  return {
+    node: el('div', { class: 'card ctl-widget' },
+      opts.head !== false ? el('h2', {}, 'Screen time widget') : null,
+      el('p', { class: 'tiny', style: 'margin:0 0 14px' },
+        'Today’s minutes and the app that took them. It redraws every fifteen minutes, closed or open.'),
+      preview,
+      add,
+      el('p', { class: 'tiny', style: 'margin:12px 0 0' },
+        'Read on this phone by Android’s usage service. Nothing is uploaded.')),
+  };
 }
 
 /* ---------- web fallback ---------- */

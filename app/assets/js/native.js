@@ -314,6 +314,7 @@ export async function blockingStatus() {
     return {
       service: Boolean(st?.service),
       enabled: Boolean(st?.enabled),
+      always: Boolean(st?.always),
       packages: Array.isArray(st?.packages) ? st.packages.map(String) : [],
       windowCount: Number(st?.windowCount) || 0,
       active: windowOf(st?.active),
@@ -351,11 +352,12 @@ export async function listLaunchableApps() {
 }
 
 /** Save the switch and the chosen apps, then refresh the window list. */
-export async function saveBlocking({ enabled, packages }) {
+export async function saveBlocking({ enabled, packages, always = false }) {
   if (!isNative) return null;
   try {
     await plugin.setBlockingApps({
       enabled: Boolean(enabled),
+      always: Boolean(always),
       packages: [...packages],
     });
     lastBlockSignature = null;
@@ -510,6 +512,12 @@ export async function openExternal(url) {
   } catch (_) { /* no browser */ }
 }
 
+/** Leave the app the way every other Android app does (back at Home). */
+export function exitApp() {
+  if (!isNative) return;
+  try { plugin.exitApp?.(); } catch (_) { /* already gone */ }
+}
+
 /* ---------- sharing ---------- */
 
 /**
@@ -608,6 +616,31 @@ export async function queryUsageDaily(days = 7) {
         apps: usageList(row.apps),
       }))
       .filter((row) => row.day);
+  } catch (_) {
+    return [];
+  }
+}
+
+/**
+ * Apps the student asked screen time to ignore. The phone applies the list to
+ * every usage query, so the day total and the per-app rows stay in agreement;
+ * the synced copy in settings only mirrors it for other devices.
+ */
+export async function saveScreenExclusions(packages) {
+  if (!isNative) return null;
+  try {
+    const res = await plugin.setScreenExclusions({ packages: [...packages] });
+    return Array.isArray(res?.packages) ? res.packages.map(String) : [];
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function readScreenExclusions() {
+  if (!isNative) return [];
+  try {
+    const res = await plugin.screenExclusions();
+    return Array.isArray(res?.packages) ? res.packages.map(String) : [];
   } catch (_) {
     return [];
   }

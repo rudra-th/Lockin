@@ -393,6 +393,20 @@ public class LockinAccessibilityService extends AccessibilityService {
 
         if (!config.packages.contains(pkg)) return null;
 
+        /* Always-on blocking needs no window: the chosen app is covered from
+           the moment the switch is on, with no countdown to promise. */
+        if (config.always) {
+            return new Info(
+                    REASON_FOCUS,
+                    getString(R.string.block_always_kicker),
+                    getString(R.string.block_always_title),
+                    "",
+                    "",
+                    getString(R.string.block_always_foot),
+                    getString(R.string.block_leave),
+                    0L, 0L, false, false);
+        }
+
         BlockingStore.Window window = config.activeWindow(now);
         if (window == null) return null;
 

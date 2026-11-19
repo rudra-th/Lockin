@@ -19,6 +19,13 @@ final class WidgetTicker {
     private static final String ACTION = "com.lockin.app.WIDGET_TICK";
     private static final int REQUEST = 0x5EED;
 
+    /* The screen-time widget reads live usage, so it needs a heartbeat of its
+       own while it is placed. Inexact and batched: this is a home-screen
+       number, not an alarm. */
+    private static final String SCREEN_ACTION = "com.lockin.app.SCREENTIME_TICK";
+    private static final int SCREEN_REQUEST = 0x5EEE;
+    private static final long SCREEN_INTERVAL = 15 * 60 * 1000L;
+
     private WidgetTicker() {}
 
     static void schedule(Context ctx) {
@@ -43,8 +50,7 @@ final class WidgetTicker {
     }
 
     /** One minute past the next local midnight, DST included. */
-    static long nextMidnight(long now) {
-        Calendar c = Calendar.getInstance();
+    static long nextMidnight(long now) {        Calendar c = Calendar.getInstance();
         c.setTimeInMillis(now);
         c.add(Calendar.DAY_OF_YEAR, 1);
         c.set(Calendar.HOUR_OF_DAY, 0);
@@ -57,5 +63,34 @@ final class WidgetTicker {
     private static boolean canExact(AlarmManager alarms) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
         return alarms.canScheduleExactAlarms();
+    }
+
+    /* ---------- the screen-time heartbeat ---------- */
+
+    static void scheduleScreen(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent pending = screenPending(ctx);
+        try {
+            alarms.setInexactRepeating(
+                    AlarmManager.RTC,
+                    System.currentTimeMillis() + SCREEN_INTERVAL,
+                    SCREEN_INTERVAL,
+                    pending);
+        } catch (RuntimeException ignored) {
+            /* The launcher still redraws on APPWIDGET_UPDATE. */
+        }
+    }
+
+    static void cancelScreen(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        alarms.cancel(screenPending(ctx));
+    }
+
+    private static PendingIntent screenPending(Context ctx) {
+        Intent intent = new Intent(ctx, ScreenTimeWidgetProvider.class).setAction(SCREEN_ACTION);
+        return PendingIntent.getBroadcast(ctx, SCREEN_REQUEST, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 }

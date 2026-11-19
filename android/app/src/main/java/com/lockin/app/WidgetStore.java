@@ -58,6 +58,10 @@ final class WidgetStore {
         long until;
         long updatedAt;
 
+        /* screen time: the pushed fallback for the screen-time widget */
+        String screenDay = "";
+        int screenMinutes;
+
         /* legacy answer-shaped fields, kept so an older APK still draws */
         String next = "";
         String nextName = "";
@@ -141,6 +145,11 @@ final class WidgetStore {
             return GlanceMath.daysUntil(examDate, now);
         }
 
+        /** The pushed screen-time fallback, only when it describes today. */
+        int screenMinutesToday(long now) {
+            return GlanceMath.isToday(screenDay, now) ? screenMinutes : 0;
+        }
+
         /** The first block that has not started yet — honest null when the lookahead ran out. */
         Block nextBlock(long now) {
             for (Block block : blocks) {
@@ -177,6 +186,8 @@ final class WidgetStore {
                 .putBoolean("session", snapshot.session)
                 .putLong("until", snapshot.until)
                 .putLong("updatedAt", snapshot.updatedAt)
+                .putString("screenDay", snapshot.screenDay)
+                .putInt("screenMinutes", snapshot.screenMinutes)
                 .putString("next", snapshot.next == null ? "" : snapshot.next)
                 .putString("nextName", snapshot.nextName == null ? "" : snapshot.nextName)
                 .putString("nextStart", snapshot.nextStart == null ? "" : snapshot.nextStart)
@@ -203,6 +214,8 @@ final class WidgetStore {
         snapshot.session = prefs.getBoolean("session", false);
         snapshot.until = prefs.getLong("until", 0L);
         snapshot.updatedAt = prefs.getLong("updatedAt", 0L);
+        snapshot.screenDay = prefs.getString("screenDay", "");
+        snapshot.screenMinutes = Math.max(0, prefs.getInt("screenMinutes", 0));
 
         snapshot.next = prefs.getString("next", "");
         snapshot.nextName = prefs.getString("nextName", "");
