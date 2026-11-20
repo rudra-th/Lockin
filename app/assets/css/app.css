@@ -775,18 +775,43 @@ body[data-mode='onboard'] #view {
   transition: transform 120ms var(--ease);
 }
 .holdbtn:active { transform: scale(0.96); }
-.holdbtn .fill {
-  position: absolute; inset: -1px;
-  border-radius: 99px;
-  background: conic-gradient(var(--acc) var(--p, 0%), transparent 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4.5px), #000 calc(100% - 4px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4.5px), #000 calc(100% - 4px));
-  opacity: 0; transition: opacity 200ms;
+.holdbtn .holdring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
 }
-.holdbtn.holding .fill { opacity: 1; }
+.holdring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--acc-ink) 18%, transparent);
+  stroke-width: 2.5;
+}
+.holdring-bar {
+  fill: none;
+  stroke: var(--acc-ink);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: stroke-dashoffset 80ms linear, opacity 140ms var(--ease);
+}
+.holdbtn.holding .holdring-bar { opacity: 1; }
+.holdbtn:not(.holding) .holdring-bar {
+  transition: stroke-dashoffset 220ms var(--ease), opacity 140ms var(--ease);
+}
+.holdbtn .holdface {
+  display: grid;
+  place-items: center;
+  transition: opacity 120ms linear, transform 120ms var(--ease);
+}
 .holdbtn.primary { background: var(--acc); color: var(--acc-ink); border-color: transparent; }
-.holdbtn.primary .fill { background: conic-gradient(var(--acc-2) var(--p, 0%), transparent 0); }
 .holdbtn svg { width: 30px; height: 30px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .holdbtn:active { transform: none; }
+  .holdring-bar, .holdbtn .holdface { transition: none; }
+}
 
 /* ---------- goal ring ---------- */
 

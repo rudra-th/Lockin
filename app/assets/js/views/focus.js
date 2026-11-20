@@ -16,7 +16,7 @@ import {
   isNative, pushBlockingWindows, strictStatus, startStrictMode, stopStrictMode,
   refreshStrict, launchApp,
 } from '../native.js';
-import { holdRepeat, slideThumb } from '../motion.js';
+import { holdRepeat, slideThumb, haptic, reducedMotion } from '../motion.js';
 import { sessionSound } from '../sound.js';
 import { taskAddForm } from '../tasks.js';
 
@@ -908,6 +908,29 @@ function setupScreen() {
 /* ---------- armed (intention) screen ---------- */
 
 function armedScreen() {
+  /* The ring is drawn, not masked: a real circle has a real start point and a
+     round cap, so the last few degrees read as a finish instead of a cut. */
+  const NS = 'http://www.w3.org/2000/svg';
+  const R = 45.5;
+  const CIRC = 2 * Math.PI * R;
+  const node = (tag, attrs) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  const ring = node('svg', {
+    class: 'holdring', viewBox: '0 0 100 100', 'aria-hidden': 'true', focusable: 'false',
+  });
+  ring.append(
+    node('circle', { class: 'holdring-track', cx: '50', cy: '50', r: String(R) }),
+    node('circle', {
+      class: 'holdring-bar', cx: '50', cy: '50', r: String(R),
+      style: `stroke-dasharray:${CIRC};stroke-dashoffset:${CIRC}`,
+    }),
+  );
+  const bar = ring.querySelector('.holdring-bar');
+  const lock = el('span', { class: 'holdface', innerHTML: svg('lock', 30) });
+
   const btn = el('button', {
     class: 'holdbtn primary',
     'aria-label': 'Hold to start the session',
@@ -918,27 +941,41 @@ function armedScreen() {
       ev.preventDefault();
       holdStart(ev);
     },
-  },
-    el('div', { class: 'fill' }), svg('lock'));
+  }, ring, lock);
 
   const note = el('div', { class: 'muted' }, 'Hold until the ring closes');
 
   let raf = 0;
   let t0 = 0;
-  const HOLD_MS = 1500;
+  const HOLD_MS = 900;
+  const calm = reducedMotion();
+
   function progress(p) {
-    btn.querySelector('.fill').style.setProperty('--p', `${Math.min(1, p) * 100}%`);
-    btn.classList.toggle('holding', p > 0.02);
+    const t = Math.max(0, Math.min(1, p));
+    bar.style.strokeDashoffset = String(CIRC * (1 - t));
+    btn.classList.toggle('holding', t > 0.015);
+    /* The lock lets go as the ring meets: motion is the point, so a reduced
+       motion preference keeps the ring and drops the fade. */
+    if (!calm) {
+      const fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+      lock.style.opacity = String(0.15 + 0.85 * fade);
+      lock.style.transform = `scale(${1 - 0.06 * t})`;
+    }
   }
 
   function holdStart(ev) {
     ev.preventDefault();
     takeOver(); // latch wake lock + notification permission while the gesture is live
+    haptic(8);
     t0 = performance.now();
     const step = (now) => {
       const p = (now - t0) / HOLD_MS;
       progress(p);
-      if (p >= 1) { begin(); return; }
+      if (p >= 1) {
+        haptic(18);
+        begin();
+        return;
+      }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
