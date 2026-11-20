@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Stopwatch — Lockin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="This tag starts a stopwatch in the Lockin app.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07080a">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/app/favicon.svg" sizes="any" type="image/svg+xml">
+  <link rel="canonical" href="https://lockin.surge.sh/actions/stopwatch/">
+  <link rel="stylesheet" href="/assets/css/actions.css">
+</head>
+<body data-action="stopwatch">
+  <main class="sheet">
+    <a class="brand" href="/" aria-label="Lockin home">
+      <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <circle cx="32" cy="35" r="19.5" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-dasharray="103 19.6" transform="rotate(-65 32 35)"/>
+        <path d="M23.5 30.5v-1.5a8.5 8.5 0 0 1 17 0v1.5" fill="none" stroke="currentColor" stroke-width="3.6"/>
+        <rect x="20" y="27" width="24" height="20" rx="5.5" fill="currentColor"/>
+        <circle cx="32" cy="35.4" r="3.1" fill="#08090c"/>
+        <rect x="30.65" y="35.4" width="2.7" height="6.4" rx="1.3" fill="#08090c"/>
+      </svg>
+      <span>Lockin</span>
+    </a>
+
+    <p class="eyebrow">Action</p>
+    <h1>Stopwatch</h1>
+    <p class="lede">This tag starts a stopwatch in the Lockin app. It begins the moment the app opens.</p>
+
+    <div class="actions">
+      <a class="btn btn-primary" data-handoff href="lockin://stopwatch">Start stopwatch</a>
+      <a class="btn" href="lockin://">Open the app</a>
+      <a class="btn" href="/downloads/lockin.apk">Install the app</a>
+    </div>
+
+    <p class="status" data-status role="status"></p>
+    <p class="tiny">Android only. On anything else, the buttons do nothing.</p>
+  </main>
+  <script src="/assets/js/actions.js" defer></script>
+</body>
+</html>

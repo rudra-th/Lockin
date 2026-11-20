@@ -38,6 +38,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- lockin:// links: an NFC tag or a shortcut that starts a session.
+                 The web turns each verb into one route; see Actions.java. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lockin" />
+            </intent-filter>
+
         </activity>
 
         <activity

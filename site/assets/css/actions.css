@@ -1,0 +1,258 @@
+/* ============================================================
+   Lockin — action pages
+
+   The page a tag opens before it hands off to lockin://. Same
+   instrument as the app and the landing: near-black canvas, one
+   lime accent, flat surfaces, hairlines. Small on purpose.
+   ============================================================ */
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/app/assets/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/app/assets/fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #07080a;
+  --panel: #0e1014;
+  --line: #1e2229;
+  --line-2: #2b303a;
+  --ink: #f4f6f8;
+  --muted: #9aa3ae;
+  --soft: #7d8794;
+  --acc: #c6f24e;
+  --acc-ink: #0a1004;
+
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --r-lg: 18px;
+  --r-md: 14px;
+  --r-sm: 12px;
+  --ease: cubic-bezier(.32, .72, 0, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 28px 22px calc(28px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 430px;
+  animation: rise .32s var(--ease) both;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13px;
+  letter-spacing: .01em;
+  margin-bottom: 44px;
+}
+
+.brand svg { width: 22px; height: 22px; display: block; }
+
+.eyebrow {
+  margin: 0 0 10px;
+  font: 500 12px/1 var(--mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+
+h1 {
+  margin: 0 0 10px;
+  font: 600 clamp(30px, 9vw, 38px)/1.08 var(--sans);
+  letter-spacing: -.03em;
+}
+
+.lede {
+  margin: 0 0 30px;
+  max-width: 34ch;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* ---------- length (focus only) ---------- */
+
+.length {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.length-num {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.length-num b {
+  font: 500 34px/1 var(--mono);
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.length-num span {
+  font: 500 12px/1 var(--sans);
+  color: var(--soft);
+}
+
+.step {
+  width: 52px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink);
+  font: 500 20px/1 var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.step:active { transform: scale(.97); }
+.step:disabled { opacity: .35; }
+
+.chips {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.chips button {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--muted);
+  font: 500 14px/1 var(--mono);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.chips button[aria-pressed='true'] {
+  border-color: var(--acc);
+  color: var(--ink);
+  background: rgba(198, 242, 78, .08);
+}
+
+/* ---------- actions ---------- */
+
+.actions { display: grid; gap: 10px; margin-top: 26px; }
+
+.btn {
+  display: grid;
+  place-items: center;
+  min-height: 54px;
+  padding: 0 18px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink);
+  font: 500 16px/1 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .1s var(--ease), background .18s var(--ease);
+}
+
+.btn:active { transform: scale(.98); }
+
+.btn-primary {
+  border-color: transparent;
+  background: var(--acc);
+  color: var(--acc-ink);
+  font-weight: 600;
+}
+
+.btn-primary:active { background: #d9ff6e; }
+
+.status {
+  min-height: 18px;
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.tiny {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.tiny a { color: var(--muted); text-underline-offset: 3px; }
+
+:where(a, button):focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+/* ---------- index ---------- */
+
+.list { display: grid; gap: 10px; margin: 26px 0 0; padding: 0; list-style: none; }
+
+.list a {
+  display: grid;
+  gap: 3px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--panel);
+}
+
+.list b { font: 600 16px/1.2 var(--sans); }
+.list span { font-size: 13px; color: var(--soft); }
+.list code {
+  font: 400 12px/1.4 var(--mono);
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.list + .tiny { margin-top: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet { animation-duration: 1ms; }
+  .btn, .step { transition: none; }
+}

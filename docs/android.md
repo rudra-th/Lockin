@@ -289,6 +289,43 @@ app stays authoritative and pushes a small snapshot; native only renders it.
   live, and a fresh install shows an honest "Open Lockin to fill this in"
   instead of a fake zero.
 
+## Tags and `lockin://` links
+
+An NFC tag holds a plain **https** link, so a phone without Lockin still gets a
+page with a download button. The page then hands off to `lockin://`, which the
+APK registers at install — no App Links verification, no `assetlinks.json`, no
+`NFC` permission, no reader in the app. Any NFC writer app works.
+
+| Tag holds | Page calls | Result |
+|---|---|---|
+| `https://lockin.surge.sh/actions/stopwatch` | `lockin://stopwatch` | stopwatch starts immediately |
+| `https://lockin.surge.sh/actions/focus` | `lockin://focus?min=50` | timed session at the length chosen on the page |
+| `https://lockin.surge.sh/actions/open` | `lockin://open?to=schedule` | opens a screen, starts nothing |
+
+- `Actions.java` maps the URI to a route and is the only parser; anything outside
+  the verb whitelist returns `null` and the app just opens. A link can start a
+  session, never end or delete anything.
+- A link starts the session directly (`auto=1`); it does not ask for the hold.
+  Three guards stay: a live session is never replaced, strict mode arms the
+  intention ring instead, and the 20-second free-exit undo still applies.
+- `captureRoute` clears `intent.getData()` after reading it, so a recreation from
+  recents cannot replay a tag that already started something.
+- `min` is forwarded only when it is numeric; `focus.js` clamps it to 1–180.
+- The page makes one hand-off attempt, then leaves the buttons. A
+  `lockin:auto:<verb>` `sessionStorage` flag stops a back-return from launching
+  the app in a loop, and `?noauto=1` previews the page without the hand-off.
+
+Writing a tag is: open any NFC writer, choose **URL / URI**, paste the https
+link, hold the phone to the tag. Testing without a tag:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "lockin://stopwatch"
+adb shell am start -a android.intent.action.VIEW -d "lockin://focus?min=50"
+adb shell am start -a android.intent.action.VIEW -d "lockin://open?to=schedule"
+```
+
+`./gradlew :app:testDebugUnitTest` covers the whitelist (`ActionsTest`).
+
 ## Permissions
 
 Declared in `AndroidManifest.xml` as the features land:

@@ -719,16 +719,35 @@ function setupScreen() {
     onclick: () => arm(),
   }, svg('lock', 18), startLabel);
 
-  function arm() {
+  function rememberLast() {
     Store.set((s) => {
       s.settings.lastMode = mode;
       if (mode === 'timer') s.settings.lastMin = min;
     });
-    Session.cfg = mode === 'stop'
+  }
+
+  function cfgFor() {
+    return mode === 'stop'
       ? { min: 0, taskIds: [...pickedTasks], rounds: 1, mode: 'stop', strict: strictOn }
       : { min, taskIds: [...pickedTasks], rounds: pomo ? 3 : 1, mode: 'timer', strict: strictOn };
+  }
+
+  function arm() {
+    rememberLast();
+    Session.cfg = cfgFor();
     Session.phase = 'armed';
     renderHost();
+  }
+
+  /* A tag or an outside link can ask for the session to begin without the
+     intention ring: the scan is the decision. Strict mode still arms the ring,
+     and a live session is never replaced. */
+  function startFromLink() {
+    if (['running', 'break', 'paused', 'armed'].includes(Session.phase)) return;
+    rememberLast();
+    Session.cfg = cfgFor();
+    if (strictOn) { Session.phase = 'armed'; renderHost(); return; }
+    begin();
   }
 
   /* One control, one surface: the number, its ± and the five presets are the
@@ -748,6 +767,14 @@ function setupScreen() {
   selectMin(min);
   paintMode();
   paintProjection();
+
+  /* Consume the one-shot flag without a navigation, so a repaint can never
+     start a second session and the back gesture never lands on a link that
+     starts again. Then begin once this screen is actually mounted. */
+  if (q.get('auto') === '1') {
+    history.replaceState(null, '', `#/focus?mode=${mode}`);
+    setTimeout(startFromLink, 0);
+  }
 
   return section;
 }

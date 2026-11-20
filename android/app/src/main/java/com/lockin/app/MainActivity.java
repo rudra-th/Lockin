@@ -65,6 +65,12 @@ public class MainActivity extends BridgeActivity {
 
         String route = intent.getStringExtra("openRoute");
         if (route == null && intent.getBooleanExtra("openSchedule", false)) route = "/schedule";
+        if (route == null && intent.getData() != null) {
+            route = Actions.route(intent.getData().toString());
+            /* A recreation from recents must not replay a tag that already
+               started a session; the link is spent once it is read. */
+            intent.setData(null);
+        }
         if (route == null || route.isEmpty() || route.charAt(0) != '/') return;
 
         intent.removeExtra("openSchedule");

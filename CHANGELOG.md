@@ -3,6 +3,32 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.27.0 — 2026-11-20
+
+### A tag that starts the clock
+
+- **An NFC tag can start a session.** Write `lockin.surge.sh/actions/stopwatch`
+  with any NFC app, hold the phone to the tag, and Android opens Lockin with the
+  stopwatch already running. `/actions/focus` starts a timed session instead, at
+  the length you choose on the page, and `/actions/open` only opens a screen.
+  Nothing to enable in the app: the APK registers `lockin://` at install, so
+  there is no App Links verification, no `assetlinks.json` and no `NFC`
+  permission.
+- **The tag holds https, not the app link.** A phone without Lockin opens a real
+  page — the action, the length picker, `Start`, `Open the app`, `Install the
+  app` — and the page then hands off to `lockin://`. The buttons are already on
+  screen; the hand-off is one attempt on load, not a spinner that might leave you
+  with nothing. A `sessionStorage` flag keeps the back gesture from reopening the
+  app in a loop, and `?noauto=1` previews the page without the hand-off.
+- **A link can start, never end.** `Actions.java` maps the URI to a route through
+  a whitelist and is the only parser; anything else opens the app and does
+  nothing. A live session is never replaced, strict mode arms the intention ring
+  instead of starting, and the first-20-seconds undo still applies. The link is
+  cleared from the intent once read, so a recents recreation cannot replay it.
+- **The pages are the app's instrument.** Near-black canvas, one lime accent,
+  Inter and Geist Mono, 44px targets and nothing under 12px. `/actions/` lists
+  the three verbs; an unknown path gets a quiet 404 that points back.
+
 ## 1.26.0 — 2026-11-19
 
 ### One widget, your voice, and a share that is already there
