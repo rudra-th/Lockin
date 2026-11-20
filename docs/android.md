@@ -300,7 +300,7 @@ APK registers at install — no App Links verification, no `assetlinks.json`, no
 |---|---|---|
 | `https://lockin.surge.sh/actions/stopwatch` | `lockin://stopwatch` | stopwatch starts immediately |
 | `https://lockin.surge.sh/actions/focus` | `lockin://focus?min=50` | timed session at the length chosen on the page |
-| `https://lockin.surge.sh/actions/pomodoro` | `lockin://pomodoro` | a three-round Pomodoro at the lengths set in the app |
+| `https://lockin.surge.sh/actions/pomodoro` | `lockin://pomodoro` | a Pomodoro chain at the lengths set in the app |
 | `https://lockin.surge.sh/actions/open` | `lockin://open?to=schedule` | opens a screen, starts nothing |
 
 `/actions/focus?min=25` and `/actions/open?to=schedule` put the choice in the tag

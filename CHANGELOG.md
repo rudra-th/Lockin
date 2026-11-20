@@ -3,6 +3,34 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.28.0 — 2026-11-20
+
+### Focus, in three numbers
+
+- **A Pomodoro is focus time, break time and rounds.** One focus length, one
+  break, one cycle count, all in the same card as the length — not five separate
+  settings. `25-5` and `50-10` are one tap, and the steppers reach anything else.
+  The card promises the whole chain before you start: 3 × 25 with a 5-minute
+  break is 85 minutes, because the last round has no break after it.
+- **The chain is decided in one place.** `afterRound()` owns what happens when a
+  round ends, and both numbers are frozen into the session when it starts, so
+  opening Settings mid-session cannot move the finish line. An old store keeps
+  its short break and gains the default three cycles.
+- **Sessions have a voice.** Starting, a banked round, the end of a break and the
+  end of a session each get a short chime from the same engine as alarms —
+  rising to open, two notes to turn a round, the two reversed when focus resumes,
+  a settling fall to finish. The existing alarm-sound switch mutes all of them,
+  and a discarded first-20-seconds session stays silent.
+- **The hold closes a real ring.** The intention control now draws an SVG circle
+  with a round cap instead of a masked conic gradient, and the hold is 900ms
+  instead of 1500: the ring meets, the lock lets go, you are in. A haptic marks
+  the press and the close; `prefers-reduced-motion` keeps the ring — it is
+  feedback — and drops the fade, the scale and the press transform.
+- **Settings follows.** The Pomodoro card is break + rounds instead of short +
+  long, and the action pages no longer promise "three rounds".
+- **Fixed:** the primary button kept the old length after a preset or stepper
+  changed it. It now reads the number it will start, including the round count.
+
 ## 1.27.1 — 2026-11-20
 
 ### A shelf of tags

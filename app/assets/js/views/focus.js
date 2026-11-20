@@ -537,9 +537,11 @@ function setupScreen() {
 
   /* A Pomodoro keeps its own focus length: lastMin belongs to the plain timer. */
   const askedMin = Number(q.get('min'));
-  const lastMin = Number(Store.state.settings.lastMin);
-  let min = Math.max(1, Math.min(180,
-    askedMin || (pomo ? pomoSettings.focus : lastMin) || pomoSettings.focus || 25));
+  const clampMin = (v) => Math.max(1, Math.min(180, Math.round(Number(v)) || 25));
+  let timerMin = clampMin(Store.state.settings.lastMin);
+  let pomoMin = clampMin(pomoSettings.focus);
+  let min = askedMin ? Math.max(1, Math.min(180, Math.round(askedMin))) : (pomo ? pomoMin : timerMin);
+  if (pomo) pomoMin = min; else timerMin = min;
   let breakMin = Math.max(1, Math.min(60, pomoSettings.break || 5));
   let cycles = Math.max(1, Math.min(9, pomoSettings.cycles || 3));
   const pickedTasks = new Set();
@@ -560,6 +562,14 @@ function setupScreen() {
     'Today ', el('b', {}, fmtMin(todayMins)),
     goal ? ` of ${fmtMin(goal)}` : '',
   );
+
+  /* The button label is part of the same decision as the number, so it is
+     declared before the controls that change it. */
+  const startLabel = el('span', {}, startText());
+  const startBtn = el('button', {
+    class: 'btn btn-primary btn-block study-start', type: 'button',
+    onclick: () => arm(),
+  }, svg('lock', 18), startLabel);
 
   /* ---------- length hero ---------- */
 
@@ -636,6 +646,7 @@ function setupScreen() {
     breakStepper.refresh();
     paintPresets();
     paintProjection();
+    startLabel.textContent = startText();
     savePomo({ break: breakMin });
   }
 
@@ -644,6 +655,7 @@ function setupScreen() {
     cyclesStepper.refresh();
     paintPresets();
     paintProjection();
+    startLabel.textContent = startText();
     savePomo({ cycles });
   }
 
@@ -702,10 +714,12 @@ function setupScreen() {
 
   function selectMin(m) {
     min = Math.max(1, Math.min(180, m));
+    if (pomo) pomoMin = min; else timerMin = min;
     heroNum.textContent = String(min);
     heroUnit.textContent = min === 1 ? 'minute' : 'minutes';
     paintPresets();
     paintProjection();
+    startLabel.textContent = startText();
     if (pomo) savePomo({ focus: min });
   }
 
@@ -791,9 +805,12 @@ function setupScreen() {
       dataset: { mode: id },
       'aria-pressed': String(mode === 'stop' ? id === 'stop' : id === (pomo ? 'pomo' : 'timer')),
       onclick: () => {
+        const wasPomo = pomo;
         mode = id === 'stop' ? 'stop' : 'timer';
         pomo = id === 'pomo';
-        if (pomo) selectMin(pomoSettings.focus || 25);
+        /* Each mode keeps its own length: leaving a Pomodoro does not leave its
+           50-minute round behind in the plain timer. */
+        if (pomo !== wasPomo) selectMin(pomo ? pomoMin : timerMin);
         paintMode();
         paintProjection();
       },
@@ -827,12 +844,6 @@ function setupScreen() {
     startLabel.textContent = startText();
     slideThumb(modeSeg);
   }
-
-  const startLabel = el('span', {}, startText());
-  const startBtn = el('button', {
-    class: 'btn btn-primary btn-block study-start', type: 'button',
-    onclick: () => arm(),
-  }, svg('lock', 18), startLabel);
 
   function rememberLast() {
     clearTimeout(pomoSaveT);
