@@ -5,7 +5,8 @@
      - package.json and package-lock.json
      - app/sw.js (the service-worker cache name `lockin.vX.Y.Z`)
      - app/index.html (`<meta name="app-version">`, what the app compares)
-     - android/app/build.gradle (versionName, and versionCode as M*100+m*10+p)
+     - android/app/build.gradle (versionName, and versionCode from
+       tools/version-code.mjs)
      - extension/manifest.json
 
    tools/check.mjs then verifies all of them agree, so a missed spot fails CI
@@ -15,6 +16,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { versionCodeOf } from './version-code.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const [input] = process.argv.slice(2);
@@ -23,9 +25,7 @@ if (!semver) {
   console.error('Usage: npm run bump -- <major.minor.patch>   e.g. npm run bump -- 1.5.0');
   process.exit(1);
 }
-const [, maj, min, pat] = semver;
-const code = Number(maj) * 100 + Number(min) * 10 + Number(pat);
-
+const code = versionCodeOf(input);
 /* package.json */
 const pkgPath = join(ROOT, 'package.json');
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));

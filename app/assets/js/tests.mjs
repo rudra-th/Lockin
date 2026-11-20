@@ -40,6 +40,7 @@ import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, 
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
 } from '../../core/update.js';
+import { versionCodeOf } from '../../../tools/version-code.mjs';
 
 /**
  * Build a runner. `test()` only records a case; `run()` awaits each one in
@@ -1156,6 +1157,18 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   test('missing id token gets its own code', () => {
     eq(errorCodeOf({ code: 'lockin/no-id-token' }), 'lockin/no-id-token');
     if (!authErrorMessage({ code: 'lockin/no-id-token' }).includes('ID token')) throw new Error('no hint');
+  });
+
+  group('Release versioning');
+  test('a tenth patch keeps a distinct version code', () => {
+    eq(versionCodeOf('1.28.9'), 12809);
+    eq(versionCodeOf('1.28.10'), 12810);
+    eq(versionCodeOf('1.29.0'), 12900);
+  });
+  test('versionCode refuses a component that would overflow', () => {
+    let threw = false;
+    try { versionCodeOf('1.100.0'); } catch (_) { threw = true; }
+    eq(threw, true);
   });
 
   if (dom) {

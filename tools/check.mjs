@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { versionCodeOf } from './version-code.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
@@ -176,8 +177,7 @@ try {
   const index = readFileSync(join(ROOT, 'app/index.html'), 'utf8');
   const gradle = readFileSync(join(ROOT, 'android/app/build.gradle'), 'utf8');
   const ext = JSON.parse(readFileSync(join(ROOT, 'extension/manifest.json'), 'utf8'));
-  const [maj, min, pat] = pkg.version.split('.').map(Number);
-  const expectedCode = maj * 100 + min * 10 + pat;
+  const expectedCode = versionCodeOf(pkg.version);
   const swVersion = /const VERSION = 'lockin\.v([^']+)'/.exec(sw)?.[1];
   const metaVersion = /<meta name="app-version" content="([^"]+)">/.exec(index)?.[1];
   const gradleName = /versionName "([^"]+)"/.exec(gradle)?.[1];
