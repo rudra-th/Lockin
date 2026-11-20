@@ -7,7 +7,7 @@ import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
 import {
   el, fmtClock, fmtWatch, fmtMin, todayKey, clockLabel, FREE_EXIT_SEC, END_HOLD_MS,
-  blockSessionMin, spanMin, occurrenceOn, parseKey, sessionEnd,
+  blockSessionMin, spanMin, occurrenceOn, parseKey, sessionEnd, afterRound, chainMinutes,
 } from '../util.js';
 import { svg } from '../icons.js';
 import { closeSheet, hint, goalMeter, updateGoalMeter } from '../ui.js';
@@ -296,13 +296,21 @@ function completeRound() {
   }));
   notify(`Round done — ${Session.cfg.min} min banked`);
 
-  const rounds = Session.cfg.rounds;
-  if (Session.roundIdx < rounds) {
-    Session.roundIdx += 1;
-    const long = Session.roundIdx > 1 && Session.roundIdx % 2 === 1; // long after even numbers of focus rounds
-    startBreak(long ? Store.state.settings.pomo.long : Store.state.settings.pomo.short);
-  } else {
+  /* The chain is decided here, once: focus · break · focus, with no break after
+     the last round. Both numbers are frozen into the session when it starts, so
+     changing Settings mid-session cannot move the finish line. */
+  const next = afterRound({
+    rounds: Session.cfg.rounds,
+    roundIdx: Session.roundIdx,
+    /* A session started before 1.28 has no breakMin; it keeps its old shape by
+       falling back to the stored break. */
+    breakMin: Session.cfg.breakMin ?? Store.state.settings.pomo.break,
+  });
+  if (next.done) {
     finish(true);
+  } else {
+    Session.roundIdx = next.round;
+    startBreak(next.breakMin);
   }
 }
 
@@ -514,15 +522,21 @@ function renderHost() {
 
 function setupScreen() {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
-  const pomoSettings = Store.state.settings.pomo || { focus: 25, short: 5, long: 15 };
-  let min = Math.max(1, Math.min(180,
-    Number(q.get('min')) || Number(Store.state.settings.lastMin) || pomoSettings.focus || 25));
+  const pomoSettings = Store.state.settings.pomo || { focus: 25, break: 5, cycles: 3 };
   let mode = q.get('mode') === 'stop' || q.get('mode') === 'timer'
     ? q.get('mode')
     : (Store.state.settings.lastMode === 'stop' ? 'stop' : 'timer');
   let pomo = q.get('mode') === 'pomo';
   if (pomo) mode = 'timer'; // a Pomodoro is timed; the mode segment shows it as its own choice
   let strictOn = Boolean(Store.state.settings.strictMode);
+
+  /* A Pomodoro keeps its own focus length: lastMin belongs to the plain timer. */
+  const askedMin = Number(q.get('min'));
+  const lastMin = Number(Store.state.settings.lastMin);
+  let min = Math.max(1, Math.min(180,
+    askedMin || (pomo ? pomoSettings.focus : lastMin) || pomoSettings.focus || 25));
+  let breakMin = Math.max(1, Math.min(60, pomoSettings.break || 5));
+  let cycles = Math.max(1, Math.min(9, pomoSettings.cycles || 3));
   const pickedTasks = new Set();
   const tasksToday = Store.openTasks(todayKey());
 
@@ -546,12 +560,14 @@ function setupScreen() {
 
   const heroNum = el('b', { class: 'focus-hero-num' }, String(min));
   const heroUnit = el('span', { class: 'focus-hero-unit' }, min === 1 ? 'minute' : 'minutes');
-  const projection = el('span', { class: 'focus-hero-proj' });
+  const projChain = el('span', { class: 'focus-hero-chain' });
+  const projEnd = el('span', { class: 'focus-hero-end' });
+  const projection = el('span', { class: 'focus-hero-proj' }, projChain, projEnd);
   const stepBtn = (d, label) => {
     const b = el('button', {
       class: 'focus-step', type: 'button', 'aria-label': label,
     }, svg(d > 0 ? 'plus' : 'minus', 18));
-    holdRepeat(b, () => selectMin(Math.max(5, Math.min(180, min + d * 5))));
+    holdRepeat(b, () => selectMin(Math.max(1, Math.min(180, min + d * 5))));
     return b;
   };
   const hero = el('div', { class: 'focus-hero' },
@@ -560,20 +576,82 @@ function setupScreen() {
     stepBtn(+1, 'Five minutes more'),
   );
 
-  function totalMinutes() {
-    let total = pomo ? min * 3 : min;
-    if (pomo) total += pomoSettings.short + pomoSettings.long;
-    return total;
-  }
-
   function paintProjection() {
-    const end = new Date(Date.now() + totalMinutes() * 60000);
+    const total = chainMinutes({ min, breakMin, rounds: pomo ? cycles : 1 });
+    const end = new Date(Date.now() + total * 60000);
     const sameDay = end.toDateString() === new Date().toDateString();
     const clock = clockLabel(end);
-    projection.textContent = pomo
-      ? `${min}m × 3 · ends ≈ ${clock}${sameDay ? '' : ' tomorrow'}`
-      : `ends ≈ ${clock}${sameDay ? '' : ' tomorrow'}`;
+    projChain.textContent = pomo ? `${cycles} × ${min}m · ${breakMin}m break` : '';
+    projChain.hidden = !pomo;
+    projEnd.textContent = `ends ≈ ${clock}${sameDay ? '' : ' tomorrow'}`;
   }
+
+  /* Break and rounds are part of the same decision, so they live in the same
+     card as the focus length. A Pomodoro is three numbers, not five. */
+  function pomoRow(label, getVal, setVal, { lo, hi, step, fmt, less, more }) {
+    const val = el('span', { class: 'pomo-val' }, fmt(getVal()));
+    const dec = el('button', {
+      class: 'focus-step pomo-step', type: 'button', 'aria-label': less,
+    }, svg('minus', 16));
+    const inc = el('button', {
+      class: 'focus-step pomo-step', type: 'button', 'aria-label': more,
+    }, svg('plus', 16));
+    const refresh = () => {
+      val.textContent = fmt(getVal());
+      dec.disabled = getVal() <= lo;
+      inc.disabled = getVal() >= hi;
+    };
+    holdRepeat(dec, () => setVal(Math.max(lo, getVal() - step)));
+    holdRepeat(inc, () => setVal(Math.min(hi, getVal() + step)));
+    const row = el('div', { class: 'pomo-row' },
+      el('span', { class: 'pomo-label' }, label),
+      el('div', { class: 'pomo-ctl' }, dec, val, inc),
+    );
+    refresh();
+    return { row, refresh };
+  }
+
+  let pomoSaveT = 0;
+  let pomoDirty = {};
+  /* Hold-to-repeat fires every few milliseconds, so the write is coalesced and
+     carries only the field that changed: a pending save can never overwrite a
+     number edited somewhere else in the meantime. */
+  function savePomo(patch) {
+    Object.assign(pomoDirty, patch);
+    clearTimeout(pomoSaveT);
+    pomoSaveT = setTimeout(() => {
+      const next = pomoDirty;
+      pomoDirty = {};
+      Store.set((s) => { Object.assign(s.settings.pomo, next); });
+    }, 400);
+  }
+
+  function setBreak(v) {
+    breakMin = Math.max(1, Math.min(60, v));
+    breakStepper.refresh();
+    paintPresets();
+    paintProjection();
+    savePomo({ break: breakMin });
+  }
+
+  function setCycles(v) {
+    cycles = Math.max(1, Math.min(9, v));
+    cyclesStepper.refresh();
+    paintPresets();
+    paintProjection();
+    savePomo({ cycles });
+  }
+
+  const breakStepper = pomoRow('Break', () => breakMin, setBreak, {
+    lo: 1, hi: 60, step: 1, fmt: (v) => `${v}m`,
+    less: 'One minute less break', more: 'One minute more break',
+  });
+  const cyclesStepper = pomoRow('Rounds', () => cycles, setCycles, {
+    lo: 1, hi: 9, step: 1, fmt: (v) => String(v),
+    less: 'One round fewer', more: 'One round more',
+  });
+
+  const pomoRows = el('div', { class: 'pomo-rows' }, breakStepper.row, cyclesStepper.row);
 
   /* Five lengths, one visible choice. The step buttons reach anything else;
      the one primary action is below. */
@@ -589,16 +667,41 @@ function setupScreen() {
     return b;
   }));
 
-  function selectMin(m) {
-    min = m;
-    heroNum.textContent = String(min);
-    heroUnit.textContent = min === 1 ? 'minute' : 'minutes';
+  /* A Pomodoro preset is a pair: the focus length and the break after it. */
+  const pomoPresets = [[25, 5], [50, 10]];
+  const pomoLenBtns = [];
+  const pomoLenRow = el('div', { class: 'len-row is-pomo' }, pomoPresets.map(([f, b]) => {
+    const btn = el('button', {
+      class: 'len', type: 'button',
+      dataset: { min: String(f), break: String(b) },
+      'aria-pressed': 'false',
+      'aria-label': `${f} minute focus with a ${b} minute break`,
+      onclick: () => { selectMin(f); setBreak(b); },
+    }, `${f}m · ${b}m`);
+    pomoLenBtns.push(btn);
+    return btn;
+  }));
+
+  function paintPresets() {
     lenBtns.forEach((b) => {
       const on = Number(b.dataset.min) === min;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', String(on));
     });
+    pomoLenBtns.forEach((b) => {
+      const on = Number(b.dataset.min) === min && Number(b.dataset.break) === breakMin;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function selectMin(m) {
+    min = Math.max(1, Math.min(180, m));
+    heroNum.textContent = String(min);
+    heroUnit.textContent = min === 1 ? 'minute' : 'minutes';
+    paintPresets();
     paintProjection();
+    if (pomo) savePomo({ focus: min });
   }
 
   /* ---------- strict ---------- */
@@ -692,7 +795,9 @@ function setupScreen() {
     }, label)));
 
   function startText() {
-    return mode === 'stop' ? 'Start stopwatch' : `Start ${min} minute${min === 1 ? '' : 's'}`;
+    if (mode === 'stop') return 'Start stopwatch';
+    if (pomo) return `Start ${cycles} × ${min} min`;
+    return `Start ${min} minute${min === 1 ? '' : 's'}`;
   }
 
   /* The thumb is a child of the segment, so index the buttons by their own
@@ -708,7 +813,11 @@ function setupScreen() {
     });
     /* A stopwatch has no length to choose; hide the whole control instead of
        leaving an empty dial. */
+    const isPomo = pomo && mode !== 'stop';
     lengthCard.hidden = mode === 'stop';
+    pomoRows.hidden = !isPomo;
+    lenRow.hidden = isPomo;
+    pomoLenRow.hidden = !isPomo;
     section.classList.toggle('is-stop', mode === 'stop');
     startLabel.textContent = startText();
     slideThumb(modeSeg);
@@ -721,16 +830,27 @@ function setupScreen() {
   }, svg('lock', 18), startLabel);
 
   function rememberLast() {
+    clearTimeout(pomoSaveT);
+    pomoDirty = {};
     Store.set((s) => {
       s.settings.lastMode = mode;
-      if (mode === 'timer') s.settings.lastMin = min;
+      /* A Pomodoro's focus length is not the plain timer's last length. */
+      if (mode === 'timer' && !pomo) s.settings.lastMin = min;
+      if (pomo) s.settings.pomo = { focus: min, break: breakMin, cycles };
     });
   }
 
   function cfgFor() {
     return mode === 'stop'
-      ? { min: 0, taskIds: [...pickedTasks], rounds: 1, mode: 'stop', strict: strictOn }
-      : { min, taskIds: [...pickedTasks], rounds: pomo ? 3 : 1, mode: 'timer', strict: strictOn };
+      ? { min: 0, taskIds: [...pickedTasks], rounds: 1, breakMin: 0, mode: 'stop', strict: strictOn }
+      : {
+        min,
+        taskIds: [...pickedTasks],
+        rounds: pomo ? cycles : 1,
+        breakMin: pomo ? breakMin : 0,
+        mode: 'timer',
+        strict: strictOn,
+      };
   }
 
   function arm() {
@@ -751,9 +871,9 @@ function setupScreen() {
     begin();
   }
 
-  /* One control, one surface: the number, its ± and the five presets are the
-     same decision, so they live in the same card. */
-  const lengthCard = el('div', { class: 'focus-length' }, hero, lenRow);
+  /* One control, one surface: the number, its ±, the Pomodoro pair and the five
+     presets are the same decision, so they live in the same card. */
+  const lengthCard = el('div', { class: 'focus-length' }, hero, pomoRows, lenRow, pomoLenRow);
 
   const section = el('section', { class: 'study' },
     head,
@@ -773,7 +893,7 @@ function setupScreen() {
      start a second session and the back gesture never lands on a link that
      starts again. Then begin once this screen is actually mounted. */
   if (q.get('auto') === '1') {
-    history.replaceState(null, '', `#/focus?mode=${mode}`);
+    history.replaceState(null, '', `#/focus?mode=${activeMode()}`);
     setTimeout(startFromLink, 0);
   }
 
@@ -849,10 +969,20 @@ function armedScreen() {
       )
     : null;
 
+  /* A chain reads as its shape before it starts: 3 × 25 min, not just 25. */
+  const rounds = Session.cfg.rounds || 1;
+  const isChain = Session.cfg.mode !== 'stop' && rounds > 1;
+
   return el('div', { class: 'card armed-card' },
     el('h2', {}, 'One breath before you go in'),
     el('div', { class: 'armed-what' },
-      Session.cfg.mode === 'stop' ? 'Stopwatch' : `${Session.cfg.min} min`),
+      Session.cfg.mode === 'stop' ? 'Stopwatch'
+        : isChain ? `${rounds} × ${Session.cfg.min} min`
+          : `${Session.cfg.min} min`),
+    isChain
+      ? el('div', { class: 'muted', style: 'margin-top:4px' },
+          `${Session.cfg.breakMin} min break between rounds`)
+      : null,
     Session.cfg.label
       ? el('div', { class: 'armed-label' }, Session.cfg.label)
       : null,

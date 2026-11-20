@@ -34,6 +34,50 @@ export function completedRoundMinutes(minPerRound, roundIdx) {
 }
 
 /**
+ * What happens when a focus round ends.
+ *
+ * The chain is focus · break · focus · break · …, and the last round ends the
+ * session instead of opening a break. One break length, one cycle count: a
+ * Pomodoro is three numbers, not five. A session with no rounds (a plain timer)
+ * finishes on its first round.
+ */
+export function afterRound({ rounds = 1, roundIdx = 1, breakMin = 0 } = {}) {
+  const total = Math.max(1, Math.round(Number(rounds) || 1));
+  const idx = Math.max(1, Math.round(Number(roundIdx) || 1));
+  if (idx >= total) return { done: true, round: idx, breakMin: 0 };
+  return {
+    done: false,
+    round: idx + 1,
+    breakMin: Math.max(0, Math.round(Number(breakMin) || 0)),
+  };
+}
+
+/**
+ * How long the whole chain runs: every focus round plus the breaks between
+ * them. The last round has no break after it, so a 3×25·5 Pomodoro is 85m, not
+ * 90m. This is what the setup screen promises before you start.
+ */
+export function chainMinutes({ min = 0, breakMin = 0, rounds = 1 } = {}) {
+  const total = Math.max(1, Math.round(Number(rounds) || 1));
+  const focus = Math.max(0, Number(min) || 0);
+  const rest = Math.max(0, Number(breakMin) || 0);
+  return Math.round(focus * total + rest * (total - 1));
+}
+
+/**
+ * The Pomodoro settings, migrated in one place. 1.28 dropped the short/long
+ * pair for a single break, so a store written before it keeps its short break
+ * and gains the default cycle count.
+ */
+export function pomoConfig(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const focus = Math.max(1, Math.min(180, Math.round(Number(src.focus) || 25)));
+  const rest = Math.max(1, Math.min(60, Math.round(Number(src.break ?? src.short) || 5)));
+  const cycles = Math.max(1, Math.min(9, Math.round(Number(src.cycles) || 3)));
+  return { focus, break: rest, cycles };
+}
+
+/**
  * What ending a session banks.
  *
  * A stopwatch has no round in progress — the run itself is the work — so its

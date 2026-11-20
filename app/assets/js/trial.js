@@ -181,7 +181,7 @@ export function trialSeed(now = new Date()) {
       alarmVibrate: true,
       remindDefault: 5,
       kiosk: false,
-      pomo: { focus: 50, short: 10, long: 25 },
+      pomo: { focus: 50, break: 10, cycles: 3 },
     },
     flags: { onboarded: true },
   };

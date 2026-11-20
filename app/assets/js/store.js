@@ -5,6 +5,7 @@ import {
   dayGoalMet, goalStreak, targetDays, setGoalOn, minutesLeft, freezeGoalRule,
 } from '../../core/goal.js';
 import { DEFAULT_NUDGE_AT } from '../../core/notify.js';
+import { pomoConfig } from '../../core/session.js';
 
 const KEY = isTrial ? TRIAL_KEY : 'lockin.store.v1';
 const VERSION = 1;
@@ -58,7 +59,7 @@ function blankState() {
       alarmSound: true,
       alarmVibrate: true,
       remindDefault: 5,
-      pomo: { focus: 25, short: 5, long: 15 },
+      pomo: { focus: 25, break: 5, cycles: 3 },
       kiosk: false,
       screenExclude: [], // packages screen time ignores (calls, banking, …)
     },
@@ -175,6 +176,10 @@ function migrate(raw) {
 
   /* v1.11: strict sessions can pin the phone into a kiosk (Android). */
   if (typeof raw.settings.kiosk !== 'boolean') raw.settings.kiosk = false;
+
+  /* v1.28: one break and one cycle count replace the short/long pair. An old
+     store keeps its short break; a store written since keeps its own numbers. */
+  raw.settings.pomo = pomoConfig(raw.settings.pomo);
   return raw;
 }
 

@@ -15,6 +15,7 @@ import { Store } from './store.js';
 import {
   slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, addDays, daysUntil,
   freeExit, blockSessionMin, completedRoundMinutes, sessionEnd, parseHM, toHM, spanMin,
+  afterRound, chainMinutes, pomoConfig,
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
@@ -485,6 +486,24 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(out.discarded, false);
     eq(out.writeRecord, false);
     eq(out.minutes, 25); // round 1 already banked
+  });
+  test('a round opens a break unless it was the last one', () => {
+    eq(afterRound({ rounds: 3, roundIdx: 1, breakMin: 5 }), { done: false, round: 2, breakMin: 5 });
+    eq(afterRound({ rounds: 3, roundIdx: 2, breakMin: 5 }), { done: false, round: 3, breakMin: 5 });
+    eq(afterRound({ rounds: 3, roundIdx: 3, breakMin: 5 }), { done: true, round: 3, breakMin: 0 });
+    eq(afterRound({ rounds: 1, roundIdx: 1, breakMin: 0 }), { done: true, round: 1, breakMin: 0 });
+  });
+  test('chainMinutes counts breaks between rounds, not after the last', () => {
+    eq(chainMinutes({ min: 25, breakMin: 5, rounds: 3 }), 85);
+    eq(chainMinutes({ min: 50, breakMin: 10, rounds: 3 }), 170);
+    eq(chainMinutes({ min: 25, breakMin: 5, rounds: 1 }), 25);
+    eq(chainMinutes({ min: 0, breakMin: 0, rounds: 1 }), 0);
+  });
+  test('pomoConfig keeps its numbers and migrates the short/long pair', () => {
+    eq(pomoConfig({ focus: 50, break: 10, cycles: 4 }), { focus: 50, break: 10, cycles: 4 });
+    eq(pomoConfig({ focus: 25, short: 5, long: 15 }), { focus: 25, break: 5, cycles: 3 });
+    eq(pomoConfig({ focus: 0, short: 0, cycles: 99 }), { focus: 25, break: 5, cycles: 9 });
+    eq(pomoConfig(null), { focus: 25, break: 5, cycles: 3 });
   });
 
   group('Latest request wins');

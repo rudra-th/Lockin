@@ -205,18 +205,18 @@ function openAddFocusSheet() {
 function pomoCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Pomodoro'),
-    setrow('Focus round length', 'Used by the ×3 Pomodoro chain.', stepper(
+    setrow('Focus round length', 'Used by the Pomodoro chain.', stepper(
       () => Store.state.settings.pomo.focus,
       (v) => Store.set((st) => { st.settings.pomo.focus = v; }),
-      { lo: 15, hi: 90, step: 5, suffix: 'm' })),
-    setrow('Short break', 'After odd rounds.', stepper(
-      () => Store.state.settings.pomo.short,
-      (v) => Store.set((st) => { st.settings.pomo.short = v; }),
-      { lo: 3, hi: 15, step: 1, suffix: 'm' })),
-    setrow('Long break', 'After even rounds.', stepper(
-      () => Store.state.settings.pomo.long,
-      (v) => Store.set((st) => { st.settings.pomo.long = v; }),
-      { lo: 10, hi: 45, step: 5, suffix: 'm' })),
+      { lo: 5, hi: 180, step: 5, suffix: 'm' })),
+    setrow('Break', 'Between rounds.', stepper(
+      () => Store.state.settings.pomo.break,
+      (v) => Store.set((st) => { st.settings.pomo.break = v; }),
+      { lo: 1, hi: 60, step: 1, suffix: 'm' })),
+    setrow('Rounds', 'Focus rounds in one chain.', stepper(
+      () => Store.state.settings.pomo.cycles,
+      (v) => Store.set((st) => { st.settings.pomo.cycles = v; }),
+      { lo: 1, hi: 9, step: 1 })),
   );
 }
 
