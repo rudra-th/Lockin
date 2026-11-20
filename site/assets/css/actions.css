@@ -221,6 +221,7 @@ h1 {
 }
 
 .tiny a { color: var(--muted); text-underline-offset: 3px; }
+.tiny code { font: 400 12px/1.4 var(--mono); color: var(--muted); }
 
 :where(a, button):focus-visible {
   outline: 2px solid var(--acc);
@@ -229,7 +230,15 @@ h1 {
 
 /* ---------- index ---------- */
 
-.list { display: grid; gap: 10px; margin: 26px 0 0; padding: 0; list-style: none; }
+.group {
+  margin: 34px 0 0;
+  font: 500 12px/1 var(--mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+
+.list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 
 .list a {
   display: grid;
@@ -244,6 +253,10 @@ h1 {
 
 .list b { font: 600 16px/1.2 var(--sans); }
 .list span { font-size: 13px; color: var(--soft); }
+.list a[aria-current='true'] {
+  border-color: var(--line-2);
+  background: rgba(198, 242, 78, .06);
+}
 .list code {
   font: 400 12px/1.4 var(--mono);
   color: var(--muted);

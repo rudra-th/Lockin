@@ -46,6 +46,9 @@ final class Actions {
                         : "/focus?mode=timer&auto=1";
             }
 
+            case "pomodoro":
+                return "/focus?mode=pomo&auto=1";
+
             case "open": {
                 String to = param(query, "to");
                 if (to == null) return "/home";

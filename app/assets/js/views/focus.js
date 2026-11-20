@@ -520,7 +520,8 @@ function setupScreen() {
   let mode = q.get('mode') === 'stop' || q.get('mode') === 'timer'
     ? q.get('mode')
     : (Store.state.settings.lastMode === 'stop' ? 'stop' : 'timer');
-  let pomo = false;
+  let pomo = q.get('mode') === 'pomo';
+  if (pomo) mode = 'timer'; // a Pomodoro is timed; the mode segment shows it as its own choice
   let strictOn = Boolean(Store.state.settings.strictMode);
   const pickedTasks = new Set();
   const tasksToday = Store.openTasks(todayKey());

@@ -300,7 +300,12 @@ APK registers at install — no App Links verification, no `assetlinks.json`, no
 |---|---|---|
 | `https://lockin.surge.sh/actions/stopwatch` | `lockin://stopwatch` | stopwatch starts immediately |
 | `https://lockin.surge.sh/actions/focus` | `lockin://focus?min=50` | timed session at the length chosen on the page |
+| `https://lockin.surge.sh/actions/pomodoro` | `lockin://pomodoro` | a three-round Pomodoro at the lengths set in the app |
 | `https://lockin.surge.sh/actions/open` | `lockin://open?to=schedule` | opens a screen, starts nothing |
+
+`/actions/focus?min=25` and `/actions/open?to=schedule` put the choice in the tag
+itself, so a scan needs no tap; the page still lets the length be changed. The
+full list is [`/actions/`](https://lockin.surge.sh/actions/).
 
 - `Actions.java` maps the URI to a route and is the only parser; anything outside
   the verb whitelist returns `null` and the app just opens. A link can start a
@@ -321,6 +326,7 @@ link, hold the phone to the tag. Testing without a tag:
 ```bash
 adb shell am start -a android.intent.action.VIEW -d "lockin://stopwatch"
 adb shell am start -a android.intent.action.VIEW -d "lockin://focus?min=50"
+adb shell am start -a android.intent.action.VIEW -d "lockin://pomodoro"
 adb shell am start -a android.intent.action.VIEW -d "lockin://open?to=schedule"
 ```
 

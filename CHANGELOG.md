@@ -3,6 +3,21 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.27.1 — 2026-11-20
+
+### A shelf of tags
+
+- **`/actions/` is a catalogue, not a stub.** Two groups — start a session, open
+  a screen — with the exact link to write on every row. Stopwatch, Focus, Focus
+  25, Focus 50, Pomodoro, and all six screens.
+- **The tag can carry the choice.** `/actions/focus?min=25` opens with 25 already
+  in the stepper, and `/actions/open?to=schedule` lands on Schedule with that row
+  marked as the current one. A scan needs no tap at all; the page is still there
+  to change it or to install the app.
+- **Pomodoro is its own action.** `lockin://pomodoro` starts the round chain
+  directly, the same way a block does, and shows `round 1 of 3` from the first
+  second.
+
 ## 1.27.0 — 2026-11-20
 
 ### A tag that starts the clock

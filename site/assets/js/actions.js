@@ -18,6 +18,7 @@ const MIN_STEP = 5;
 const numNode = document.querySelector('.length-num b');
 const steps = [...document.querySelectorAll('[data-step]')];
 const chips = [...document.querySelectorAll('[data-length]')];
+const status = document.querySelector('[data-status]');
 
 function clamp(n) {
   if (!Number.isFinite(n)) return 25;
@@ -34,9 +35,25 @@ const pageMin = clamp(Number(new URLSearchParams(location.search).get('min')) ||
 
 /* ---------- the link the buttons point at ---------- */
 
+const SCREENS = {
+  home: 'Home',
+  focus: 'Focus',
+  schedule: 'Schedule',
+  control: 'Control',
+  progress: 'Progress',
+  settings: 'Settings',
+};
+
+/* /actions/open?to=schedule is a tag aimed at one screen; without it the page
+   offers the whole list and the primary opens Home. */
+const openTo = (() => {
+  const asked = new URLSearchParams(location.search).get('to');
+  return Object.hasOwn(SCREENS, asked || '') ? asked : 'home';
+})();
+
 function appLink() {
   if (action === 'focus') return `lockin://focus?min=${shownMin()}`;
-  if (action === 'open') return 'lockin://open?to=home';
+  if (action === 'open') return `lockin://open?to=${openTo}`;
   return `lockin://${action}`;
 }
 
@@ -46,6 +63,13 @@ function paint() {
 
   const label = document.querySelector('[data-start-label]');
   if (label && action === 'focus') label.textContent = `Start ${shownMin()} minutes`;
+  if (label && action === 'open') label.textContent = `Open ${SCREENS[openTo]}`;
+
+  /* The row for the screen this page is aimed at reads as the current one. */
+  for (const a of document.querySelectorAll('[data-to]')) {
+    if (a.dataset.to === openTo) a.setAttribute('aria-current', 'true');
+    else a.removeAttribute('aria-current');
+  }
 
   for (const b of steps) {
     b.disabled = b.dataset.step === '-' ? shownMin() <= MIN_LO : shownMin() >= MIN_HI;
@@ -76,7 +100,6 @@ paint();
 
 /* ---------- the one hand-off ---------- */
 
-const status = document.querySelector('[data-status]');
 const auto = new URLSearchParams(location.search).get('noauto') !== '1';
 const FLAG = `lockin:auto:${action}`;
 const setStatus = (text) => { if (status) status.textContent = text; };

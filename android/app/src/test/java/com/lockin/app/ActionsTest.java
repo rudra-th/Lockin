@@ -26,6 +26,12 @@ public class ActionsTest {
     }
 
     @Test
+    public void pomodoroStartsItsOwnChain() {
+        assertEquals("/focus?mode=pomo&auto=1", Actions.route("lockin://pomodoro"));
+        assertEquals("/focus?mode=pomo&auto=1", Actions.route("lockin://pomodoro?min=30"));
+    }
+
+    @Test
     public void openOnlyReachesRealScreens() {
         assertEquals("/schedule", Actions.route("lockin://open?to=schedule"));
         assertEquals("/home", Actions.route("lockin://open"));
