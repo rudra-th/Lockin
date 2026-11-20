@@ -297,6 +297,42 @@ h1 {
 
 .scheme + .tiny { margin-top: 14px; }
 
+/* ---------- index: the scheme beside the catalogue ---------- */
+
+/* On a phone there is no side: the reference follows the lists, which is the
+   order it is written in. On a desk the lists are long and the reference is
+   short, so it moves into its own column and stays there while you scroll. */
+@media (min-width: 900px) {
+  body { padding: 56px 40px calc(56px + env(safe-area-inset-bottom)); }
+
+  .sheet {
+    max-width: 960px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    column-gap: 44px;
+    align-items: start;
+  }
+
+  .sheet > .brand,
+  .sheet > .eyebrow,
+  .sheet > h1,
+  .sheet > .lede { grid-column: 1 / -1; }
+
+  .sheet > .lede { max-width: 52ch; }
+
+  .tag-groups { grid-column: 1; }
+  .tag-groups > .group:first-child { margin-top: 0; }
+
+  .scheme-col {
+    grid-column: 2;
+    position: sticky;
+    top: 40px;
+    align-self: start;
+  }
+
+  .scheme-col .group { margin-top: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sheet { animation-duration: 1ms; }
   .btn, .step { transition: none; }
