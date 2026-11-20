@@ -36,6 +36,7 @@ const PRECACHE = [
   './assets/js/tasks.js',
   './assets/js/controls.js',
   './assets/js/alarms.js',
+  './assets/js/sound.js',
   './assets/js/native.js',
   './assets/js/glance.js',
   './assets/js/update.js',

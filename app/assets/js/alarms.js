@@ -15,6 +15,7 @@ import { svg } from './icons.js';
 import { closeSheet, hint } from './ui.js';
 import { isNative, requestNotifications } from './native.js';
 import { startSessionForBlock, skipBlockOccurrence } from './views/focus.js';
+import { chime, primeAudio } from './sound.js';
 
 const FIRED_KEY = 'lockin.alarms.fired.v1';
 const NUDGE_KEY = 'lockin.nudge.v1';
@@ -28,51 +29,11 @@ try {
 } catch (_) { /* private mode */ }
 
 let timer = 0;
-let audio = null;
 let overlay = null;
 let lastFocus = null;
 let escHandler = null;
 
 /* ---------- sound ---------- */
-
-function audioCtx() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return null;
-  if (!audio) audio = new Ctx();
-  if (audio.state === 'suspended') audio.resume().catch(() => {});
-  return audio;
-}
-
-/* Browsers only allow sound after a gesture, so unlock on the first one. */
-function primeAudio() {
-  const unlock = () => {
-    const ctx = audioCtx();
-    if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
-  };
-  addEventListener('pointerdown', unlock, { once: true, capture: true });
-  addEventListener('keydown', unlock, { once: true, capture: true });
-}
-
-function chime(intense = true) {
-  if (!Store.state?.settings?.alarmSound) return;
-  const ctx = audioCtx();
-  if (!ctx || ctx.state !== 'running') return;
-  const notes = intense ? [523.25, 659.25, 783.99] : [659.25];
-  const now = ctx.currentTime + 0.02;
-  notes.forEach((freq, i) => {
-    const at = now + i * 0.19;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.16, at + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.55);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(at);
-    osc.stop(at + 0.6);
-  });
-}
 
 function buzz(intense = true) {
   if (!Store.state?.settings?.alarmVibrate) return;

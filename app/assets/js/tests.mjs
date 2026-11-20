@@ -36,7 +36,7 @@ import {
   SHORTS_SURFACES, shortSurface, isShortsUrl, surfaceForDomain, shortsFilters,
 } from '../../core/shorts.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
-import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
+import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
 } from '../../core/update.js';
@@ -504,6 +504,54 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(pomoConfig({ focus: 25, short: 5, long: 15 }), { focus: 25, break: 5, cycles: 3 });
     eq(pomoConfig({ focus: 0, short: 0, cycles: 99 }), { focus: 25, break: 5, cycles: 9 });
     eq(pomoConfig(null), { focus: 25, break: 5, cycles: 3 });
+  });
+  test('session voices play two notes and the mute plays none', () => {
+    const realWindow = globalThis.window;
+    const realCtx = globalThis.AudioContext;
+    const realWebkit = globalThis.webkitAudioContext;
+    const realSound = Store.state.settings.alarmSound;
+    let started = 0;
+    class FakeOsc {
+      constructor() { this.frequency = {}; }
+      connect(n) { return n; }
+      start() { started += 1; }
+      stop() {}
+    }
+    class FakeGain {
+      constructor() {
+        this.gain = { setValueAtTime() {}, exponentialRampToValueAtTime() {} };
+      }
+      connect(n) { return n; }
+    }
+    class FakeCtx {
+      constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+      createOscillator() { return new FakeOsc(); }
+      createGain() { return new FakeGain(); }
+      resume() { return Promise.resolve(); }
+    }
+    try {
+      globalThis.window = globalThis;
+      globalThis.AudioContext = FakeCtx;
+      Store.state.settings.alarmSound = true;
+      started = 0;
+      sessionSound.start();
+      eq(started, 2);
+      started = 0;
+      sessionSound.end();
+      eq(started, 3);
+      started = 0;
+      Store.state.settings.alarmSound = false;
+      sessionSound.round();
+      eq(started, 0);
+    } finally {
+      Store.state.settings.alarmSound = realSound;
+      if (realWindow === undefined) delete globalThis.window;
+      else globalThis.window = realWindow;
+      if (realCtx === undefined) delete globalThis.AudioContext;
+      else globalThis.AudioContext = realCtx;
+      if (realWebkit === undefined) delete globalThis.webkitAudioContext;
+      else globalThis.webkitAudioContext = realWebkit;
+    }
   });
 
   group('Latest request wins');

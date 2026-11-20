@@ -17,6 +17,7 @@ import {
   refreshStrict, launchApp,
 } from '../native.js';
 import { holdRepeat, slideThumb } from '../motion.js';
+import { sessionSound } from '../sound.js';
 import { taskAddForm } from '../tasks.js';
 
 let timer = null;
@@ -223,6 +224,7 @@ function begin() {
   } else {
     Session.plannedEnd = Session.startedAt + Session.cfg.min * 60000;
   }
+  sessionSound.start();
   snapshot();
   takeOver(); // no-op safety net when armed-hold already latched it
   startTick();
@@ -310,6 +312,7 @@ function completeRound() {
     finish(true);
   } else {
     Session.roundIdx = next.round;
+    sessionSound.round();
     startBreak(next.breakMin);
   }
 }
@@ -347,6 +350,7 @@ function finishBreak() {
     Session.startedAt = Date.now();
     Session.plannedEnd = Session.startedAt + Session.cfg.min * 60000;
     currentSessId = uid('ss');
+    sessionSound.resume();
     snapshot();
     startTick();
     renderHost();
@@ -402,6 +406,7 @@ function finish(finished, opts = {}) {
   };
   Session.phase = finished ? 'done' : 'aborted';
   clearSnapshot();
+  if (!outcome.discarded) sessionSound.end();
   if (finished) notify('Session done. Minutes banked.');
   renderHost();
 }
