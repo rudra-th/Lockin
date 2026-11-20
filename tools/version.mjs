@@ -20,62 +20,69 @@ import { versionCodeOf } from './version-code.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const [input] = process.argv.slice(2);
-const semver = /^(\d+)\.(\d+)\.(\d+)$/.exec(input || '');
-if (!semver) {
+if (!/^\d+\.\d+\.\d+$/.test(input || '')) {
   console.error('Usage: npm run bump -- <major.minor.patch>   e.g. npm run bump -- 1.5.0');
   process.exit(1);
 }
-const code = versionCodeOf(input);
-/* package.json */
-const pkgPath = join(ROOT, 'package.json');
-const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-pkg.version = input;
-writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 
-/* package-lock.json (root version + packages[""].version) */
-const lockPath = join(ROOT, 'package-lock.json');
-const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
-lock.version = input;
-if (lock.packages && lock.packages['']) lock.packages[''].version = input;
-writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+let code;
+try {
+  code = versionCodeOf(input);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
 
-/* service worker cache name */
-const swPath = join(ROOT, 'app/sw.js');
-const sw = readFileSync(swPath, 'utf8');
-if (!/const VERSION = 'lockin\.v/.test(sw)) {
+/* Read and validate every file before writing any of them. A failed bump must
+   leave the tree exactly as it found it — never package.json at the new
+   version with sw.js still on the old cache name. */
+const paths = {
+  pkg: join(ROOT, 'package.json'),
+  lock: join(ROOT, 'package-lock.json'),
+  sw: join(ROOT, 'app/sw.js'),
+  app: join(ROOT, 'app/index.html'),
+  gradle: join(ROOT, 'android/app/build.gradle'),
+  ext: join(ROOT, 'extension/manifest.json'),
+};
+const raw = Object.fromEntries(
+  Object.entries(paths).map(([key, file]) => [key, readFileSync(file, 'utf8')]),
+);
+
+if (!/const VERSION = 'lockin\.v/.test(raw.sw)) {
   console.error('app/sw.js has no `const VERSION = \'lockin.v…\'` const');
   process.exit(1);
 }
-writeFileSync(swPath, sw.replace(/const VERSION = 'lockin\.v[^']+';/, `const VERSION = 'lockin.v${input}';`));
-
-/* the build the app reports about itself */
-const indexPath = join(ROOT, 'app/index.html');
-const index = readFileSync(indexPath, 'utf8');
-if (!/<meta name="app-version" content="[^"]*">/.test(index)) {
+if (!/<meta name="app-version" content="[^"]*">/.test(raw.app)) {
   console.error('app/index.html has no `<meta name="app-version">` tag');
   process.exit(1);
 }
-writeFileSync(indexPath, index.replace(
-  /<meta name="app-version" content="[^"]*">/,
-  `<meta name="app-version" content="${input}">`,
-));
-
-/* android shell */
-const gradlePath = join(ROOT, 'android/app/build.gradle');
-const gradle = readFileSync(gradlePath, 'utf8');
-if (!/versionCode \d+/.test(gradle) || !/versionName "/.test(gradle)) {
+if (!/versionCode \d+/.test(raw.gradle) || !/versionName "/.test(raw.gradle)) {
   console.error('android/app/build.gradle is missing versionCode/versionName');
   process.exit(1);
 }
-writeFileSync(gradlePath, gradle
+
+const pkg = JSON.parse(raw.pkg);
+pkg.version = input;
+
+const lock = JSON.parse(raw.lock);
+lock.version = input;
+if (lock.packages && lock.packages['']) lock.packages[''].version = input;
+
+const ext = JSON.parse(raw.ext);
+ext.version = input;
+
+writeFileSync(paths.pkg, `${JSON.stringify(pkg, null, 2)}\n`);
+writeFileSync(paths.lock, `${JSON.stringify(lock, null, 2)}\n`);
+writeFileSync(paths.sw,
+  raw.sw.replace(/const VERSION = 'lockin\.v[^']+';/, `const VERSION = 'lockin.v${input}';`));
+writeFileSync(paths.app, raw.app.replace(
+  /<meta name="app-version" content="[^"]*">/,
+  `<meta name="app-version" content="${input}">`,
+));
+writeFileSync(paths.gradle, raw.gradle
   .replace(/versionCode \d+/, `versionCode ${code}`)
   .replace(/versionName "[^"]+"/, `versionName "${input}"`));
-
-/* extension manifest — the store listing version should match the app */
-const extPath = join(ROOT, 'extension/manifest.json');
-const ext = JSON.parse(readFileSync(extPath, 'utf8'));
-ext.version = input;
-writeFileSync(extPath, `${JSON.stringify(ext, null, 2)}\n`);
+writeFileSync(paths.ext, `${JSON.stringify(ext, null, 2)}\n`);
 
 console.log(`Lockin version → ${input}`);
 console.log('  package.json + package-lock.json');

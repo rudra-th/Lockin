@@ -78,11 +78,21 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "dist/lockin-${version}-release.apk"
           ls -l dist/lockin-*-release.apk
 
+      - name: Pack the site against the real APK
+        if: env.HAS_KEYSTORE == 'true'
+        run: npm run pack:site
+
+      - name: Refuse a release with no installable APK
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::error::ANDROID_KEYSTORE_BASE64 is not set, so this release would publish no APK."
+          exit 1
+
       - name: Create the GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/lockin-extension-v*.zip
             dist/lockin-*-release.apk
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           generate_release_notes: true
