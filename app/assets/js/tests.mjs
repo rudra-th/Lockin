@@ -42,16 +42,54 @@ import {
 } from '../../core/update.js';
 
 /**
- * Run the suite against a reporter: { group(name), ok(name), bad(name, err) }.
- * `dom: true` adds the DOM-factory group (browser only).
+ * Build a runner. `test()` only records a case; `run()` awaits each one in
+ * order, so a rejected promise reaches the reporter as a failure instead of
+ * settling after `process.exit()` and vanishing. Exported so the suite can
+ * test the harness itself.
+ *
+ * Cases run after the enclosing body finishes walking, which is safe because
+ * every declaration between cases is a constant or a closure over one.
  */
-export async function runSelfCheck(reporter, { dom = false } = {}) {
-  const { group, ok, bad } = reporter;
-  const test = (name, fn) => { try { fn(); ok(name); } catch (e) { bad(name, e); } };
+export function createRunner(reporter) {
+  const { group: reportGroup, ok, bad } = reporter;
+  const groups = [];
+  let current = null;
+
+  const group = (name) => {
+    current = { name, tests: [] };
+    groups.push(current);
+  };
+  const test = (name, fn) => {
+    if (!current) group('');
+    current.tests.push({ name, fn });
+  };
   const eq = (a, b, msg = 'eq') => {
     const sa = JSON.stringify(a), sb = JSON.stringify(b);
     if (sa !== sb) throw new Error(`${msg}: expected ${sb}, got ${sa}`);
   };
+  const run = async () => {
+    for (const g of groups) {
+      if (g.name) reportGroup(g.name);
+      for (const t of g.tests) {
+        try {
+          await t.fn();
+          ok(t.name);
+        } catch (e) {
+          bad(t.name, e);
+        }
+      }
+    }
+  };
+
+  return { group, test, eq, run };
+}
+
+/**
+ * Run the suite against a reporter: { group(name), ok(name), bad(name, err) }.
+ * `dom: true` adds the DOM-factory group (browser only).
+ */
+export async function runSelfCheck(reporter, { dom = false } = {}) {
+  const { group, test, eq, run } = createRunner(reporter);
 
   /* The target-day tests rewrite sessions and settings directly, so they run
      against an in-memory copy of the visitor's lockin.* keys. Nothing here
@@ -85,6 +123,25 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   }
 
   Store.load();
+
+  /* The harness itself is the first thing under test: a suite that reports
+     green while an async case rejects is worse than no suite. */
+  group('Test harness');
+  test('awaits async cases and reports a rejection', async () => {
+    const log = [];
+    const runner = createRunner({
+      group: (name) => log.push(`group:${name}`),
+      ok: (name) => log.push(`ok:${name}`),
+      bad: (name) => log.push(`bad:${name}`),
+    });
+    runner.group('G');
+    runner.test('passes', async () => { await null; });
+    runner.test('rejects', async () => { throw new Error('boom'); });
+    runner.group('H');
+    runner.test('after', () => {});
+    await runner.run();
+    eq(log, ['group:G', 'ok:passes', 'bad:rejects', 'group:H', 'ok:after']);
+  });
 
   group('Slot and time math');
   test('slotsToT anchors', () => {
@@ -1137,4 +1194,6 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
       eq(node.firstElementChild.getAttribute('viewBox'), '0 0 8 8');
     });
   }
+
+  await run();
 }
