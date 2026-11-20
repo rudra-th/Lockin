@@ -57,7 +57,33 @@
       <li><a href="/actions/open/?to=settings"><b>Settings</b><span>Everything you can change.</span><code>/actions/open?to=settings</code></a></li>
     </ul>
 
-    <p class="tiny">The https link goes on the tag so a phone without the app still sees the page. Opening it from a computer does nothing but show the page — that is what the buttons are for. <a href="/downloads/lockin.apk">Install Lockin</a>.</p>
+    <h2 class="group">The scheme</h2>
+    <dl class="scheme">
+      <div>
+        <dt><code>lockin://stopwatch</code></dt>
+        <dd>Starts a stopwatch and leaves it running.</dd>
+      </div>
+      <div>
+        <dt><code>lockin://focus?min=50</code></dt>
+        <dd>A timed session. <code>min</code> is 1–180; without it the app uses your last length. The page clamps the number too.</dd>
+      </div>
+      <div>
+        <dt><code>lockin://pomodoro</code></dt>
+        <dd>The round chain: focus rounds with a break between them, at the lengths set in the app.</dd>
+      </div>
+      <div>
+        <dt><code>lockin://open?to=schedule</code></dt>
+        <dd>Opens one screen: <code>home</code>, <code>focus</code>, <code>schedule</code>, <code>control</code>, <code>progress</code>, <code>settings</code>. Anything else opens Home.</dd>
+      </div>
+      <div>
+        <dt><code>lockin://</code></dt>
+        <dd>Just the app, at Home.</dd>
+      </div>
+    </dl>
+
+    <p class="tiny">Page parameters, for the https link: <code>?min=50</code> preloads a length, <code>?to=schedule</code> aims at a screen, and <code>?noauto=1</code> shows the page without handing off. Any other verb opens the app and does nothing — a link can start a session, never end one.</p>
+
+    <p class="tiny">The https link goes on the tag so a phone without the app still sees the page. <a href="/downloads/lockin.apk">Install Lockin</a>.</p>
   </main>
 </body>
 </html>

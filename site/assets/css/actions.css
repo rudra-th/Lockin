@@ -265,6 +265,38 @@ h1 {
 
 .list + .tiny { margin-top: 16px; }
 
+/* ---------- the scheme reference ---------- */
+
+.scheme {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 2px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+}
+
+.scheme > div { padding: 13px 0; }
+.scheme > div + div { border-top: 1px solid var(--line); }
+
+.scheme dt { margin: 0; }
+.scheme dd { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--soft); }
+
+.scheme code {
+  font: 400 13px/1.35 var(--mono);
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.scheme dd code {
+  font-size: 12px;
+  color: var(--muted);
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.scheme + .tiny { margin-top: 14px; }
+
 @media (prefers-reduced-motion: reduce) {
   .sheet { animation-duration: 1ms; }
   .btn, .step { transition: none; }
