@@ -503,12 +503,27 @@ function dataCard() {
     style: 'display:none',
     onchange: (ev) => {
       const file = ev.target.files[0];
-      if (!file) return;
-      file.text()
-        .then((txt) => Store.importJSON(txt))
-        .then(() => hint('Backup restored.'))
-        .catch(() => hint('That file is not a Lockin backup.'));
       ev.target.value = '';
+      if (!file) return;
+      file.text().then((txt) => {
+        openSheet('Restore this backup?', (close) => [
+          el('p', { class: 'muted' },
+            'It replaces everything on this device, and the restored copy becomes your newest data everywhere you are signed in.'),
+          el('div', { class: 'actions' },
+            el('button', {
+              class: 'btn btn-primary',
+              onclick: () => {
+                close();
+                Promise.resolve()
+                  .then(() => Store.importJSON(txt))
+                  .then(() => hint('Backup restored.'))
+                  .catch(() => hint('That file is not a Lockin backup.'));
+              },
+            }, 'Restore'),
+            el('button', { class: 'btn btn-subtle', onclick: () => close() }, 'Cancel'),
+          ),
+        ]);
+      });
     },
   });
 

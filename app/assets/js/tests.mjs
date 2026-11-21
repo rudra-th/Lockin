@@ -27,7 +27,7 @@ import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
 import {
   stableStringify, diffCollection, diffScalar, mergeDocs, mergeScalar, nextCursor, pendingIds,
-  mergePulled, mergePulledScalar,
+  mergePulled, mergePulledScalar, stampRestored,
 } from '../../core/sync.js';
 import {
   MAX_LIMIT_MIN, MAX_COMMIT_SEC, limitMinutes, usedSeconds, isSpent, spentSites, msUntilReset,
@@ -1179,6 +1179,24 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(mergePulledScalar(local, remote, { name: 'theirs' }), local);
     eq(mergePulledScalar(local, remote, { name: 'mine' }).name, 'cloud');
     eq(mergePulledScalar(local, remote, null).name, 'cloud');
+  });
+  test('stampRestored makes a restored backup the newest edit', () => {
+    const state = {
+      tasks: [{ id: 't1', title: 'A', updatedAt: 1 }],
+      sessions: [{ id: 's1', start: 1 }],
+      profile: { name: 'me', updatedAt: 2 },
+      activities: [{ id: 'sleep' }],
+    };
+    const out = stampRestored(state, 5000);
+    eq(out.tasks[0].updatedAt, 5000);
+    eq(out.sessions[0].updatedAt, 5000);
+    eq(out.profile.updatedAt, 5000);
+    eq(state.tasks[0].updatedAt, 1);          // the snapshot is not mutated
+    eq(out.activities, state.activities);     // non-synced slices are untouched
+  });
+  test('a stamped restore beats an older cloud copy on a full pull', () => {
+    const restored = stampRestored({ settings: { theme: 'dim', updatedAt: 1 } }, 5000);
+    eq(mergePulledScalar(restored.settings, { theme: 'dark', updatedAt: 4000 }, null).theme, 'dim');
   });
   test('nextCursor advances to the largest updatedAt seen', () => {
     eq(nextCursor(10, [{ updatedAt: 3 }, { updatedAt: 42 }]), 42);

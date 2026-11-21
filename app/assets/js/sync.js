@@ -9,6 +9,7 @@
 
 import { Store } from './store.js';
 import {
+  COLLECTION_MODES, SCALAR_NAMES,
   diffCollection, diffScalar, mergePulled, mergePulledScalar, nextCursor,
 } from '../../core/sync.js';
 import { loadFirebase } from './firebase.js';
@@ -21,18 +22,14 @@ const POLL_MS = 5 * 60 * 1000;     // pick up remote edits while this device is 
 const SLOW_SYNC_MS = 700;          // only flash "Syncing…" when a cycle is real work
 const PAGE = 500; // Firestore query page and write-batch chunk
 
-/* Array slices and how they merge; profile and settings are single docs. */
-const COLLECTIONS = [
-  { name: 'schedules', mode: 'lww' },
-  { name: 'tasks', mode: 'lww' },
-  { name: 'sessions', mode: 'append' },
-  { name: 'screenTime', mode: 'lww' },
-];
+/* Array slices and how they merge; profile and settings are single docs.
+   The names live in core/sync.js so a restore stamps the same list. */
+const COLLECTIONS = Object.entries(COLLECTION_MODES).map(([name, mode]) => ({ name, mode }));
 
 /* v1.14 removed the honesty log. Slips are not archived: the old cloud
    collection is burned once per account, then never mentioned again. */
 const PURGE_KEY = 'lockin.purged.v1';
-const SCALARS = ['profile', 'settings'];
+const SCALARS = SCALAR_NAMES;
 
 let mods = null;        // { auth, db, A, F } once the SDK is loaded
 let user = null;        // the signed-in Firebase user
@@ -43,6 +40,7 @@ let started = false;
 let busy = false;
 let pending = false;    // a change arrived mid-cycle
 let applying = false;   // the engine itself is writing the store
+let restorePending = false; // a restore landed mid-cycle; pull again from zero
 let timer = 0;
 let pollTimer = 0;
 let statusTimer = 0;
@@ -331,6 +329,17 @@ export async function syncNow(reason = 'manual') {
       offline ? '' : String(err?.code || err?.message || 'sync failed'));
   } finally {
     busy = false;
+    /* A restore landed mid-cycle: the cycle just saved a shadow and cursor
+       for the state it was syncing, not the restored one. Drop both again so
+       the follow-up pull starts clean — otherwise the restored rows the
+       backup lacks would be tombstoned against the old shadow. */
+    if (restorePending) {
+      restorePending = false;
+      cursor = 0;
+      shadow = null;
+      saveMeta();
+      pending = true;
+    }
     if (pending && started) {
       pending = false;
       schedulePush();
@@ -429,3 +438,21 @@ export function resetSyncMeta() {
   shadow = null;
   saveMeta();
 }
+
+/* A restored backup invalidates the cursor and the shadow: the store is no
+   longer the state the cloud last showed us. The restored rows carry a fresh
+   stamp (store.js), so a full pull lets them win the merge and then publishes
+   them, while absent rows are never tombstoned because the shadow that knew
+   them is gone. */
+document.addEventListener('lockin:restored', () => {
+  cursor = 0;
+  shadow = null;
+  saveMeta();
+  if (!started) return;
+  if (busy) {
+    restorePending = true;
+    pending = true;
+  } else {
+    syncNow('restore');
+  }
+});

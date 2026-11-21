@@ -1,5 +1,6 @@
 import { todayKey, addDays, normalizeSchedule } from './util.js';
 import { isTrial, TRIAL_KEY, trialSeed } from './trial.js';
+import { stampRestored } from '../../core/sync.js';
 import {
   DEFAULT_GOAL_MIN, normalizeGoalHistory, normalizeGoalRule, goalForDay,
   dayGoalMet, goalStreak, targetDays, setGoalOn, minutesLeft, freezeGoalRule,
@@ -551,8 +552,13 @@ const Store = {
   importJSON(text) {
     const parsed = migrate(JSON.parse(text));
     if (!parsed) throw new Error('Not a Lockin v1 backup');
-    this.state = parsed;
+    this.state = stampRestored(parsed);
     this.persist();
+    /* The cloud shadow no longer describes this store: tell the engine to
+       forget it before announcing the change. Otherwise the next push would
+       tombstone every row the backup does not contain — a restore that deletes
+       cloud data it never saw. */
+    document.dispatchEvent(new CustomEvent('lockin:restored'));
     document.dispatchEvent(new CustomEvent('lockin:changed'));
   },
 

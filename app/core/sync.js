@@ -128,6 +128,38 @@ export function mergeScalar(local, remote, { protect = false } = {}) {
   return remoteAt >= localAt ? remote : local;
 }
 
+/* The slices the engine mirrors, declared once: the engine builds its merge
+   plan from this, and a restore stamps exactly these. */
+export const COLLECTION_MODES = {
+  schedules: 'lww',
+  tasks: 'lww',
+  sessions: 'append',
+  screenTime: 'lww',
+};
+export const SCALAR_NAMES = ['profile', 'settings'];
+
+/**
+ * Take a restored snapshot and mark every synced slice as edited now.
+ *
+ * A backup can be older than the cloud, so without a stamp its rows would
+ * lose every last-write-wins comparison and the restore would silently do
+ * nothing. Stamping says "the user chose this state just now", which keeps
+ * the restored copy and makes the next cycle publish it. Slices that do not
+ * sync (activities, flags) are untouched, and the input is never mutated.
+ */
+export function stampRestored(state, now = Date.now()) {
+  const next = { ...state };
+  for (const name of Object.keys(COLLECTION_MODES)) {
+    next[name] = (state[name] || []).map((e) => (e && e.id ? { ...e, updatedAt: now } : e));
+  }
+  for (const name of SCALAR_NAMES) {
+    if (state[name] && typeof state[name] === 'object') {
+      next[name] = { ...state[name], updatedAt: now };
+    }
+  }
+  return next;
+}
+
 /** Advance the incremental-pull cursor to the newest updatedAt seen. */
 export function nextCursor(cursor, docs) {
   let next = cursor || 0;
