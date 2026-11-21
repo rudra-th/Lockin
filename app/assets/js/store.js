@@ -7,7 +7,7 @@ import {
   dayGoalMet, goalStreak, targetDays, setGoalOn, minutesLeft, freezeGoalRule,
 } from '../../core/goal.js';
 import { DEFAULT_NUDGE_AT } from '../../core/notify.js';
-import { pomoConfig } from '../../core/session.js';
+import { pomoConfig, pruneSessions } from '../../core/session.js';
 
 const KEY = isTrial ? TRIAL_KEY : 'lockin.store.v1';
 const VERSION = 1;
@@ -241,6 +241,13 @@ const Store = {
     }
 
     this.state = parsed || seededState();
+    /* History is bounded at boot too, not only in the sync cycle: a device
+       that never signs in must still not carry a decade of sessions. */
+    const { keep, removed } = pruneSessions(this.state.sessions);
+    if (removed.length) {
+      this.state.sessions = keep;
+      this.persist();
+    }
     return this.state;
   },
 
@@ -579,7 +586,9 @@ const Store = {
   importJSON(text) {
     const parsed = migrate(JSON.parse(text));
     if (!parsed) throw new Error('Not a Lockin v1 backup');
-    this.state = stampRestored(parsed);
+    const restored = stampRestored(parsed);
+    restored.sessions = pruneSessions(restored.sessions).keep;
+    this.state = restored;
     this.persist();
     /* The cloud shadow no longer describes this store: tell the engine to
        forget it before announcing the change. Otherwise the next push would

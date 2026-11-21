@@ -14,6 +14,7 @@ import {
 } from '../../core/sync.js';
 import { loadFirebase } from './firebase.js';
 import { publishSummary } from './summary.js';
+import { pruneSessions } from '../../core/session.js';
 
 const META_KEY = 'lockin.sync.v1';
 const DEBOUNCE_MS = 3000;
@@ -174,6 +175,21 @@ function absorbPulled(pulled) {
   }
 }
 
+/** Drop sessions past the retention window.
+ *  Runs after absorbPulled on purpose: the shadow then knows the pulled old
+ *  sessions, so buildWrites tombstones them instead of leaving them to return
+ *  on the next pull. */
+function pruneHistory() {
+  const { keep, removed } = pruneSessions(Store.state.sessions || []);
+  if (!removed.length) return;
+  applying = true;
+  try {
+    Store.set((st) => { st.sessions = keep; });
+  } finally {
+    applying = false;
+  }
+}
+
 /* ---------- push ---------- */
 
 function buildWrites(uid, db, F) {
@@ -307,6 +323,7 @@ export async function syncNow(reason = 'manual') {
     }
     mergeRemote(pulled);
     absorbPulled(pulled);
+    pruneHistory();
     cursor = maxAt; // pulled docs only — a push stamp must never hide remote work
 
     /* Ownership is a local fact, not a last-write-wins setting: whoever is

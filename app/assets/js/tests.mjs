@@ -15,7 +15,7 @@ import { Store } from './store.js';
 import {
   slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, addDays, daysUntil,
   freeExit, blockSessionMin, completedRoundMinutes, sessionEnd, parseHM, toHM, spanMin,
-  afterRound, chainMinutes, pomoConfig,
+  afterRound, chainMinutes, pomoConfig, pruneSessions,
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
@@ -613,6 +613,26 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
       if (realWebkit === undefined) delete globalThis.webkitAudioContext;
       else globalThis.webkitAudioContext = realWebkit;
     }
+  });
+
+  group('Session history');
+  test('sessions older than 24 months fall out, newer ones stay', () => {
+    const now = Date.parse('2026-11-21T12:00:00Z');
+    const monthsAgo = (n) => {
+      const d = new Date(now);
+      d.setMonth(d.getMonth() - n);
+      return d.getTime();
+    };
+    const old = { id: 'old', start: monthsAgo(25) };
+    const edge = { id: 'edge', start: monthsAgo(23) };
+    const { keep, removed } = pruneSessions([old, edge], now);
+    eq(removed.map((s) => s.id), ['old']);
+    eq(keep.map((s) => s.id), ['edge']);
+  });
+  test('a session with no usable start is kept rather than guessed at', () => {
+    const { keep, removed } = pruneSessions([{ id: 'x' }, null], Date.now());
+    eq(removed, []);
+    eq(keep.length, 2);
   });
 
   group('Latest request wins');

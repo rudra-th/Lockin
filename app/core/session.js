@@ -3,6 +3,26 @@
 /** A session ended inside this many seconds is an accident, not avoidance. */
 export const FREE_EXIT_SEC = 20;
 
+/** How much focus history the store keeps. */
+export const HISTORY_MONTHS = 24;
+
+/** Split sessions into what stays and what falls out of the window. */
+export function pruneSessions(sessions, now = Date.now()) {
+  const cutoff = new Date(now);
+  cutoff.setMonth(cutoff.getMonth() - HISTORY_MONTHS);
+  const limit = cutoff.getTime();
+  const keep = [];
+  const removed = [];
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    const at = Number(s?.start);
+    /* An entry with no usable start is kept: guessing a date could delete
+       real history, and every session the app writes carries one. */
+    if (Number.isFinite(at) && at > 0 && at < limit) removed.push(s);
+    else keep.push(s);
+  }
+  return { keep, removed };
+}
+
 /** Hold this long on the end control to leave a running session. */
 export const END_HOLD_MS = 1400;
 
