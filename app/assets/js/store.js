@@ -31,6 +31,27 @@ function screenAppsKey(apps) {
    measuring. Its own package never appears in usage rows. */
 const SELF_PACKAGES = new Set(['com.lockin.app']);
 
+/* Settings that ship with every install. Exported so the sync suite can prove
+   each one is assigned to a document slice — a setting added here without a
+   slice would quietly stop travelling between devices. */
+export const SETTINGS_DEFAULTS = {
+  theme: 'dark',
+  wakelock: true,
+  notifs: false,
+  goalMin: DEFAULT_GOAL_MIN,
+  goalRule: null, // weekday targets, dated; null = every day is the same
+  nudge: true,
+  nudgeAt: DEFAULT_NUDGE_AT,
+  scheduleAlarms: true,
+  alarmSound: true,
+  alarmVibrate: true,
+  remindDefault: 5,
+  pomo: { focus: 25, break: 5, cycles: 3 },
+  kiosk: false,
+  screenExclude: [], // packages screen time ignores (calls, banking, …)
+  ownerUid: '', // whose cloud this device's data belongs to
+};
+
 function blankState() {
   return {
     v: VERSION,
@@ -49,22 +70,13 @@ function blankState() {
     screenTime: [], // daily phone usage: { id, day, mins, apps: [{package,label,mins}] }
     profile: { name: '', email: '', exam: '', examId: '', examDate: '' }, // filled by the opening film
     settings: {
-      theme: 'dark',
-      wakelock: true,
-      notifs: false,
-      goalMin: DEFAULT_GOAL_MIN,
+      ...SETTINGS_DEFAULTS,
+      /* Nested values are cloned per store: Settings mutates pomo in place,
+         and a shared object would leak one reset into the next. */
+      pomo: { ...SETTINGS_DEFAULTS.pomo },
+      screenExclude: [],
+      /* A fresh array per store, so two installs cannot share the first day. */
       goalHistory: [{ day: todayKey(), min: DEFAULT_GOAL_MIN }],
-      goalRule: null, // weekday targets, dated; null = every day is the same
-      nudge: true,
-      nudgeAt: DEFAULT_NUDGE_AT,
-      scheduleAlarms: true,
-      alarmSound: true,
-      alarmVibrate: true,
-      remindDefault: 5,
-      pomo: { focus: 25, break: 5, cycles: 3 },
-      kiosk: false,
-      screenExclude: [], // packages screen time ignores (calls, banking, …)
-      ownerUid: '', // whose cloud this device's data belongs to
     },
     session: null, // live-session runtime snapshot (see focus.js)
     flags: {

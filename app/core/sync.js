@@ -147,7 +147,44 @@ export const COLLECTION_MODES = {
   sessions: 'append',
   screenTime: 'lww',
 };
-export const SCALAR_NAMES = ['profile', 'settings'];
+export const SCALAR_NAMES = ['profile'];
+
+/* The settings document is one LWW value, so two devices changing different
+   settings at once lose one change wholesale — the pairing code being the
+   costly case. These slices are separate documents (ui, focus, pair) and are
+   merged one last-write-wins each. `strictMode`/`lastMode`/`lastMin` and
+   `pairCode` are written at runtime, so they are not in SETTINGS_DEFAULTS. */
+export const SETTINGS_KEYS = {
+  ui: ['theme', 'screenExclude'],
+  focus: [
+    'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
+    'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'pomo', 'kiosk',
+    'strictMode', 'lastMode', 'lastMin',
+  ],
+  pair: ['pairCode', 'ownerUid'],
+};
+export const SETTINGS_SLICES = Object.keys(SETTINGS_KEYS);
+
+/** The subset of `settings` that travels in slice `name`. */
+export function sliceOf(settings, name) {
+  const out = {};
+  for (const key of SETTINGS_KEYS[name] || []) {
+    if (settings && Object.prototype.hasOwnProperty.call(settings, key)) out[key] = settings[key];
+  }
+  if (settings && settings.updatedAt !== undefined) out.updatedAt = settings.updatedAt;
+  return out;
+}
+
+/** A new settings object with slice `name` replaced by `value`. */
+export function applySlice(settings, name, value) {
+  const next = { ...(settings || {}) };
+  for (const key of SETTINGS_KEYS[name] || []) {
+    if (value && Object.prototype.hasOwnProperty.call(value, key)) next[key] = value[key];
+    else delete next[key];
+  }
+  if (value && value.updatedAt !== undefined) next.updatedAt = value.updatedAt;
+  return next;
+}
 
 /**
  * Take a restored snapshot and mark every synced slice as edited now.
@@ -168,6 +205,12 @@ export function stampRestored(state, now = Date.now()) {
       next[name] = { ...state[name], updatedAt: now };
     }
   }
+  /* `settings` is no longer one document, but its container still carries the
+     stamp: every slice reads it through sliceOf, so one restore stamp is
+     enough for ui, focus and pair alike. */
+  if (state.settings && typeof state.settings === 'object') {
+    next.settings = { ...state.settings, updatedAt: now };
+  }
   return next;
 }
 
@@ -179,6 +222,15 @@ export function nextCursor(cursor, docs) {
     if (at > next) next = at;
   }
   return next;
+}
+
+/** Split a list into batches without dropping or repeating an entry. */
+export function chunks(list, size) {
+  const out = [];
+  const step = Math.max(1, Math.floor(Number(size) || 1));
+  const all = list || [];
+  for (let i = 0; i < all.length; i += step) out.push(all.slice(i, i + step));
+  return out;
 }
 
 /**
@@ -194,4 +246,45 @@ export function mergePulled(localArr, remoteDocs, mode, shadow) {
 /** mergeScalar for the pull path, with the same protection rule. */
 export function mergePulledScalar(local, remote, shadow) {
   return mergeScalar(local, remote, { protect: Boolean(shadow) && diffScalar(local, shadow) });
+}
+
+/** Names of the settings slices whose content differs from what the cloud has. */
+export function dirtySlices(settings, shadow) {
+  return SETTINGS_SLICES.filter((name) => diffScalar(sliceOf(settings, name), shadow?.[name]));
+}
+
+/**
+ * Merge settings on the pull path. The legacy one-document copy seeds a device
+ * only when the account has no slice documents yet — once slices exist they
+ * are the record, and a stale one-doc copy must not keep reintroducing old
+ * settings. Each slice is then merged last-write-wins with the same protection
+ * as every other slice. Returns the merged object and whether anything changed.
+ */
+export function mergeSettings(local, { legacy = null, slices = {}, shadow = null } = {}) {
+  let settings = local;
+  let touched = false;
+  const hasSlices = SETTINGS_SLICES.some((name) => (slices[name] || []).length > 0);
+  if (legacy && !hasSlices) {
+    const merged = mergePulledScalar(settings, legacy, shadow?.settings);
+    if (merged !== settings) {
+      settings = merged;
+      touched = true;
+    }
+  }
+  for (const name of SETTINGS_SLICES) {
+    const doc = (slices[name] || [])[0];
+    if (!doc) continue;
+    const known = shadow?.[name];
+    const localSlice = sliceOf(settings, name);
+    /* The local content is as old as the cloud copy it came from, not as old
+       as the newest edit to any other slice. Without this, pushing `focus`
+       would make an untouched `ui` look newer than a real remote edit. */
+    const at = Number.isFinite(known?.updatedAt) ? known.updatedAt : localSlice.updatedAt;
+    const candidate = at === undefined ? localSlice : { ...localSlice, updatedAt: at };
+    const merged = mergePulledScalar(candidate, doc, known);
+    if (merged === candidate) continue;
+    settings = applySlice(settings, name, merged);
+    touched = true;
+  }
+  return { settings, touched };
 }

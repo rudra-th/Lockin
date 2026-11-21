@@ -41,15 +41,15 @@ function weekDays() {
   return out;
 }
 
-export function buildSummary(uid) {
-  const state = Store.state;
+export function buildSummary() {
   const day = todayKey();
   const todayScreen = Store.screenDay(day);
   return {
-    uid, // lets the rules pin every write to its owner
     day,
     updatedAt: Date.now(),
-    goalMin: Math.max(0, Number(state.settings?.goalMin) || 0),
+    /* The target in force today, not the base number: a weekday rule or a
+       mid-week change must show the same bar the app is showing. */
+    goalMin: Math.max(0, Number(Store.goalFor(day)) || 0),
     focus: {
       today: Store.focusMinutesOn(day),
       week: weekDays().map((d) => ({ day: d, mins: Store.focusMinutesOn(d) })),
@@ -86,7 +86,7 @@ export async function publishSummary({ db, F, uid }) {
   try {
     const code = ensurePairCode();
     if (!code) return false;
-    const data = buildSummary(uid);
+    const data = buildSummary();
     const sig = signatureOf(data);
     if (lastSig == null) {
       try { lastSig = localStorage.getItem(SIG_KEY) || ''; } catch (_) { lastSig = ''; }

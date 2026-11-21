@@ -11,7 +11,7 @@
    is shadowed by an in-memory sandbox, and under Node the runner already
    provides an isolated storage. */
 
-import { Store } from './store.js';
+import { Store, SETTINGS_DEFAULTS } from './store.js';
 import {
   slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, addDays, daysUntil,
   sessionDay,
@@ -28,7 +28,8 @@ import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
 import {
   stableStringify, diffCollection, diffScalar, mergeDocs, mergeScalar, nextCursor, pendingIds,
-  mergePulled, mergePulledScalar, stampRestored,
+  mergePulled, mergePulledScalar, stampRestored, chunks,
+  SETTINGS_KEYS, SETTINGS_SLICES, sliceOf, applySlice, mergeSettings, dirtySlices,
 } from '../../core/sync.js';
 import {
   MAX_LIMIT_MIN, MAX_COMMIT_SEC, limitMinutes, usedSeconds, isSpent, spentSites, msUntilReset,
@@ -40,6 +41,7 @@ import {
 import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
 import { storeProblem, quarantineKey } from '../../core/store-guard.js';
 import { ownership } from '../../core/owner.js';
+import { buildSummary } from './summary.js';
 import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
@@ -1244,10 +1246,137 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     const restored = stampRestored({ settings: { theme: 'dim', updatedAt: 1 } }, 5000);
     eq(mergePulledScalar(restored.settings, { theme: 'dark', updatedAt: 4000 }, null).theme, 'dim');
   });
+  group('Settings slices');
+  test('every shipped setting belongs to exactly one slice', () => {
+    const owned = new Map();
+    for (const name of SETTINGS_SLICES) {
+      for (const key of SETTINGS_KEYS[name]) {
+        eq(owned.has(key), false); // no key may live in two documents
+        owned.set(key, name);
+      }
+    }
+    /* Both the defaults and a really-booted store, so goalHistory (created per
+       store, not in the defaults) is covered too. */
+    const shipped = new Set([...Object.keys(SETTINGS_DEFAULTS), ...Object.keys(Store.state.settings)]);
+    for (const key of shipped) {
+      if (key === 'updatedAt') continue;
+      eq(owned.has(key), true); // a new setting cannot silently stop syncing
+    }
+  });
+  test('sliceOf ships its own keys, never a sibling\'s', () => {
+    const settings = {
+      theme: 'dim', kiosk: true, pairCode: 'code', ownerUid: 'u1', lastMin: 40, updatedAt: 7,
+    };
+    eq(sliceOf(settings, 'ui'), { theme: 'dim', updatedAt: 7 });
+    eq(sliceOf(settings, 'focus'), { kiosk: true, lastMin: 40, updatedAt: 7 });
+    eq(sliceOf(settings, 'pair'), { pairCode: 'code', ownerUid: 'u1', updatedAt: 7 });
+  });
+  test('applySlice replaces one slice and leaves its siblings alone', () => {
+    const settings = {
+      theme: 'dark', kiosk: false, pairCode: 'code', ownerUid: 'u1', updatedAt: 1,
+    };
+    const next = applySlice(settings, 'ui', { theme: 'dim', updatedAt: 9 });
+    eq(next.theme, 'dim');
+    eq(next.updatedAt, 9);
+    eq(next.kiosk, false);
+    eq(next.pairCode, 'code');
+    eq(next.ownerUid, 'u1');
+    eq(settings.theme, 'dark'); // pure
+  });
+  test('a slice applied back over itself changes nothing', () => {
+    const settings = {
+      theme: 'dim', kiosk: true, pairCode: 'code', ownerUid: 'u1', updatedAt: 3,
+    };
+    for (const name of SETTINGS_SLICES) {
+      eq(diffScalar(applySlice(settings, name, sliceOf(settings, name)), settings), false);
+    }
+  });
+  test('a restored backup stamps the settings container', () => {
+    const out = stampRestored({ settings: { theme: 'dim' } }, 5000);
+    eq(out.settings.updatedAt, 5000);
+    eq(sliceOf(out.settings, 'ui').updatedAt, 5000);
+  });
+  test('mergeSettings seeds a fresh device from the legacy document', () => {
+    const local = { theme: 'dark', kiosk: false };
+    const out = mergeSettings(local, {
+      legacy: { theme: 'light', kiosk: true, updatedAt: 900 },
+      slices: {},
+      shadow: null,
+    });
+    eq(out.settings.theme, 'light');
+    eq(out.settings.kiosk, true);
+    eq(out.touched, true);
+    eq(local.theme, 'dark'); // pure
+  });
+  test('once slices exist the legacy document is ignored', () => {
+    const local = { theme: 'dim', kiosk: false };
+    const out = mergeSettings(local, {
+      legacy: { theme: 'light', kiosk: true, updatedAt: 900 },
+      slices: { ui: [{ theme: 'dim', updatedAt: 800 }] },
+      shadow: null,
+    });
+    eq(out.settings.theme, 'dim');
+    eq(out.settings.kiosk, false); // the stale one-doc copy does not resurface
+  });
+  test('mergeSettings keeps an unpushed slice but adopts the rest', () => {
+    const local = { theme: 'dim', pairCode: 'mine', updatedAt: 5 };
+    const shadow = {
+      ui: { theme: 'dark', updatedAt: 1 },
+      pair: { pairCode: 'mine', updatedAt: 5 },
+    };
+    const out = mergeSettings(local, {
+      slices: {
+        ui: [{ theme: 'light', updatedAt: 900 }],
+        pair: [{ pairCode: 'theirs', updatedAt: 900 }],
+      },
+      shadow,
+    });
+    eq(out.settings.theme, 'dim'); // edited since the push: protected
+    eq(out.settings.pairCode, 'theirs'); // untouched here: the cloud wins
+  });
+  test('each slice compares with its own stamp, not the newest sibling\'s', () => {
+    /* focus was pushed at 100, so the container stamp is 100; the local ui copy
+       is still the cloud one from 50. A remote ui edit at 75 is newer than the
+       ui this device has, even though it is older than the focus push. */
+    const local = { theme: 'dark', kiosk: true, updatedAt: 100 };
+    const shadow = {
+      ui: { theme: 'dark', updatedAt: 50 },
+      focus: { kiosk: true, updatedAt: 100 },
+    };
+    const fresh = mergeSettings(local, {
+      slices: { ui: [{ theme: 'dim', updatedAt: 75 }] },
+      shadow,
+    });
+    eq(fresh.settings.theme, 'dim');
+
+    /* The reverse: a remote ui from 25 is older than the ui here (50). */
+    const stale = mergeSettings(local, {
+      slices: { ui: [{ theme: 'light', updatedAt: 25 }] },
+      shadow,
+    });
+    eq(stale.settings.theme, 'dark');
+  });
+  test('dirtySlices names only what changed and clears after a push', () => {
+    const settings = { theme: 'dim', kiosk: true, pairCode: 'c', updatedAt: 9 };
+    eq(dirtySlices(settings, null), ['ui', 'focus', 'pair']);
+    const shadow = {
+      ui: sliceOf(settings, 'ui'),
+      focus: sliceOf(settings, 'focus'),
+      pair: sliceOf(settings, 'pair'),
+    };
+    eq(dirtySlices(settings, shadow), []);
+    eq(dirtySlices({ ...settings, theme: 'dark' }, shadow), ['ui']);
+  });
   test('nextCursor advances to the largest updatedAt seen', () => {
     eq(nextCursor(10, [{ updatedAt: 3 }, { updatedAt: 42 }]), 42);
     eq(nextCursor(42, []), 42);
     eq(nextCursor(0, [{ id: 'x' }]), 0);
+  });
+  test('chunks keeps every entry once, in order, at any size', () => {
+    eq(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+    eq(chunks([1, 2, 3, 4], 2), [[1, 2], [3, 4]]);
+    eq(chunks([], 500), []);
+    eq(chunks([1], 500), [[1]]);
   });
 
   group('Store recovery');
@@ -1265,6 +1394,23 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   });
   test('a quarantined copy keeps the key and names the moment', () => {
     eq(quarantineKey('lockin.store.v1', 1730000000000), 'lockin.store.v1.broken.1730000000000');
+  });
+
+  group('Public summary');
+  test('the summary never carries the account id', () => {
+    eq('uid' in buildSummary(), false);
+  });
+  test('the summary publishes the target in force that day', () => {
+    const settings = Store.state.settings;
+    const before = { min: settings.goalMin, history: settings.goalHistory };
+    settings.goalMin = 45;
+    settings.goalHistory = [{ day: todayKey(), min: 90 }];
+    try {
+      eq(buildSummary().goalMin, 90);
+    } finally {
+      settings.goalMin = before.min;
+      settings.goalHistory = before.history;
+    }
   });
 
   group('Account ownership');

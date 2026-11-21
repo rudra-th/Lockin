@@ -9,8 +9,9 @@
 
 import { Store } from './store.js';
 import {
-  COLLECTION_MODES, SCALAR_NAMES,
-  diffCollection, diffScalar, mergePulled, mergePulledScalar, nextCursor,
+  COLLECTION_MODES, SCALAR_NAMES, SETTINGS_SLICES,
+  diffCollection, diffScalar, mergePulled, mergePulledScalar, mergeSettings, dirtySlices,
+  nextCursor, chunks, sliceOf,
 } from '../../core/sync.js';
 import { loadFirebase } from './firebase.js';
 import { publishSummary } from './summary.js';
@@ -23,14 +24,15 @@ const POLL_MS = 5 * 60 * 1000;     // pick up remote edits while this device is 
 const SLOW_SYNC_MS = 700;          // only flash "Syncing…" when a cycle is real work
 const PAGE = 500; // Firestore query page and write-batch chunk
 
-/* Array slices and how they merge; profile and settings are single docs.
-   The names live in core/sync.js so a restore stamps the same list. */
+/* Array slices and how they merge; profile is a single doc, and `settings` is
+   three single-doc slices (ui, focus, pair) so two devices editing different
+   settings no longer overwrite each other. The names live in core/sync.js so
+   a restore stamps the same list. */
 const COLLECTIONS = Object.entries(COLLECTION_MODES).map(([name, mode]) => ({ name, mode }));
 
 /* v1.14 removed the honesty log. Slips are not archived: the old cloud
    collection is burned once per account, then never mentioned again. */
 const PURGE_KEY = 'lockin.purged.v1';
-const SCALARS = SCALAR_NAMES;
 
 let mods = null;        // { auth, db, A, F } once the SDK is loaded
 let user = null;        // the signed-in Firebase user
@@ -142,7 +144,7 @@ function mergeRemote(pulled) {
     next[name] = out.arr;
     touched += changes;
   }
-  for (const name of SCALARS) {
+  for (const name of SCALAR_NAMES) {
     const doc = (pulled[name] || [])[0];
     if (!doc) continue;
     const merged = mergePulledScalar(s[name], doc, shadow?.[name]);
@@ -150,6 +152,20 @@ function mergeRemote(pulled) {
     next[name] = merged;
     touched += 1;
   }
+
+  /* Settings: the legacy one-document copy seeds a device only when the
+     account has no slice documents yet; after that the slices are the record,
+     so a stale one-doc copy cannot undo a newer edit. */
+  const mergedSettings = mergeSettings(s.settings, {
+    legacy: pulled.legacySettings,
+    slices: pulled,
+    shadow,
+  });
+  if (mergedSettings.touched) {
+    next.settings = mergedSettings.settings;
+    touched += 1;
+  }
+
   if (!touched) return;
   /* Data just arrived on a device that never met the owner: skip the film. */
   if (!s.flags.onboarded) next.flags = { ...s.flags, onboarded: true };
@@ -165,7 +181,14 @@ function mergeRemote(pulled) {
 /** Remember pulled docs in the shadow so they are never pushed back. */
 function absorbPulled(pulled) {
   shadow = shadow || {};
-  for (const name of SCALARS) {
+  for (const name of SCALAR_NAMES) {
+    const doc = (pulled[name] || [])[0];
+    if (doc) shadow[name] = { ...doc };
+  }
+  /* Kept so a device that has already synced cannot mistake the old document
+     for new work; it is never written again. */
+  if (pulled.legacySettings) shadow.settings = { ...pulled.legacySettings };
+  for (const name of SETTINGS_SLICES) {
     const doc = (pulled[name] || [])[0];
     if (doc) shadow[name] = { ...doc };
   }
@@ -195,13 +218,14 @@ function pruneHistory() {
 function buildWrites(uid, db, F) {
   const s = Store.state;
   const now = Date.now();
-  const scalarNames = SCALARS.filter((name) => diffScalar(s[name], shadow?.[name]));
+  const scalarNames = SCALAR_NAMES.filter((name) => diffScalar(s[name], shadow?.[name]));
+  const sliceNames = dirtySlices(s.settings, shadow);
   const plans = [];
   for (const { name } of COLLECTIONS) {
     const { upserts, removedIds } = diffCollection(s[name] || [], shadow?.[name] || {});
     if (upserts.length || removedIds.length) plans.push({ name, upserts, removedIds });
   }
-  const total = scalarNames.length
+  const total = scalarNames.length + sliceNames.length
     + plans.reduce((n, p) => n + p.upserts.length + p.removedIds.length, 0);
   if (!total) return [];
 
@@ -210,6 +234,9 @@ function buildWrites(uid, db, F) {
   try {
     Store.set((st) => {
       for (const name of scalarNames) st[name].updatedAt = now;
+      /* One stamp for the settings container: sliceOf hands it to every slice
+         it ships, so ui, focus and pair cannot disagree about "now". */
+      if (sliceNames.length) st.settings.updatedAt = now;
       for (const { name, upserts } of plans) {
         for (const e of upserts) {
           const target = (st[name] || []).find((x) => x.id === e.id);
@@ -224,9 +251,16 @@ function buildWrites(uid, db, F) {
   const writes = [];
   for (const name of scalarNames) {
     writes.push({
-      name, id: 'main',
+      name, id: 'main', scalar: true,
       ref: F.doc(db, 'users', uid, name, 'main'),
       data: { ...s[name], updatedAt: now },
+    });
+  }
+  for (const name of sliceNames) {
+    writes.push({
+      name, id: 'main', scalar: true,
+      ref: F.doc(db, 'users', uid, name, 'main'),
+      data: { ...sliceOf(s.settings, name), updatedAt: now },
     });
   }
   for (const { name, upserts, removedIds } of plans) {
@@ -252,6 +286,13 @@ function buildWrites(uid, db, F) {
 function absorbPushed(writes) {
   shadow = shadow || {};
   for (const w of writes) {
+    /* A single-document slice is remembered flat, exactly as pull stores it;
+       nesting it under its id made diffScalar disagree with itself and pushed
+       profile/settings again on every cycle. */
+    if (w.scalar) {
+      shadow[w.name] = { ...w.data };
+      continue;
+    }
     shadow[w.name] = shadow[w.name] || {};
     shadow[w.name][w.id] = { ...w.data };
   }
@@ -281,10 +322,12 @@ async function purgeSlips(F, db, ownerUid) {
   if (purgeDone(ownerUid)) return;
   try {
     const snap = await F.getDocs(F.collection(db, 'users', ownerUid, 'slips'));
-    const docs = snap.docs;
-    for (let i = 0; i < docs.length; i += PAGE) {
+    /* Batches of PAGE, not the first PAGE every time: the old slice stopped at
+       PAGE for every iteration, so a large collection either looped forever or
+       left most of it behind. */
+    for (const page of chunks(snap.docs, PAGE)) {
       const batch = F.writeBatch(db);
-      for (const doc of docs.slice(i, PAGE)) batch.delete(doc.ref);
+      for (const doc of page) batch.delete(doc.ref);
       await batch.commit();
     }
     markPurged(ownerUid);
@@ -315,10 +358,25 @@ export async function syncNow(reason = 'manual') {
       pulled[name] = docs;
       maxAt = nextCursor(maxAt, docs);
     }
-    for (const name of SCALARS) {
+    for (const name of SCALAR_NAMES) {
       const docs = (await pullCollection(F, db, ownerId, name))
         .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       pulled[name] = docs;
+      maxAt = nextCursor(maxAt, docs);
+    }
+    for (const name of SETTINGS_SLICES) {
+      const docs = (await pullCollection(F, db, ownerId, name))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      pulled[name] = docs;
+      maxAt = nextCursor(maxAt, docs);
+    }
+    /* Settings used to be one document. Read it only on this device's first
+       sync for the account — from then on the slices are the record, so a
+       stale one-doc copy cannot keep resurrecting old settings. */
+    if (!shadow) {
+      const docs = (await pullCollection(F, db, ownerId, 'settings'))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      pulled.legacySettings = docs[0] || null;
       maxAt = nextCursor(maxAt, docs);
     }
     mergeRemote(pulled);
@@ -381,7 +439,8 @@ export async function syncNow(reason = 'manual') {
 /** True when a synced slice differs from what the cloud already has. */
 function localDirty() {
   const s = Store.state;
-  if (SCALARS.some((name) => diffScalar(s[name], shadow?.[name]))) return true;
+  if (SCALAR_NAMES.some((name) => diffScalar(s[name], shadow?.[name]))) return true;
+  if (dirtySlices(s.settings, shadow).length) return true;
   return COLLECTIONS.some(({ name }) => {
     const d = diffCollection(s[name] || [], shadow?.[name] || {});
     return d.upserts.length > 0 || d.removedIds.length > 0;
