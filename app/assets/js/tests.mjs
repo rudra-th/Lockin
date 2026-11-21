@@ -1105,6 +1105,23 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(out.arr, [{ id: 's1', mins: 25 }, { id: 's2', mins: 45, updatedAt: 9 }]);
     eq([out.added, out.updated, out.deleted], [1, 0, 0]);
   });
+  test('mergeDocs append: a newer tombstone deletes a session for good', () => {
+    const local = [{ id: 's1', mins: 25, updatedAt: 100 }];
+    const out = mergeDocs(local, [{ id: 's1', deleted: true, updatedAt: 200 }], 'append');
+    eq(out.arr, []);
+    eq(out.deleted, 1);
+  });
+  test('mergeDocs append: an older tombstone cannot delete a newer local copy', () => {
+    const local = [{ id: 's1', mins: 25, updatedAt: 300 }];
+    const out = mergeDocs(local, [{ id: 's1', deleted: true, updatedAt: 200 }], 'append');
+    eq(out.arr, local);
+    eq(out.deleted, 0);
+  });
+  test('mergeDocs append: a tombstone for an unknown session is not inserted', () => {
+    const out = mergeDocs([], [{ id: 'gone', deleted: true, updatedAt: 200 }], 'append');
+    eq(out.arr, []);
+    eq(out.added, 0);
+  });
   test('mergeDocs lww: a newer remote wins', () => {
     const out = mergeDocs(
       [{ id: 't1', title: 'old', updatedAt: 100 }],

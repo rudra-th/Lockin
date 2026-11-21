@@ -86,9 +86,20 @@ export function mergeDocs(localArr, remoteDocs, mode, { protect } = {}) {
     const local = byId.get(doc.id);
     if (mode === 'append') {
       if (!local) {
-        arr.push({ ...doc });
-        byId.set(doc.id, arr[arr.length - 1]);
-        added += 1;
+        /* A tombstone is not a session: inserting it would make a deleted
+           record reappear as a row. */
+        if (!doc.deleted) {
+          arr.push({ ...doc });
+          byId.set(doc.id, arr[arr.length - 1]);
+          added += 1;
+        }
+      } else if (doc.deleted && (doc.updatedAt || 0) >= (local.updatedAt || 0)) {
+        /* History is append-only, but a deletion is still the newest fact.
+           Without this the local copy survived, then diffCollection saw the
+           tombstone in the shadow and pushed the session back. */
+        arr.splice(arr.indexOf(local), 1);
+        byId.delete(doc.id);
+        deleted += 1;
       }
       continue;
     }
