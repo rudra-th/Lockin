@@ -59,10 +59,29 @@
             android:theme="@style/AppTheme.Alarm"
             android:turnScreenOn="true" />
 
+        <!-- The "update ready" notification resolves here so the installer is
+             opened from a user tap, not from a background receiver. -->
+        <activity
+            android:name=".UpdateInstallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".AlarmReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- A grant or revoke of exact alarms re-schedules the stored window. -->
+        <receiver
+            android:name=".AlarmPermissionReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".LockinAccessibilityService"

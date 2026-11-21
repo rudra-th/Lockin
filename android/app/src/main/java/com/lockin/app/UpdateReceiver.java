@@ -6,9 +6,10 @@ import android.content.Context;
 import android.content.Intent;
 
 /**
- * DownloadManager has finished the update APK: open the system installer.
- * The broadcast carries a download id, and only the id this app enqueued is
- * accepted, so a stray broadcast can never install anything else.
+ * DownloadManager has finished the update APK. The broadcast carries a download
+ * id, and only the id this app enqueued is accepted, so a stray broadcast can
+ * never install anything else. Verification (digest + signer) and the install
+ * notification happen off the broadcast thread.
  */
 public class UpdateReceiver extends BroadcastReceiver {
 
@@ -18,6 +19,15 @@ public class UpdateReceiver extends BroadcastReceiver {
         if (!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) return;
         long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
         if (!UpdateInstaller.isPending(context, id)) return;
-        UpdateInstaller.install(context);
+
+        final PendingResult pending = goAsync();
+        final Context app = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                UpdateInstaller.onDownloadComplete(app, id);
+            } finally {
+                pending.finish();
+            }
+        }, "lockin-update-verify").start();
     }
 }

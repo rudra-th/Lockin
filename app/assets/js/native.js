@@ -8,6 +8,7 @@
 import { Store } from './store.js';
 import { Router } from './router.js';
 import { eventsBetween, occurrencesBetween, spanLabel, daysLabel, dateKey } from './util.js';
+import { hint } from './ui.js';
 
 const cap = globalThis.Capacitor;
 const plugin = cap?.Plugins?.LockinNative || null;
@@ -72,6 +73,28 @@ export async function cancelNativeAlarms() {
   } catch (_) { /* nothing to cancel */ }
 }
 
+/**
+ * The alarms the shell actually holds, with the exactness each was set with.
+ * Settings shows this per block, because a grant made after an alarm was
+ * queued does not retroactively make that one exact until it is rescheduled.
+ */
+export async function scheduledAlarms() {
+  if (!isNative) return [];
+  try {
+    const res = await plugin.scheduledAlarms();
+    return Array.isArray(res?.alarms)
+      ? res.alarms.map((a) => ({
+        id: String(a?.id || ''),
+        at: Number(a?.at) || 0,
+        title: String(a?.title || 'Lockin'),
+        exact: Boolean(a?.exact),
+      }))
+      : [];
+  } catch (_) {
+    return [];
+  }
+}
+
 /* ---------- boot ---------- */
 
 async function consumeRoute() {
@@ -79,6 +102,31 @@ async function consumeRoute() {
     const { route } = (await plugin.consumeRoute()) || {};
     if (route) Router.go(route);
   } catch (_) { /* a stale intent is not fatal */ }
+}
+
+/**
+ * Alarms that fired while notifications were off. Android could not show them
+ * and a background receiver cannot open the app, so the shell records each one
+ * and Lockin says so here — with the permission screen one tap away.
+ */
+async function consumeAlarmAlerts() {
+  if (!isNative) return;
+  let alerts;
+  try {
+    const res = await plugin.consumeAlarmAlerts();
+    alerts = Array.isArray(res?.alerts) ? res.alerts : [];
+  } catch (_) {
+    return;
+  }
+  if (!alerts.length) return;
+  const first = alerts[alerts.length - 1];
+  const what = alerts.length === 1
+    ? `"${String(first?.title || 'An alarm')}"`
+    : `${alerts.length} alarms`;
+  hint(`${what} could not show a notification. Allow notifications so the next one is visible.`, {
+    duration: 9000,
+    action: { label: 'Allow', run: () => openNotificationSettings() },
+  });
 }
 
 /**
@@ -115,6 +163,7 @@ function bindAppState() {
     } else {
       cancelNativeAlarms();
       consumeAlarmActions();
+      consumeAlarmAlerts();
     }
   });
 
@@ -123,6 +172,7 @@ function bindAppState() {
       if (isActive) {
         cancelNativeAlarms();
         consumeAlarmActions();
+        consumeAlarmAlerts();
       } else {
         pushAlarms(true);
         pushBlockingWindows(true);
@@ -159,6 +209,7 @@ export async function startNative() {
   await consumeRoute();
   bindAppState();
   consumeAlarmActions();
+  consumeAlarmAlerts();
 
   /* A background transition re-reads the store, so schedule edits made while
      the app was open are already in the window. */
@@ -487,14 +538,19 @@ export async function fetchText(url) {
 }
 
 /**
- * Hand the APK to Android's download manager. The installer opens on its own
- * once the file lands (UpdateReceiver); false means the caller should fall
- * back to the browser.
+ * Hand the APK to Android's download manager. The file is only installed when
+ * its SHA-256 and signing certificate match, and the installer opens from a
+ * notification. False means the caller should fall back to the browser — for
+ * example an older manifest with no checksum.
  */
-export async function downloadUpdate(url, version = '') {
+export async function downloadUpdate(url, version = '', sha256 = '') {
   if (!isNative) return false;
   try {
-    await plugin.downloadUpdate({ url: String(url || ''), version: String(version || '') });
+    await plugin.downloadUpdate({
+      url: String(url || ''),
+      version: String(version || ''),
+      sha256: String(sha256 || ''),
+    });
     return true;
   } catch (_) {
     return false;

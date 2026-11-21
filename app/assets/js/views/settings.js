@@ -2,7 +2,7 @@
 
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
-import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil } from '../util.js';
+import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil, clockLabel } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint, accountAvatar } from '../ui.js';
 import { tryInstall } from '../install.js';
@@ -13,7 +13,7 @@ import { ensureAlarmPermission } from '../alarms.js';
 import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
-  openAccessibilitySettings, requestWidgetPin,
+  openAccessibilitySettings, requestWidgetPin, scheduledAlarms,
 } from '../native.js';
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
@@ -251,6 +251,41 @@ function deviceBasicsCard() {
 
 function alarmsCard() {
   const s = Store.state.settings;
+
+  /* The shell holds a concrete list, each entry tagged with the exactness it
+     was set with. Showing that list is the honest answer to "will this ring on
+     time?" — the permission pill above only describes the switch. */
+  const queued = isNative ? el('div', { class: 'native-alarms', 'aria-live': 'polite' }) : null;
+  if (queued) {
+    const paint = async () => {
+      if (!document.contains(queued)) {
+        removeEventListener('visibilitychange', onVisible);
+        return;
+      }
+      const list = await scheduledAlarms();
+      const rows = [];
+      if (!list.length) {
+        rows.push(el('p', { class: 'tiny' }, 'No phone alarms are queued right now.'));
+      } else {
+        rows.push(el('p', { class: 'native-alarms-head' }, 'Queued on this phone'));
+        for (const alarm of list.slice(0, 4)) {
+          rows.push(el('div', { class: 'native-alarm-row' },
+            el('span', { class: 'native-alarm-name' },
+              `${clockLabel(new Date(alarm.at))} · ${alarm.title}`),
+            pill(alarm.exact, 'Exact', 'Inexact')));
+        }
+        if (list.length > 4) {
+          rows.push(el('p', { class: 'tiny' }, `+${list.length - 4} more in the two-week window`));
+        }
+      }
+      queued.replaceChildren(...rows);
+    };
+    const onVisible = () => { if (!document.hidden) paint(); };
+    addEventListener('visibilitychange', onVisible);
+    onCleanup(() => removeEventListener('visibilitychange', onVisible));
+    setTimeout(paint, 0);
+  }
+
   return el('div', { class: 'card' },
     el('h2', {}, 'Schedule alarms'),
     setrow('Ring at block start',
@@ -270,6 +305,7 @@ function alarmsCard() {
     setrow('Vibrate',
       'A short pattern on supported phones.',
       toggle(() => s.alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
+    queued,
     el('p', { class: 'tiny', style: 'margin:12px 0 0' },
       'The web build rings while Lockin is open. Android also rings when it is closed.'),
   );

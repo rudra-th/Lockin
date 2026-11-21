@@ -18,18 +18,17 @@ public class BootReceiver extends BroadcastReceiver {
         WidgetTicker.schedule(context);
         LockinWidgetProvider.refreshAll(context);
 
-        /* A strict session survives a reboot only if it was still live. Bring
-           the room back so the web layer can restore the session and re-arm
-           lock task; an expired deadline fails open like everything else. */
+        /* A strict session survives a reboot only while its deadline is live.
+           An expired one is cleared here so the overlay cannot outlive the
+           session; a live one asks the user to come back instead of trying a
+           background activity start Android will refuse. */
         BlockingStore.Config config = BlockingStore.read(context);
-        if (!config.strictActive(System.currentTimeMillis())) return;
-        try {
-            Intent open = new Intent(context, MainActivity.class)
-                    .putExtra("openRoute", "/focus")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            context.startActivity(open);
-        } catch (RuntimeException ignored) {
-            /* Android can block background activity starts; the overlay still holds */
+        long now = System.currentTimeMillis();
+        if (StrictRestore.shouldClear(config.strict, config.strictUntil, now)) {
+            BlockingStore.clearStrict(context);
+            StrictSessionService.stop(context);
+        } else if (StrictRestore.shouldNotify(config.strict, config.strictUntil, now)) {
+            StrictRestore.notify(context, config.strictUntil);
         }
     }
 }

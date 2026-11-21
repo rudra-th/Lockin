@@ -12,6 +12,7 @@
 
 import { rm, mkdir, cp, readFile, writeFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -134,6 +135,9 @@ await cp(zip, path.join(OUT, 'downloads', 'lockin-extension.zip'));
 
 const apkBytes = (await stat(apk)).size;
 const zipBytes = (await stat(zip)).size;
+/* The in-app updater refuses to install anything whose bytes do not match
+   this digest, so the manifest and the APK are tied together. */
+const apkSha256 = createHash('sha256').update(await readFile(apk)).digest('hex');
 const changelog = await readFile(path.join(ROOT, 'CHANGELOG.md'), 'utf8').catch(() => '');
 const release = releaseNotes(changelog, pkg.version);
 if (!release.notes.length) {
@@ -151,6 +155,7 @@ await writeFile(
     apk: '/downloads/lockin.apk',
     zip: '/downloads/lockin-extension.zip',
     apkBytes,
+    apkSha256,
     zipBytes,
   }, null, 2)}\n`,
 );

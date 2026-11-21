@@ -72,8 +72,17 @@ export function normalizeManifest(raw, { maxNotes = 10 } = {}) {
     apk: typeof raw.apk === 'string' ? raw.apk : '',
     zip: typeof raw.zip === 'string' ? raw.zip : '',
     apkBytes: Number(raw.apkBytes) > 0 ? Number(raw.apkBytes) : 0,
+    /* Lowercase SHA-256, or empty. The native updater requires it; an older
+       manifest without one falls back to the browser download. */
+    apkSha256: normalizeSha256(raw.apkSha256),
     builtAt: typeof raw.builtAt === 'string' ? raw.builtAt : '',
   };
+}
+
+/** A 64-character hex digest in lowercase, or '' for anything else. */
+export function normalizeSha256(value) {
+  const hex = String(value || '').trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(hex) ? hex : '';
 }
 
 /** 2643932 → "2.52 MB". */

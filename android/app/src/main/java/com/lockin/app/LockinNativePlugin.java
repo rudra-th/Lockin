@@ -107,6 +107,14 @@ public class LockinNativePlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** Alarms that fired while notifications were off, drained once. */
+    @PluginMethod
+    public void consumeAlarmAlerts(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("alerts", AlarmAlerts.consume(getContext()));
+        call.resolve(result);
+    }
+
     /* ---------- updates ---------- */
 
     /** These calls only ever talk to the download page. */
@@ -155,13 +163,19 @@ public class LockinNativePlugin extends Plugin {
         }, "lockin-update-check").start();
     }
 
-    /** Start the APK download; the installer opens when the file lands. */
+    /** Start the APK download; it installs from a notification after verification. */
     @PluginMethod
     public void downloadUpdate(PluginCall call) {
         String url = call.getString("url", "");
         String version = call.getString("version", "");
+        String sha256 = call.getString("sha256", "");
         if (!isTrustedUpdateUrl(url)) {
             call.reject("That address is not trusted");
+            return;
+        }
+        if (!UpdateVerifier.looksLikeSha256(sha256)) {
+            /* No checksum means no in-app install; the browser path remains. */
+            call.reject("This build has no checksum");
             return;
         }
         try {
@@ -171,7 +185,7 @@ public class LockinNativePlugin extends Plugin {
                 call.reject("Downloads are unavailable on this device");
                 return;
             }
-            UpdateInstaller.enqueue(getContext(), manager, url, version);
+            UpdateInstaller.enqueue(getContext(), manager, url, version, sha256);
             call.resolve();
         } catch (RuntimeException err) {
             call.reject("Could not start the download", err);
@@ -418,6 +432,14 @@ public class LockinNativePlugin extends Plugin {
     public void cancelAllAlarms(PluginCall call) {
         AlarmScheduler.cancelAll(getContext());
         call.resolve();
+    }
+
+    /** The alarms actually held, each with the exactness it was set with. */
+    @PluginMethod
+    public void scheduledAlarms(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("alarms", AlarmScheduler.scheduled(getContext()));
+        call.resolve(result);
     }
 
     @PluginMethod
@@ -905,6 +927,7 @@ public class LockinNativePlugin extends Plugin {
         Long requested = call.getLong("until");
         long until = requested == null ? now + 4 * 60 * 60 * 1000L : requested;
         if (until <= now) until = now + 60_000L;
+        until = BlockingStore.clampStrictUntil(now, until);
 
         BlockingStore.writeStrict(getContext(), true, packages, until);
         StrictSessionService.start(getContext());
@@ -927,13 +950,15 @@ public class LockinNativePlugin extends Plugin {
         long now = System.currentTimeMillis();
         Long requested = call.getLong("until");
         long until = requested == null ? 0L : requested;
+        until = BlockingStore.clampStrictUntil(now, until);
 
         BlockingStore.Config config = BlockingStore.read(getContext());
         if (config.strict && until > now) {
             BlockingStore.refreshStrict(getContext(), until);
+            final long deadline = until;
             Activity activity = getActivity();
             if (activity != null) {
-                activity.runOnUiThread(() -> scheduleStrictRelease(activity, until));
+                activity.runOnUiThread(() -> scheduleStrictRelease(activity, deadline));
             }
         }
         call.resolve(strictStatusObject());

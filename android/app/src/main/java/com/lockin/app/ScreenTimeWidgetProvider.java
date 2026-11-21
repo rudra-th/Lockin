@@ -11,6 +11,8 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Today's screen time on the home screen.
@@ -54,6 +56,15 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
     private static final int THEMED_TEXT = 0xFFE4F3C4;
     private static final int THEMED_DIM = 0xFF9FB86C;
     private static final int THEMED_FAINT = 0xFF8AA45B;
+
+    /* One worker for the periodic tick. Reading usage stats and remote icons
+       takes long enough to matter on the broadcast thread, and ticks never
+       overlap, so a single serial queue is the whole requirement. */
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor((task) -> {
+        Thread thread = new Thread(task, "lockin-widget-tick");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     static void refreshAll(Context ctx) {
         AppWidgetManager manager = AppWidgetManager.getInstance(ctx);
@@ -103,7 +114,20 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
-        if (intent != null && TICK.equals(intent.getAction())) refreshAll(ctx);
+        if (intent == null || !TICK.equals(intent.getAction())) return;
+
+        /* The tick fires at midnight while the app is closed. Reading usage
+           there can take a moment, so the broadcast is kept open only until
+           the worker is done — the main thread never waits on it. */
+        final PendingResult pending = goAsync();
+        final Context app = ctx.getApplicationContext();
+        WORKER.execute(() -> {
+            try {
+                refreshAll(app);
+            } finally {
+                pending.finish();
+            }
+        });
     }
 
     private static void update(Context ctx, AppWidgetManager manager, int id) {
@@ -178,6 +202,11 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
     private static int rowsFor(Bundle options) {
         if (options == null) return 0;
         int minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
+        return rowsForHeight(minHeight);
+    }
+
+    /** The row rules on their own, so the unit suite can pin the break points. */
+    static int rowsForHeight(int minHeight) {
         if (minHeight >= 230) return 4;
         if (minHeight >= 170) return 2;
         return 0;

@@ -44,7 +44,7 @@ import { ownership } from '../../core/owner.js';
 import { buildSummary } from './summary.js';
 import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
 import {
-  parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
+  parseVersion, compareVersions, isNewer, normalizeManifest, normalizeSha256, fileSize,
 } from '../../core/update.js';
 import { versionCodeOf } from '../../../tools/version-code.mjs';
 
@@ -503,6 +503,16 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(manifest.title, 'Per-day targets');
     eq(manifest.notes, ['A rule', 'B']);
     eq(fileSize(manifest.apkBytes), '2.52 MB');
+  });
+  test('a manifest checksum is lowercase hex or nothing', () => {
+    const digest = 'a'.repeat(64);
+    eq(normalizeSha256(digest.toUpperCase()), digest);
+    eq(normalizeSha256(` ${digest} `), digest);
+    eq(normalizeSha256(''), '');
+    eq(normalizeSha256('not-a-digest'), '');
+    eq(normalizeSha256('a'.repeat(63)), '');
+    eq(normalizeManifest({ version: '1.23.0', apkSha256: digest }).apkSha256, digest);
+    eq(normalizeManifest({ version: '1.23.0' }).apkSha256, '');
   });
 
   group('Session rules');

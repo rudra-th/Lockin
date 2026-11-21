@@ -178,7 +178,7 @@ export function showUpdateSheet(result) {
       onclick: async () => {
         here.disabled = true;
         here.classList.add('is-busy');
-        const started = await downloadUpdate(apkUrl, manifest.version);
+        const started = await downloadUpdate(apkUrl, manifest.version, manifest.apkSha256);
         here.disabled = false;
         here.classList.remove('is-busy');
         close();

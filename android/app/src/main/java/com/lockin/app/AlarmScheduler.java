@@ -42,12 +42,33 @@ public final class AlarmScheduler {
             JSONObject alarm = alarms.optJSONObject(i);
             if (alarm == null) continue;
             long at = alarm.optLong("at", 0L);
-            if (at <= now) continue;
-            if (schedule(context, alarm)) kept.put(alarm);
+            if (!isFuture(at, now)) continue;
+            Boolean exact = schedule(context, alarm);
+            if (exact == null) continue;
+            try {
+                alarm.put("exact", exact);
+            } catch (JSONException ignored) {
+                /* an alarm without the label still rings */
+            }
+            kept.put(alarm);
         }
 
         prefs(context).edit().putString(KEY, kept.toString()).apply();
         return kept.length();
+    }
+
+    /** An alarm in the past is never queued; the web computes future events. */
+    static boolean isFuture(long at, long now) {
+        return at > now;
+    }
+
+    /** The alarms currently held, each carrying the `exact` flag it was set with. */
+    public static JSONArray scheduled(Context context) {
+        try {
+            return new JSONArray(prefs(context).getString(KEY, "[]"));
+        } catch (JSONException err) {
+            return new JSONArray();
+        }
     }
 
     public static void rescheduleAll(Context context) {
@@ -73,13 +94,14 @@ public final class AlarmScheduler {
         prefs(context).edit().remove(KEY).apply();
     }
 
-    private static boolean schedule(Context context, JSONObject alarm) {
+    /** @return true when the alarm is exact, false when inexact, null when it could not be set. */
+    private static Boolean schedule(Context context, JSONObject alarm) {
         String id = alarm.optString("id", "");
         long at = alarm.optLong("at", 0L);
-        if (id.isEmpty() || at <= 0) return false;
+        if (id.isEmpty() || at <= 0) return null;
 
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return false;
+        if (am == null) return null;
 
         PendingIntent pending = pendingIntent(context, alarm,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -87,14 +109,16 @@ public final class AlarmScheduler {
         try {
             if (canScheduleExact(context)) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+                return Boolean.TRUE;
             }
-            return true;
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+            return Boolean.FALSE;
         } catch (SecurityException err) {
             /* The OS can revoke exact alarms at any time; keep the reminder. */
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
-            return true;
+            return Boolean.FALSE;
+        } catch (RuntimeException err) {
+            return null;
         }
     }
 

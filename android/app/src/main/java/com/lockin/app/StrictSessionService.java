@@ -8,7 +8,9 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 
 import androidx.core.app.NotificationCompat;
 
@@ -17,7 +19,9 @@ import androidx.core.app.NotificationCompat;
  *
  * The web layer owns the session; this service only keeps the process warm and
  * shows a quiet, ongoing notification so Android does not treat the session as
- * idle background work. It stops the moment the session ends.
+ * idle background work. It stops the moment the session ends — including the
+ * moment its deadline passes, so the notification can never claim a room that
+ * is no longer there.
  */
 public class StrictSessionService extends Service {
 
@@ -25,6 +29,17 @@ public class StrictSessionService extends Service {
     private static final int ID = 4101;
     static final String ACTION_START = "com.lockin.app.STRICT_START";
     static final String ACTION_STOP = "com.lockin.app.STRICT_STOP";
+
+    private final Handler ticker = new Handler(Looper.getMainLooper());
+    private final Runnable deadline = () -> {
+        BlockingStore.Config config = BlockingStore.read(this);
+        if (!config.strictActive(System.currentTimeMillis())) {
+            stopForeground(true);
+            stopSelf();
+            return;
+        }
+        armDeadline(config.strictUntil);
+    };
 
     static void start(Context context) {
         Intent intent = new Intent(context, StrictSessionService.class).setAction(ACTION_START);
@@ -48,6 +63,16 @@ public class StrictSessionService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
+            ticker.removeCallbacks(deadline);
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        /* A sticky restart arrives with a null intent. Never re-post the
+           ongoing notification for a deadline that has already passed. */
+        BlockingStore.Config config = BlockingStore.read(this);
+        if (!config.strictActive(System.currentTimeMillis())) {
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -55,7 +80,21 @@ public class StrictSessionService extends Service {
 
         createChannel();
         startForeground(ID, notification());
+        armDeadline(config.strictUntil);
         return START_STICKY;
+    }
+
+    /** Re-check at the deadline instead of trusting the text written now. */
+    private void armDeadline(long until) {
+        ticker.removeCallbacks(deadline);
+        long delay = Math.max(0L, until - System.currentTimeMillis()) + 1000L;
+        ticker.postDelayed(deadline, delay);
+    }
+
+    @Override
+    public void onDestroy() {
+        ticker.removeCallbacks(deadline);
+        super.onDestroy();
     }
 
     private Notification notification() {

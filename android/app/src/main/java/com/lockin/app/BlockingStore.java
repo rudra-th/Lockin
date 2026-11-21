@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 
 /**
  * The device-local home of the app-control config. The web app computes the
@@ -43,6 +44,9 @@ public final class BlockingStore {
     private static final String KEY_STRICT_UNTIL = "strict_until";
     private static final String KEY_USAGE_PRUNE = "usage_pruned_day";
     private static final String USAGE_PREFIX = "usage.";
+
+    /** A strict/kiosk deadline is a session guard, not a lock: never > 12 h. */
+    public static final long MAX_STRICT_MS = 12 * 60 * 60 * 1000L;
 
     /** One focus window, in epoch milliseconds. */
     public static final class Window {
@@ -132,7 +136,35 @@ public final class BlockingStore {
     /* ---------- day boundaries ---------- */
 
     public static String dayKey(long now) {
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(now));
+        return dayKey(now, TimeZone.getDefault());
+    }
+
+    static String dayKey(long now, TimeZone zone) {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        format.setTimeZone(zone);
+        return format.format(new Date(now));
+    }
+
+    /** The civil day before `now` — 23 or 25 hours ago on a DST change. */
+    public static String previousDayKey(long now) {
+        return previousDayKey(now, TimeZone.getDefault());
+    }
+
+    static String previousDayKey(long now, TimeZone zone) {
+        Calendar c = Calendar.getInstance(zone);
+        c.setTimeInMillis(now);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        c.add(Calendar.DAY_OF_YEAR, -1);
+        return dayKey(c.getTimeInMillis(), zone);
+    }
+
+    /** A strict deadline may be shortened, never pushed beyond the guard. */
+    public static long clampStrictUntil(long now, long until) {
+        long limit = now + MAX_STRICT_MS;
+        return Math.min(until, limit);
     }
 
     public static long startOfDay(long now) {
@@ -268,19 +300,22 @@ public final class BlockingStore {
                 .apply();
     }
 
-    /** Arm or disarm strict mode. `until` is a fail-open deadline. */
+    /** Arm or disarm strict mode. `until` is a fail-open deadline, capped at 12 h. */
     public static void writeStrict(Context context, boolean active, JSONArray packages, long until) {
+        long deadline = active
+                ? clampStrictUntil(System.currentTimeMillis(), until)
+                : 0L;
         prefs(context).edit()
                 .putBoolean(KEY_STRICT, active)
                 .putString(KEY_STRICT_PACKAGES, packages.toString())
-                .putLong(KEY_STRICT_UNTIL, active ? until : 0L)
+                .putLong(KEY_STRICT_UNTIL, deadline)
                 .apply();
     }
 
     /** Push the fail-open deadline forward without touching the allowlist. */
     public static void refreshStrict(Context context, long until) {
         prefs(context).edit()
-                .putLong(KEY_STRICT_UNTIL, until)
+                .putLong(KEY_STRICT_UNTIL, clampStrictUntil(System.currentTimeMillis(), until))
                 .apply();
     }
 
@@ -329,7 +364,7 @@ public final class BlockingStore {
         String today = dayKey(now);
         if (today.equals(p.getString(KEY_USAGE_PRUNE, ""))) return;
 
-        String yesterday = dayKey(now - 86_400_000L);
+        String yesterday = previousDayKey(now);
         SharedPreferences.Editor editor = p.edit();
         for (String key : p.getAll().keySet()) {
             if (!key.startsWith(USAGE_PREFIX)) continue;

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The two folders Lockin hands to another app, and nothing else.
+     Share cards are written to cache/shares; the self-update APK is written to
+     external-files/Download. The old `external-path` entry exposed the whole of
+     shared storage through the provider, so any file on the SD card could be
+     read by anything holding a granted URI. Paths are relative to their roots. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
+    <cache-path name="shares" path="shares/" />
+    <external-files-path name="updates" path="Download/" />
 </paths>

@@ -68,6 +68,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
+            /* No notification can be shown, and a receiver cannot open an
+               activity from the background. Record the miss so Lockin can say
+               so the next time it is opened — never a silent alarm. */
+            AlarmAlerts.push(context, id, title, kind, System.currentTimeMillis());
             return;
         }
 

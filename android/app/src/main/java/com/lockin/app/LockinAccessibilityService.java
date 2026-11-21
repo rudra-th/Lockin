@@ -210,8 +210,18 @@ public class LockinAccessibilityService extends AccessibilityService {
 
     /* ---------- foreground usage clock ---------- */
 
+    /**
+     * The foreground app changed, or the same app came back after Lockin, the
+     * screen or the overlay paused the clock. A paused clock (foregroundSince
+     * 0) has to restart even when the package is unchanged, otherwise usage
+     * only resumes on the next app switch and a time limit silently stops
+     * counting.
+     */
     private void noteForeground(String pkg, long now) {
-        if (pkg.equals(foregroundPackage)) return;
+        if (pkg.equals(foregroundPackage)) {
+            if (foregroundSince <= 0 && overlay == null) foregroundSince = now;
+            return;
+        }
         flushUsage(now);
         foregroundPackage = pkg;
         foregroundSince = now;
@@ -636,10 +646,22 @@ public class LockinAccessibilityService extends AccessibilityService {
     private void onConfigChanged() {
         protectedPackages = ProtectedApps.of(this);
         long now = System.currentTimeMillis();
+
+        /* Strict can start while split-screen is already on screen: the window
+           event that covers both panes fired before the session existed. */
+        if (BlockingStore.read(this).strictActive(now)) {
+            evaluateStrictSurface(now);
+            return;
+        }
+
         if (overlay != null) {
             Info info = infoFor(overlayPackage, now);
             if (info == null) {
                 hideOverlay();
+                /* Strict just ended over a split-screen pane, or the app was
+                   removed from the list: the foreground app still needs its
+                   own (possibly non-strict) answer right away. */
+                evaluate(lastForegroundPackage, now);
             } else {
                 overlayInfo = info;
                 applyInfo();
