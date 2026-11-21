@@ -9,7 +9,7 @@
 
 import { Store } from './store.js';
 import {
-  diffCollection, diffScalar, mergeDocs, mergeScalar, nextCursor,
+  diffCollection, diffScalar, mergePulled, mergePulledScalar, nextCursor,
 } from '../../core/sync.js';
 import { loadFirebase } from './firebase.js';
 import { publishSummary } from './summary.js';
@@ -134,7 +134,10 @@ function mergeRemote(pulled) {
   for (const { name, mode } of COLLECTIONS) {
     const docs = pulled[name] || [];
     if (!docs.length) continue;
-    const out = mergeDocs(s[name], docs, mode);
+    /* Anything the local store changed since the last push has no stamp yet,
+       so a newer remote copy would otherwise overwrite it and the edit would
+       be gone. mergePulled protects those ids; the push below sends them. */
+    const out = mergePulled(s[name], docs, mode, shadow?.[name]);
     const changes = out.added + out.updated + out.deleted;
     if (!changes) continue;
     next[name] = out.arr;
@@ -143,7 +146,7 @@ function mergeRemote(pulled) {
   for (const name of SCALARS) {
     const doc = (pulled[name] || [])[0];
     if (!doc) continue;
-    const merged = mergeScalar(s[name], doc);
+    const merged = mergePulledScalar(s[name], doc, shadow?.[name]);
     if (merged === s[name]) continue;
     next[name] = merged;
     touched += 1;

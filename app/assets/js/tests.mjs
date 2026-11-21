@@ -26,7 +26,8 @@ import { latestOnly } from '../../core/async.js';
 import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
 import {
-  stableStringify, diffCollection, diffScalar, mergeDocs, mergeScalar, nextCursor,
+  stableStringify, diffCollection, diffScalar, mergeDocs, mergeScalar, nextCursor, pendingIds,
+  mergePulled, mergePulledScalar,
 } from '../../core/sync.js';
 import {
   MAX_LIMIT_MIN, MAX_COMMIT_SEC, limitMinutes, usedSeconds, isSpent, spentSites, msUntilReset,
@@ -1124,6 +1125,60 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(mergeScalar(a, { name: 'Other', updatedAt: 9 }).name, 'Other');
     eq(mergeScalar({ name: 'New', updatedAt: 50 }, { name: 'Old', updatedAt: 9 }).name, 'New');
     eq(mergeScalar({ name: 'A', updatedAt: 5 }, { name: 'B', updatedAt: 5 }).name, 'B'); // tie → remote
+  });
+  test('mergeDocs lww: an unpushed local edit survives a newer remote', () => {
+    const local = [{ id: 't1', title: 'mine, edited', updatedAt: 100 }];
+    const out = mergeDocs(local, [{ id: 't1', title: 'theirs', updatedAt: 900 }], 'lww', {
+      protect: new Set(['t1']),
+    });
+    eq(out.arr, local);
+    eq(out.updated, 0);
+  });
+  test('mergeDocs lww: an unpushed local edit survives a remote tombstone', () => {
+    const local = [{ id: 't1', title: 'mine', updatedAt: 100 }];
+    const out = mergeDocs(local, [{ id: 't1', deleted: true, updatedAt: 900 }], 'lww', {
+      protect: new Set(['t1']),
+    });
+    eq(out.arr, local);
+    eq(out.deleted, 0);
+  });
+  test('mergeScalar keeps a locally edited slice when asked to protect it', () => {
+    const local = { name: 'mine', updatedAt: 100 };
+    eq(mergeScalar(local, { name: 'theirs', updatedAt: 900 }, { protect: true }), local);
+  });
+  test('pendingIds only names entities the shadow already knew', () => {
+    const local = [{ id: 't1', title: 'A' }, { id: 't2', title: 'B' }];
+    eq([...pendingIds(local, null)], []);                                    // fresh device: adopt the cloud
+    eq([...pendingIds(local, { t1: { id: 't1', title: 'A' } })], ['t2']);     // t2 is new here
+    eq([...pendingIds(local, { t1: { id: 't1', title: 'old' } })], ['t1', 't2']); // t1 edited since the push
+  });
+  test('mergePulled protects an unpushed edit, but a fresh device adopts the cloud', () => {
+    const local = [{ id: 't1', title: 'mine, edited' }];
+    const shadow = { t1: { id: 't1', title: 'mine' } };
+    const out = mergePulled(local, [{ id: 't1', title: 'theirs', updatedAt: 900 }], 'lww', shadow);
+    eq(out.arr, local);
+    eq(out.updated, 0);
+
+    const fresh = mergePulled(local, [{ id: 't1', title: 'theirs', updatedAt: 900 }], 'lww', null);
+    eq(fresh.arr[0].title, 'theirs');
+    eq(fresh.updated, 1);
+  });
+  test('mergePulled adopts the cloud once the local copy matches the shadow', () => {
+    const local = [{ id: 't1', title: 'mine' }];
+    const out = mergePulled(
+      local,
+      [{ id: 't1', title: 'theirs', updatedAt: 900 }],
+      'lww',
+      { t1: { id: 't1', title: 'mine' } });
+    eq(out.arr[0].title, 'theirs');
+    eq(out.updated, 1);
+  });
+  test('mergePulledScalar protects an unpushed slice, but adopts on a fresh device', () => {
+    const local = { name: 'mine' };
+    const remote = { name: 'cloud', updatedAt: 900 };
+    eq(mergePulledScalar(local, remote, { name: 'theirs' }), local);
+    eq(mergePulledScalar(local, remote, { name: 'mine' }).name, 'cloud');
+    eq(mergePulledScalar(local, remote, null).name, 'cloud');
   });
   test('nextCursor advances to the largest updatedAt seen', () => {
     eq(nextCursor(10, [{ updatedAt: 3 }, { updatedAt: 42 }]), 42);

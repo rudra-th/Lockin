@@ -52,14 +52,29 @@ export function diffScalar(current, shadow) {
 }
 
 /**
+ * Ids the local store has changed since its last successful push: the
+ * complement of "what the cloud last showed us". A missing shadow means this
+ * device has never pushed, so nothing is pending and the cloud may seed it.
+ */
+export function pendingIds(current, shadow) {
+  if (!shadow) return new Set();
+  return new Set(diffCollection(current, shadow).upserts.map((e) => e.id));
+}
+
+/**
  * Merge remote docs into a local array.
  * 'append' (sessions): union by id — history is immutable, a local
  * copy is never overwritten.
  * 'lww' (tasks, schedules): the newest updatedAt wins; a tie with differing
  * content goes to the remote copy. A tombstone (`deleted: true`) removes the
  * local copy unless the local copy was edited after the tombstone.
+ *
+ * `protect` is a set of ids the local store has changed since its last
+ * successful push. They are left exactly as they are — including against a
+ * newer remote edit or a tombstone — because the local copy has no stamp
+ * yet, and overwriting it would lose the edit for good.
  */
-export function mergeDocs(localArr, remoteDocs, mode) {
+export function mergeDocs(localArr, remoteDocs, mode, { protect } = {}) {
   const arr = (localArr || []).slice();
   const byId = new Map(arr.map((e) => [e.id, e]));
   let added = 0;
@@ -67,6 +82,7 @@ export function mergeDocs(localArr, remoteDocs, mode) {
   let deleted = 0;
   for (const doc of remoteDocs || []) {
     if (!doc || !doc.id) continue;
+    if (protect && protect.has(doc.id)) continue;
     const local = byId.get(doc.id);
     if (mode === 'append') {
       if (!local) {
@@ -101,9 +117,11 @@ export function mergeDocs(localArr, remoteDocs, mode) {
   return { arr, added, updated, deleted };
 }
 
-/** Last-write-wins for a scalar slice; identical content never churns. */
-export function mergeScalar(local, remote) {
+/** Last-write-wins for a scalar slice; identical content never churns.
+ *  `protect` keeps a locally edited slice that has not been pushed yet. */
+export function mergeScalar(local, remote, { protect = false } = {}) {
   if (!remote) return local;
+  if (protect) return local;
   if (sameContent(local, remote)) return local;
   const localAt = local?.updatedAt || 0;
   const remoteAt = remote.updatedAt || 0;
@@ -118,4 +136,19 @@ export function nextCursor(cursor, docs) {
     if (at > next) next = at;
   }
   return next;
+}
+
+/**
+ * The pull-side entry point: merge remote docs while protecting whatever the
+ * local store changed since its last push. `shadow` is what the cloud last
+ * showed us — the engine passes its own, so the decision lives here instead of
+ * being re-derived (and mis-derived) at the call site.
+ */
+export function mergePulled(localArr, remoteDocs, mode, shadow) {
+  return mergeDocs(localArr, remoteDocs, mode, { protect: pendingIds(localArr, shadow) });
+}
+
+/** mergeScalar for the pull path, with the same protection rule. */
+export function mergePulledScalar(local, remote, shadow) {
+  return mergeScalar(local, remote, { protect: Boolean(shadow) && diffScalar(local, shadow) });
 }
