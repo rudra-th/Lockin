@@ -15,7 +15,7 @@ import { Store, SETTINGS_DEFAULTS } from './store.js';
 import {
   slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, addDays, daysUntil,
   sessionDay,
-  freeExit, blockSessionMin, completedRoundMinutes, sessionEnd, parseHM, toHM, spanMin,
+  freeExit, blockSessionMin, completedRoundMinutes, sessionEnd, resumeWindow, remainingSec, parseHM, toHM, spanMin,
   afterRound, chainMinutes, pomoConfig, pruneSessions,
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
@@ -560,6 +560,38 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(out.discarded, false);
     eq(out.writeRecord, false);
     eq(out.minutes, 25); // round 1 already banked
+  });
+  test('a paused timed session holds its remaining time', () => {
+    const start = 1_000_000;
+    const end = start + 25 * 60000;
+    const pausedAt = start + 10 * 60000;
+    /* The clock is frozen at the pause instant, not the wall clock. */
+    eq(remainingSec(end, pausedAt, pausedAt + 9 * 60000), 900);
+    eq(remainingSec(end, 0, start + 5 * 60000), 1200);
+  });
+  test('resuming shifts the window by the pause, never the count', () => {
+    const start = 1_000_000;
+    const end = start + 25 * 60000;
+    const pausedAt = start + 10 * 60000;
+    const now = pausedAt + 4 * 60000; // a four-minute pause
+    const out = resumeWindow({ startedAt: start, plannedEnd: end, pausedAt, now });
+    eq(out.pausedAt, 0);
+    eq(out.startedAt, start + 4 * 60000);
+    eq(out.plannedEnd, end + 4 * 60000);
+    /* Remaining is unchanged: the pause neither earned nor spent time. */
+    eq(remainingSec(end, pausedAt, now), remainingSec(out.plannedEnd, 0, now));
+  });
+  test('resumeWindow tolerates a missing or backwards pause', () => {
+    const start = 1_000_000;
+    const end = start + 25 * 60000;
+    const straight = resumeWindow({ startedAt: start, plannedEnd: end, pausedAt: 0, now: start + 60000 });
+    eq(straight.startedAt, start);
+    eq(straight.plannedEnd, end);
+    eq(straight.pausedAt, 0);
+    /* A clock set back mid-pause never shortens the session. */
+    const skew = resumeWindow({ startedAt: start, plannedEnd: end, pausedAt: start + 60000, now: start });
+    eq(skew.startedAt, start);
+    eq(skew.plannedEnd, end);
   });
   test('a round opens a break unless it was the last one', () => {
     eq(afterRound({ rounds: 3, roundIdx: 1, breakMin: 5 }), { done: false, round: 2, breakMin: 5 });

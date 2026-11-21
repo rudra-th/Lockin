@@ -926,6 +926,22 @@ function render(host, params = {}) {
 function mount(host, params) {
   cleanups = [];
   render(host, params);
+
+  /* The home exam line opens the profile sheet directly. The flag is stripped
+     from the URL before the sheet paints, so a repaint or a back-and-forward
+     never reopens it over an edit in progress. */
+  if (params.profile) {
+    history.replaceState(null, '', '#/settings');
+    /* One task later, so the router's own heading focus has landed first and
+       the sheet owns focus rather than the screen behind it. */
+    setTimeout(() => {
+      if (Router.parse().path !== '/settings') return;
+      openProfile(() => {
+        host.textContent = '';
+        render(host, {});
+      });
+    }, 0);
+  }
 }
 
 function unmount() {

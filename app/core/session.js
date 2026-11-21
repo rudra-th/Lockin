@@ -26,6 +26,35 @@ export function pruneSessions(sessions, now = Date.now()) {
 /** Hold this long on the end control to leave a running session. */
 export const END_HOLD_MS = 1400;
 
+/**
+ * Seconds left on a timed session, frozen while it is paused.
+ *
+ * `pausedAt` is the instant the clock stopped, or 0 while running. Reading the
+ * wall clock during a pause would drain a session the user deliberately
+ * stopped; reading the pause instant keeps the number exactly where they left
+ * it, including after a reload.
+ */
+export function remainingSec(plannedEnd, pausedAt = 0, now = Date.now()) {
+  const end = Number(plannedEnd);
+  if (!Number.isFinite(end)) return 0;
+  const at = Number(pausedAt) > 0 ? Number(pausedAt) : Number(now) || 0;
+  return Math.max(0, (end - at) / 1000);
+}
+
+/**
+ * Resuming a paused timed session shifts the whole window forward by the
+ * length of the pause, so `startedAt` and `plannedEnd` stay the same distance
+ * apart and no second is gained or lost. A missing pause or a clock set back
+ * mid-pause leaves the window untouched.
+ */
+export function resumeWindow({ startedAt = 0, plannedEnd = 0, pausedAt = 0, now = 0 } = {}) {
+  const start = Number(startedAt) || 0;
+  const end = Number(plannedEnd) || 0;
+  const paused = Number(pausedAt) || 0;
+  const shift = paused > 0 ? Math.max(0, (Number(now) || 0) - paused) : 0;
+  return { startedAt: start + shift, plannedEnd: end + shift, pausedAt: 0 };
+}
+
 export function freeExit(elapsedSec, freeSec = FREE_EXIT_SEC) {
   return Number(elapsedSec) < Number(freeSec);
 }

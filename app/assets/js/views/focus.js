@@ -8,9 +8,10 @@ import { Router } from '../router.js';
 import {
   el, fmtClock, fmtWatch, fmtMin, todayKey, sessionDay, clockLabel, FREE_EXIT_SEC, END_HOLD_MS,
   blockSessionMin, spanMin, occurrenceOn, parseKey, sessionEnd, afterRound, chainMinutes,
+  remainingSec, resumeWindow,
 } from '../util.js';
 import { svg } from '../icons.js';
-import { closeSheet, hint, goalMeter, updateGoalMeter } from '../ui.js';
+import { closeSheet, openSheet, hint, goalMeter, updateGoalMeter } from '../ui.js';
 import { openShareSheet } from '../share.js';
 import {
   isNative, pushBlockingWindows, strictStatus, startStrictMode, stopStrictMode,
@@ -25,6 +26,12 @@ let wakeSentinel = null;
 let currentSessId = null;
 let lastPhase = null;           // last phase painted, for focus-on-change
 let lastWasPainted = false;     // has renderHost drawn at least once?
+/* False while this tab mirrors a session another tab owns. A follower never
+   writes a record; it promotes only when the owner goes quiet. */
+let sessionOwner = true;
+/* Written into every snapshot so tabs can tell their own writes from another
+   tab's. Last write wins; the loser demotes to follower. */
+const tabToken = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
 /* Strict kiosk: armed per session, released on every way out. The flags are
    module-level so the dock and the visibility guard agree with native. */
@@ -44,6 +51,7 @@ const Session = {
   watchStart: 0,                 // stopwatch: wall clock of the very first Start
   savedMs: 0,                    // stopwatch: banked ms across pauses
   pauseCount: 0,
+  pausedAt: 0,                   // timed session: the instant the clock stopped
   lastSnapAt: 0,                 // watchdog: written every ~15s so reloads keep the truth
 };
 
@@ -56,7 +64,8 @@ function snapshot() {
       phase: Session.phase, cfg: Session.cfg, startedAt: Session.startedAt,
       plannedEnd: Session.plannedEnd, roundIdx: Session.roundIdx, breakKind: Session.breakKind,
       watchStart: Session.watchStart, savedMs: Session.savedMs,
-      pauseCount: Session.pauseCount, lastSnapAt: Date.now(),
+      pauseCount: Session.pauseCount, pausedAt: Session.pausedAt, lastSnapAt: Date.now(),
+      writer: tabToken,
     };
   });
   Session.lastSnapAt = Date.now();
@@ -84,9 +93,23 @@ export function resumeFromSnapshot() {
   Session.watchStart = snap.watchStart || snap.startedAt;
   Session.savedMs = snap.savedMs || 0;
   Session.pauseCount = snap.pauseCount || 0;
+  Session.pausedAt = snap.pausedAt || 0;
   Session.lastSnapAt = snap.lastSnapAt || Date.now();
-  if (snap.phase === 'armed') Session.phase = 'idle'; // an intention doesn't survive a reload
-  if (['running', 'break'].includes(Session.phase)) startTick(); // live phases tick again after reload
+  if (snap.phase === 'armed') {
+    /* An intention is not a session: a reload or a return to Focus starts
+       from setup, and the stale snapshot is cleared so no surface believes
+       a session is armed. */
+    Session.phase = 'idle';
+    clearSnapshot();
+  } else {
+    /* A restored snapshot may still belong to another open tab. Claim it
+       only after a minute of silence (tick promotes), or the moment the user
+       touches a control here. */
+    sessionOwner = false;
+  }
+  /* Every live phase keeps a ticker: running and break to advance, paused so
+     a follower can notice a vanished owner and take the wheel. */
+  if (['running', 'paused', 'break'].includes(Session.phase)) startTick();
   if (['running', 'paused', 'break'].includes(Session.phase) && kioskOn()) armKiosk();
 }
 
@@ -163,7 +186,13 @@ function kioskDock() {
 function sessionElapsedSec() {
   if (Session.cfg?.mode === 'stop') return stopSeconds();
   const banked = Math.max(0, Session.roundIdx - 1) * (Session.cfg?.min || 0) * 60;
-  return banked + Math.max(0, (Date.now() - Session.startedAt) / 1000);
+  return banked + timedElapsedMs() / 1000;
+}
+
+/** Wall clock since the round began, frozen at the pause instant. */
+function timedElapsedMs() {
+  const at = Session.pausedAt > 0 ? Session.pausedAt : Date.now();
+  return Math.max(0, at - Session.startedAt);
 }
 
 /* The first seconds are an accident window, not a decision. */
@@ -180,44 +209,75 @@ function onVisibility() {
 
 document.addEventListener('visibilitychange', onVisibility);
 
+/* A hold is a gesture made while looking at the screen. Losing the window
+   mid-hold (a call, a notification shade, another tab) cancels every one of
+   them, so a hold can never complete behind the user's back. */
+const liveHolds = new Set();
+
+function cancelLiveHolds() {
+  for (const fn of [...liveHolds]) {
+    try { fn(); } catch (_) { /* one bad cancel must not strand the rest */ }
+  }
+}
+
+addEventListener('blur', cancelLiveHolds);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cancelLiveHolds();
+});
+
 /* ---------- take-over: wake lock + notifications ----------
    No forced OS fullscreen: the session is already a full-bleed app screen,
    and yanking the browser chrome away is what made the app "disappear".
    The chrome stays put; only the screen is kept awake. */
 
+/** One wake lock, re-acquired whenever Android releases it (a glance at
+    another app, a notification, a hidden tab). The system fires `release`
+    when it takes the lock back, so the next visible moment can ask again. */
+async function holdWake() {
+  if (!('wakeLock' in navigator) || !Store.state.settings.wakelock) return;
+  if (wakeSentinel && !wakeSentinel.released) return;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    wakeSentinel = sentinel;
+    sentinel.addEventListener?.('release', () => {
+      if (wakeSentinel === sentinel) wakeSentinel = null;
+    });
+  } catch (_) { /* the wake lock is a bonus — losing it never interrupts the session */ }
+}
+
 async function takeOver() {
-  if ('wakeLock' in navigator && Store.state.settings.wakelock) {
-    try { wakeSentinel = await navigator.wakeLock.request('screen'); } catch (_) { /* the wake lock is a bonus — losing it never interrupts the session */ }
-  }
+  await holdWake();
   if (Store.state.settings.notifs && 'Notification' in window && Notification.permission === 'default') {
     try { Notification.requestPermission(); } catch (_) { /* the prompt itself is the ask; a failure stays silent */ }
   }
 }
 
-function wakeAlive() {
-  if (Session.phase === 'running' && 'wakeLock' in navigator && Store.state.settings.wakelock && !wakeSentinel) {
-    navigator.wakeLock.request('screen').then((s) => { wakeSentinel = s; }).catch(() => {});
-  }
+async function wakeAlive() {
+  if (!['running', 'break'].includes(Session.phase)) return;
+  await holdWake();
 }
 
 async function releaseAll() {
-  try { if (wakeSentinel) await wakeSentinel.release(); } catch (_) { /* an already-released sentinel is fine */ }
+  const sentinel = wakeSentinel;
   wakeSentinel = null;
+  try { if (sentinel) await sentinel.release(); } catch (_) { /* an already-released sentinel is fine */ }
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && Session.phase === 'running') wakeAlive();
+  if (document.visibilityState === 'visible') wakeAlive();
 });
 
 /* ---------- session lifecycle ---------- */
 
 function begin() {
   currentSessId = uid('ss');
+  sessionOwner = true;
   Session.phase = 'running';
   Session.startedAt = Date.now();
   Session.watchStart = Session.startedAt;
   Session.savedMs = 0;
   Session.pauseCount = 0;
+  Session.pausedAt = 0;
   Session.roundIdx = 1;
   if (Session.cfg.mode === 'stop') {
     Session.plannedEnd = Infinity; // the stopwatch has no planned end
@@ -236,6 +296,7 @@ function begin() {
 
 function pauseStop() {
   if (Session.cfg?.mode !== 'stop') return;
+  sessionOwner = true;
   Session.savedMs += Date.now() - Session.startedAt;
   Session.pauseCount += 1;
   Session.phase = 'paused';
@@ -246,6 +307,7 @@ function pauseStop() {
 
 function resumeStop() {
   if (Session.cfg?.mode !== 'stop') return;
+  sessionOwner = true;
   Session.startedAt = Date.now(); // elapsed continues from the bank
   Session.phase = 'running';
   snapshot();
@@ -259,16 +321,82 @@ function stopSeconds() {
   return Math.round(elapsedMs() / 1000);
 }
 
+/* ---------- timed pause ----------
+   A knock at the door should cost the pause, not the round. The window is
+   frozen at the pause instant and shifted forward on resume, so the count,
+   the ring and the record all agree afterwards. Strict sessions keep no
+   pause: the phone stays blocked until the round ends, and an escape hatch
+   would turn the kiosk into a trap. */
+
+function pauseTimer() {
+  if (Session.phase !== 'running' || Session.cfg?.mode === 'stop' || Session.cfg?.strict) return;
+  sessionOwner = true;
+  Session.pausedAt = Date.now();
+  Session.pauseCount += 1;
+  Session.phase = 'paused';
+  clearInterval(timer);
+  timer = null;
+  releaseAll();
+  snapshot();
+  renderHost();
+}
+
+function resumeTimer() {
+  if (Session.phase !== 'paused' || Session.cfg?.mode === 'stop') return;
+  sessionOwner = true;
+  const win = resumeWindow({
+    startedAt: Session.startedAt,
+    plannedEnd: Session.plannedEnd,
+    pausedAt: Session.pausedAt,
+    now: Date.now(),
+  });
+  Session.startedAt = win.startedAt;
+  Session.plannedEnd = win.plannedEnd;
+  Session.pausedAt = 0;
+  Session.phase = 'running';
+  snapshot();
+  takeOver();
+  startTick();
+  renderHost();
+  if (!kioskArmed) armKiosk();
+}
+
 function startTick() {
   clearInterval(timer);
   timer = setInterval(tick, 500);
 }
 
 function tick() {
+  if (!sessionOwner) {
+    /* The owning tab writes a snapshot every ~15 seconds. A minute of
+       silence means it is gone — this tab claims the session (stamping its
+       own token) instead of leaving it frozen forever. Reading the store's
+       stamp, not this tab's, is what keeps a second follower from claiming
+       at the same moment. */
+    const stamp = Number(Store.state.session?.lastSnapAt) || 0;
+    if (Date.now() - stamp > 60000) {
+      sessionOwner = true;
+      snapshot();
+    } else {
+      drawClock();
+      return;
+    }
+  } else {
+    /* Another tab claimed the session by writing a newer token. Follow it. */
+    const writer = Store.state.session?.writer;
+    if (writer && writer !== tabToken) {
+      sessionOwner = false;
+      if (mirrorSnapshot(Store.state.session)) renderHost();
+      return;
+    }
+  }
   if (Session.phase !== 'running' && Session.phase !== 'break') return;
+  /* A live session writes a heartbeat so a second tab can tell the owner is
+     alive, and so a reload lands inside the same minute rather than an hour
+     ago. Same cadence as the stopwatch. */
+  if (Date.now() - Session.lastSnapAt > 15000) snapshot();
   if (Session.cfg?.mode === 'stop') {
-    // stopwatch: no scheduled end — just keep the truth written every ~15s
-    if (Date.now() - Session.lastSnapAt > 15000) snapshot();
+    // stopwatch: no scheduled end — the heartbeat above keeps the truth
   } else if (Date.now() >= Session.plannedEnd) {
     if (Session.phase === 'running') completeRound();
     else finishBreak();
@@ -277,7 +405,7 @@ function tick() {
 }
 
 function remaining() {
-  return Math.max(0, (Session.plannedEnd - Date.now()) / 1000);
+  return remainingSec(Session.plannedEnd, Session.pausedAt);
 }
 
 /** stopwatch ms banked right now (pauses excluded) */
@@ -336,6 +464,7 @@ function recordEarlyEnd(taskIds, start) {
 function startBreak(min) {
   Session.phase = 'break';
   Session.breakKind = min;
+  Session.pausedAt = 0;
   Session.startedAt = Date.now();
   Session.plannedEnd = Date.now() + min * 60000;
   snapshot();
@@ -347,6 +476,7 @@ function finishBreak() {
   if (Session.roundIdx < Session.cfg.rounds) {
     Session.phase = 'running';
     Session.breakKind = null;
+    Session.pausedAt = 0;
     Session.startedAt = Date.now();
     Session.plannedEnd = Session.startedAt + Session.cfg.min * 60000;
     currentSessId = uid('ss');
@@ -360,6 +490,10 @@ function finishBreak() {
 }
 
 function finish(finished, opts = {}) {
+  sessionOwner = true;
+  /* Claim the session before writing its record, so a tab that was mirroring
+     does not look like an impostor mid-finish and the owner steps aside. */
+  if (['running', 'paused', 'break'].includes(Session.phase)) snapshot();
   const stopMode = Session.cfg?.mode === 'stop';
   const secs = stopMode ? stopSeconds() : null;
   const outcome = sessionEnd({
@@ -371,7 +505,7 @@ function finish(finished, opts = {}) {
        minutes as a focus record; completed rounds are already banked. */
     breakEnd: !!opts.skipSegment || Session.phase === 'break',
     seconds: secs || 0,
-    elapsedMs: Session.startedAt ? Date.now() - Session.startedAt : 0,
+    elapsedMs: Session.startedAt ? timedElapsedMs() : 0,
     minPerRound: Session.cfg?.min,
     roundIdx: Session.roundIdx,
   });
@@ -405,6 +539,7 @@ function finish(finished, opts = {}) {
     goal: Store.goalToday(),
   };
   Session.phase = finished ? 'done' : 'aborted';
+  Session.pausedAt = 0;
   clearSnapshot();
   if (!outcome.discarded) sessionSound.end();
   if (finished) notify('Session done. Minutes banked.');
@@ -952,6 +1087,12 @@ function armedScreen() {
       ev.preventDefault();
       holdStart(ev);
     },
+    /* A screen reader activates with a click, not a held pointer. Holding
+       would be impossible there, so assistive activation gets one clear
+       confirmation instead of a gesture it cannot perform. */
+    onclick: (ev) => {
+      if (ev.detail === 0) startConfirm();
+    },
   }, ring, lock);
 
   const note = el('div', { class: 'muted' }, 'Hold until the ring closes');
@@ -977,8 +1118,10 @@ function armedScreen() {
   function holdStart(ev) {
     ev.preventDefault();
     takeOver(); // latch wake lock + notification permission while the gesture is live
+    cancelLiveHolds(); // a second finger or a stray key must not stack holds
     haptic(8);
     t0 = performance.now();
+    liveHolds.add(holdCancel);
     const step = (now) => {
       const p = (now - t0) / HOLD_MS;
       progress(p);
@@ -1003,10 +1146,25 @@ function armedScreen() {
   }
 
   function holdCancel() {
+    liveHolds.delete(holdCancel);
     cancelAnimationFrame(raf);
     progress(0);
     btn.removeEventListener('pointerup', holdCancel);
     btn.removeEventListener('pointercancel', holdCancel);
+    btn.removeEventListener('keyup', holdCancel);
+    btn.removeEventListener('blur', holdCancel);
+  }
+
+  function startConfirm() {
+    progress(0);
+    openSheet('Start the session?', (close) => [
+      el('p', { class: 'muted', style: 'margin:0 4px 14px' },
+        `${Session.cfg.mode === 'stop' ? 'The stopwatch begins' : `${Session.cfg.min} minutes begin`} when you tap Start.`),
+      el('button', {
+        class: 'btn btn-primary btn-block', type: 'button',
+        onclick: () => { close(); begin(); },
+      }, svg('play', 17), 'Start session'),
+    ]);
   }
 
   const strictRules = Session.cfg.strict
@@ -1049,7 +1207,7 @@ function armedScreen() {
     el('div', { class: 'holdwrap armed-hold' }, btn, note),
     el('button', {
       class: 'btn btn-ghost', style: 'margin-top:10px',
-      onclick: () => { Session.phase = 'idle'; renderHost(); },
+      onclick: () => { Session.phase = 'idle'; clearSnapshot(); renderHost(); },
     }, 'Not yet'),
   );
 }
@@ -1063,9 +1221,13 @@ function dailyTarget() {
   if (Session.phase === 'running') {
     live = Session.cfg?.mode === 'stop'
       ? elapsedMs() / 60000
-      : (Date.now() - Session.startedAt) / 60000;
-  } else if (Session.phase === 'paused' && Session.cfg?.mode === 'stop') {
-    live = elapsedMs() / 60000;
+      : timedElapsedMs() / 60000;
+  } else if (Session.phase === 'paused') {
+    /* A paused timed round keeps what it already did; a paused stopwatch
+       keeps every second up to the pause. */
+    live = Session.cfg?.mode === 'stop'
+      ? elapsedMs() / 60000
+      : timedElapsedMs() / 60000;
   }
   live = Math.max(0, live);
   return { banked, live, total: banked + live, goal: Store.goalToday() };
@@ -1145,8 +1307,32 @@ function quitButton() {
       ev.preventDefault();
       startQuitHold(ev);
     },
+    /* Assistive activation cannot hold: offer the same decision as one
+       confirmation, with the cost spelled out before it is taken. */
+    onclick: (ev) => {
+      if (ev.detail === 0) endConfirm(forfeits);
+    },
   }, svg('check', 15), el('span', {}, forfeits ? 'End — hold longer' : 'End — hold'));
   return b;
+}
+
+function endConfirm(forfeits) {
+  const breakNow = Session.phase === 'break';
+  const free = freeNow();
+  const line = free
+    ? 'Nothing has been banked yet — ending now writes nothing.'
+    : breakNow
+      ? 'This ends the session. Rounds already finished stay banked.'
+      : forfeits
+        ? 'This forfeits the round in progress. Rounds already finished stay banked.'
+        : 'This ends the session. The minutes you already studied stay yours.';
+  openSheet('End the session?', (close) => [
+    el('p', { class: 'muted', style: 'margin:0 4px 14px' }, line),
+    el('button', {
+      class: 'btn btn-primary btn-block', type: 'button',
+      onclick: () => { close(); abandon(); },
+    }, svg('check', 17), 'End session'),
+  ]);
 }
 
 /* The first seconds of a chip-start are the accident window made visible:
@@ -1188,7 +1374,14 @@ function runningScreen() {
       note: Session.cfg.strict ? `${note} · strict: ending forfeits this round` : note,
     }),
     kioskDock(),
-    el('footer', { class: 'sess-foot' }, quitButton())
+    el('footer', { class: 'sess-foot' },
+      Session.cfg.strict
+        ? quitButton()
+        : el('div', { class: 'sess-foot-split' },
+            el('button', { class: 'btn btn-primary', onclick: pauseTimer }, svg('pause', 15), 'Pause'),
+            quitButton()
+          )
+    )
   );
 }
 
@@ -1219,18 +1412,22 @@ function stopRunningScreen() {
 }
 
 function pausedScreen() {
+  const stop = Session.cfg?.mode === 'stop';
   return el('div', { class: 'session is-paused' },
     sessionChrome('Paused'),
     sessionCore({
       label: 'Paused',
       note: `Paused on the second. ${Session.pauseCount} pause${Session.pauseCount === 1 ? '' : 's'} so far.`,
-      clockClass: 'stopwatch is-muted',
+      clockClass: stop ? 'stopwatch is-muted' : 'is-muted',
       breathe: true,
     }),
     kioskDock(),
     el('footer', { class: 'sess-foot sess-foot-split' },
-      el('button', { class: 'btn btn-primary', onclick: resumeStop }, svg('play', 15), 'Resume'),
-      el('button', { class: 'btn btn-subtle', onclick: () => finish(true) }, svg('check', 15), 'Finish')
+      el('button', { class: 'btn btn-primary', onclick: stop ? resumeStop : resumeTimer },
+        svg('play', 15), 'Resume'),
+      stop
+        ? el('button', { class: 'btn btn-subtle', onclick: () => finish(true) }, svg('check', 15), 'Finish')
+        : quitButton()
     )
   );
 }
@@ -1253,6 +1450,7 @@ function startQuitHold(ev) {
   if (btn._cancelHold) btn._cancelHold();
 
   const cancel = () => {
+    liveHolds.delete(cancel);
     cancelAnimationFrame(raf);
     btn.style.filter = '';
     delete btn.dataset.holding;
@@ -1263,6 +1461,7 @@ function startQuitHold(ev) {
     if (btn._cancelHold === cancel) btn._cancelHold = null;
   };
   btn._cancelHold = cancel;
+  liveHolds.add(cancel);
 
   const step = (now) => {
     if (!document.contains(btn)) { cancel(); return; }
@@ -1394,7 +1593,7 @@ function drawClock() {
   if (fill && Session.cfg?.mode !== 'stop' && Session.phase === 'running') {
     /* Wall-clock truth: a reload mid-session draws the ring where it belongs. */
     const total = Math.max(1, (Session.cfg?.min || 0) * 60000);
-    const elapsed = Math.max(0, Math.min(total, Date.now() - Session.startedAt));
+    const elapsed = Math.max(0, Math.min(total, timedElapsedMs()));
     fill.style.strokeDashoffset = String(RING_CIRC * (elapsed / total));
     wrap.classList.toggle('is-tense', remaining() < 60);
   }
@@ -1405,14 +1604,11 @@ function drawClock() {
 /* ---------- mounting ---------- */
 
 /**
- * A second tab may own a live newer session (store.js adopts its writes).
- * This tab only adopts the engine when IT isn't the driver — one engine
- * per store, the fresher module view wins the screen.
+ * Copy a stored live session into this module's engine. Every field the
+ * timing depends on travels, including `pausedAt`, so a mirror shows the
+ * same frozen second the owner does.
  */
-function adoptForeignSession() {
-  if (['running', 'break', 'paused'].includes(Session.phase)) return; // driver already
-  const snap = Store.state.session;
-  if (!snap || !['running', 'break', 'paused'].includes(snap.phase)) return;
+function applySnapshot(snap) {
   Session.phase = snap.phase;
   Session.cfg = snap.cfg;
   Session.startedAt = snap.startedAt;
@@ -1422,17 +1618,99 @@ function adoptForeignSession() {
   Session.watchStart = snap.watchStart || snap.startedAt;
   Session.savedMs = snap.savedMs || 0;
   Session.pauseCount = snap.pauseCount || 0;
+  Session.pausedAt = snap.pausedAt || 0;
   Session.lastSnapAt = snap.lastSnapAt || Date.now();
-  if (Session.phase === 'running') startTick();
+}
+
+/**
+ * A second tab may own a live newer session (store.js adopts its writes).
+ * This tab only adopts the engine when IT isn't the driver — one engine per
+ * store, the fresher module view wins the screen. Returns true when an
+ * adoption happened, so the caller can repaint.
+ */
+function adoptForeignSession() {
+  if (['armed', 'running', 'break', 'paused'].includes(Session.phase)) return false; // driver already
+  const snap = Store.state.session;
+  if (!snap || !['running', 'break', 'paused'].includes(snap.phase)) return false;
+  applySnapshot(snap);
+  sessionOwner = false;
+  /* The ticker also runs while paused: it is how a follower notices that
+     the owner has gone away and promotes itself. */
+  startTick();
+  if (kioskOn() && Session.phase !== 'break') armKiosk();
+  return true;
+}
+
+/** True when the store snapshot changes what this follower should show. */
+function mirrorSnapshot(snap) {
+  const changed = snap.phase !== Session.phase
+    || snap.phase === 'paused' && (snap.pausedAt || 0) !== Session.pausedAt;
+  applySnapshot(snap);
+  if (!timer) startTick();
+  if (changed && kioskOn() && snap.phase !== 'break') armKiosk();
+  return changed;
+}
+
+/**
+ * Stop this tab's engine without writing a record: the session belongs to
+ * another tab, or that tab ended it. Leaving nothing behind keeps one
+ * session from becoming two records.
+ */
+function releaseEngine() {
+  clearInterval(timer);
+  timer = null;
+  releaseKiosk();
+  releaseAll();
+  Session.phase = 'idle';
+  Session.lastDone = null;
+  Session.pausedAt = 0;
+  renderHost();
+}
+
+function onForeignChange() {
+  if (Router.parse().path !== '/focus') return;
+  const snap = Store.state.session;
+
+  if (sessionOwner) {
+    const live = ['running', 'break', 'paused'].includes(Session.phase);
+    /* Another tab ended this session, or claimed it with a newer token.
+       Yield without touching the store — the other tab is the truth. */
+    if (live && !snap) {
+      releaseEngine();
+      return;
+    }
+    if (live && snap.writer && snap.writer !== tabToken) {
+      sessionOwner = false;
+      if (mirrorSnapshot(snap)) renderHost();
+      return;
+    }
+    /* An idle tab may pick up a session that started elsewhere. */
+    if (adoptForeignSession()) renderHost();
+    return;
+  }
+
+  if (!snap || !['running', 'break', 'paused'].includes(snap.phase)) {
+    releaseEngine();
+    return;
+  }
+  if (mirrorSnapshot(snap)) renderHost();
 }
 
 function mount() {
+  /* A result screen belongs to the visit that produced it. Coming back to
+     Focus starts clean instead of replaying an old outcome. */
+  if (['done', 'aborted'].includes(Session.phase)) {
+    Session.phase = 'idle';
+    Session.lastDone = null;
+  }
   resumeFromSnapshot();
   adoptForeignSession();
+  document.addEventListener('lockin:changed', onForeignChange);
   renderHost();
 }
 
 function unmount() {
+  document.removeEventListener('lockin:changed', onForeignChange);
   document.body.dataset.mode = '';
   document.querySelectorAll('body > .session').forEach((n) => n.remove());
   document.getElementById('leftveil')?.remove();

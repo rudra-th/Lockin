@@ -81,7 +81,7 @@ function topBar() {
   const exam = el('button', {
     class: `home-exam-line${p.exam || p.examDate ? '' : ' is-empty'}`,
     type: 'button',
-    onclick: () => Router.go('/settings?section=study'),
+    onclick: () => Router.go('/settings?profile=1'),
     'aria-label': 'Exam countdown — edit in Settings',
   });
 

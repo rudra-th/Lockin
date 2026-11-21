@@ -31,7 +31,9 @@ try {
 let timer = 0;
 let overlay = null;
 let lastFocus = null;
-let escHandler = null;
+let keyHandler = null;
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /* ---------- sound ---------- */
 
@@ -73,7 +75,7 @@ export function dismissAlarm() {
 }
 
 function closeAlarm() {
-  if (escHandler) { removeEventListener('keydown', escHandler); escHandler = null; }
+  if (keyHandler) { removeEventListener('keydown', keyHandler); keyHandler = null; }
   if (!overlay) return;
   const node = overlay;
   overlay = null;
@@ -137,8 +139,28 @@ function ringStart(ev) {
     onclick: (e) => { if (e.target === overlay) closeAlarm(); },
   }, card);
   document.body.append(overlay);
-  escHandler = (e) => { if (e.key === 'Escape') closeAlarm(); };
-  addEventListener('keydown', escHandler);
+  /* The ringing card is modal: Escape dismisses it and Tab cycles inside it,
+     so focus cannot wander onto the app underneath while an alarm is up. */
+  keyHandler = (e) => {
+    if (e.key === 'Escape') { closeAlarm(); return; }
+    if (e.key !== 'Tab' || !overlay) return;
+    const items = [...overlay.querySelectorAll(FOCUSABLE)]
+      .filter((n) => !n.disabled && n.getClientRects().length > 0);
+    if (!items.length) return;
+    const firstItem = items[0];
+    const lastItem = items[items.length - 1];
+    if (!overlay.contains(document.activeElement) || document.activeElement === overlay) {
+      e.preventDefault();
+      (e.shiftKey ? lastItem : firstItem).focus();
+    } else if (e.shiftKey && document.activeElement === firstItem) {
+      e.preventDefault();
+      lastItem.focus();
+    } else if (!e.shiftKey && document.activeElement === lastItem) {
+      e.preventDefault();
+      firstItem.focus();
+    }
+  };
+  addEventListener('keydown', keyHandler);
   requestAnimationFrame(() => {
     if (!overlay) return;
     overlay.classList.add('show');

@@ -427,7 +427,7 @@ h1 {
   background: transparent;
 }
 
-.stepper-btn { width: 36px; height: 36px; border: 0; background: transparent; color: var(--tx-2); }
+.stepper-btn { width: 44px; height: 44px; border: 0; background: transparent; color: var(--tx-2); }
 .stepper-btn:active { background: var(--panel-3); }
 .stepper-val { min-width: 56px; text-align: center; font: 500 13px/1 var(--font-mono); }
 
