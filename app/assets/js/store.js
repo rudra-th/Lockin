@@ -1,6 +1,7 @@
 import { todayKey, addDays, normalizeSchedule } from './util.js';
 import { isTrial, TRIAL_KEY, trialSeed } from './trial.js';
 import { stampRestored } from '../../core/sync.js';
+import { storeProblem, quarantineKey } from '../../core/store-guard.js';
 import {
   DEFAULT_GOAL_MIN, normalizeGoalHistory, normalizeGoalRule, goalForDay,
   dayGoalMet, goalStreak, targetDays, setGoalOn, minutesLeft, freezeGoalRule,
@@ -205,14 +206,36 @@ let storageWasFull = false;
 
 const Store = {
   state: null,
+  /* Set when boot had to set the stored bytes aside; app.js opens the sheet. */
+  recovery: null,
 
   load() {
-    let parsed;
-    try {
-      parsed = migrate(JSON.parse(localStorage.getItem(KEY) || 'null'));
-    } catch (_) {
-      parsed = null;
+    const raw = localStorage.getItem(KEY);
+    const problem = storeProblem(raw, VERSION);
+    let parsed = null;
+    if (raw != null && !problem) {
+      try {
+        parsed = migrate(JSON.parse(raw));
+      } catch (_) {
+        parsed = null;
+      }
     }
+
+    /* Never boot on top of bytes we did not understand: keep a copy first.
+       Removing the original only after the copy lands means a full disk can
+       at worst leave the recovery sheet showing the same file again, never
+       delete the only copy. */
+    if (raw != null && (problem || !parsed)) {
+      const at = Date.now();
+      this.recovery = { reason: problem || 'unreadable', at, raw, copy: '' };
+      try {
+        const copy = quarantineKey(KEY, at);
+        localStorage.setItem(copy, raw);
+        this.recovery.copy = copy;
+        localStorage.removeItem(KEY);
+      } catch (_) { /* the sheet can still download the in-memory copy */ }
+    }
+
     this.state = parsed || seededState();
     return this.state;
   },

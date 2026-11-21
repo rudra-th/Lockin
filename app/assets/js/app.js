@@ -3,7 +3,7 @@
 import { Store } from './store.js';
 import { Router } from './router.js';
 import { el, $$ } from './util.js';
-import { hint } from './ui.js';
+import { hint, openSheet } from './ui.js';
 import { isTrial, resetTrial } from './trial.js';
 import { initHome } from './views/home.js';
 import { initSchedule } from './views/schedule.js';
@@ -88,6 +88,46 @@ if (Store.state.session && ['running', 'break', 'paused'].includes(Store.state.s
 }
 
 Router.start();
+
+/* ---------- unreadable or newer store ----------
+   load() set the bytes aside before booting; this is the one place the user
+   can still take them. Nothing here deletes the quarantined copy. */
+function showRecovery() {
+  const { reason, raw } = Store.recovery;
+  const newer = reason === 'newer';
+  openSheet(newer ? 'This data is from a newer Lockin' : 'Your saved data could not be opened', (close) => [
+    el('p', { class: 'muted' }, newer
+      ? 'A newer build wrote the copy on this device. Opening it here could lose parts this build does not know about, so Lockin started empty instead.'
+      : 'The copy on this device is damaged, so Lockin started empty instead of guessing at it.'),
+    el('p', { class: 'muted' }, 'The original is still on this device. Download it before choosing, or start fresh and leave it behind.'),
+    el('div', { class: 'actions' },
+      el('button', {
+        class: 'btn btn-subtle',
+        onclick: () => {
+          const blob = new Blob([raw], { type: 'application/json' });
+          const a = el('a', {
+            href: URL.createObjectURL(blob),
+            download: `lockin-recovery-${new Date().toISOString().slice(0, 10)}.json`,
+          });
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        },
+      }, 'Download the file'),
+      el('button', {
+        class: 'btn btn-primary',
+        onclick: () => {
+          close();
+          if (isTrial) { resetTrial(); return; }
+          Store.reset();
+          Router.go('/start');
+        },
+      }, 'Start fresh'),
+    ),
+  ]);
+}
+if (Store.recovery) showRecovery();
 bindBack(); // Android's back gesture belongs to the app, not the launcher
 applyTheme();
 startAlarms();

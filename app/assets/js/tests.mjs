@@ -37,6 +37,7 @@ import {
   SHORTS_SURFACES, shortSurface, isShortsUrl, surfaceForDomain, shortsFilters,
 } from '../../core/shorts.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
+import { storeProblem, quarantineKey } from '../../core/store-guard.js';
 import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
@@ -1202,6 +1203,23 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(nextCursor(10, [{ updatedAt: 3 }, { updatedAt: 42 }]), 42);
     eq(nextCursor(42, []), 42);
     eq(nextCursor(0, [{ id: 'x' }]), 0);
+  });
+
+  group('Store recovery');
+  test('a store written by a newer build is refused, not reset', () => {
+    eq(storeProblem(JSON.stringify({ v: 2, tasks: [] }), 1), 'newer');
+  });
+  test('unreadable bytes and a wrong version are refused', () => {
+    eq(storeProblem('{ not json', 1), 'unreadable');
+    eq(storeProblem('null', 1), 'unreadable');
+    eq(storeProblem(JSON.stringify({ v: 0 }), 1), 'unreadable');
+  });
+  test('a matching version is usable, and an absent key is a first run', () => {
+    eq(storeProblem(JSON.stringify({ v: 1 }), 1), '');
+    eq(storeProblem(null, 1), '');
+  });
+  test('a quarantined copy keeps the key and names the moment', () => {
+    eq(quarantineKey('lockin.store.v1', 1730000000000), 'lockin.store.v1.broken.1730000000000');
   });
 
   group('Google sign-in errors');
