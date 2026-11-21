@@ -54,7 +54,10 @@ import {
 import {
   newer, mergePolicy, mergeSession, mergeDay, mergeDays, mergeSpace,
 } from '../../shared/core/merge.js';
-import { shouldBlock, ongoingSchedule, BLOCK } from '../../shared/core/enforce.js';
+import { shouldBlock, ongoingSchedule, reasonLabel, BLOCK } from '../../shared/core/enforce.js';
+import {
+  compileRules, dnrRule, blockedPath, RULE_BUDGET, RULE_PRIORITY,
+} from '../../shared/core/rules.js';
 import {
   blankDay, normalizeDay, dayAt, addFocus, addPhone, addWeb, addWatched,
   screenSplit, pruneDays, dayKeyOf,
@@ -1792,6 +1795,75 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(shouldBlock({ url: 'chrome-extension://abc/blocked.html', now: 1000, policy }).blocked, false);
     eq(shouldBlock({ url: 'not a url', now: 1000, policy }).blocked, false);
     eq(shouldBlock({ url: 'about:blank', now: 1000, policy }).blocked, false);
+  });
+  test('shorts respect an unchecked site', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: false, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: true, updatedAt: 1 };
+    eq(shouldBlock({ url: 'https://youtube.com/shorts/abc', now: 1000, policy }).blocked, false);
+    eq(shouldBlock({ url: 'https://instagram.com/reel/abc', now: 1000, policy }).reason, BLOCK.SHORTS);
+  });
+  test('the reason names the cause, not the rule', () => {
+    const at = new Date(2026, 0, 2, 18, 42).getTime();
+    eq(reasonLabel(BLOCK.SESSION, at, at), 'session ends 18:42');
+    eq(reasonLabel(BLOCK.LIMIT, at, at), 'daily limit reached');
+    eq(reasonLabel(BLOCK.SHORTS, 0, at), 'short videos are blocked');
+    eq(reasonLabel(null, 0, at), '');
+  });
+
+  group('Rule compiler');
+  test('an idle day compiles nothing, and a manual block compiles one rule per site', () => {
+    const policy = blankPolicy();
+    policy.sites = {
+      'youtube.com': { on: true, min: 0, updatedAt: 1 },
+      'x.com': { on: true, min: 0, updatedAt: 1 },
+    };
+    policy.shorts = { on: false, updatedAt: 1 };
+    eq(compileRules({ policy, now: 1000 }).count, 0);
+    policy.block = { until: 5000, updatedAt: 2 };
+    const out = compileRules({ policy, now: 2000 });
+    eq(out.count, 2);
+    eq(out.rules.map((r) => r.host), ['x.com', 'youtube.com']);
+    eq(out.rules[0].priority, RULE_PRIORITY.block);
+    eq(out.byReason.block, 2);
+    eq(out.rules[0].path, blockedPath('x.com', 'block'));
+    eq(dnrRule(out.rules[0]).action.redirect.extensionPath, out.rules[0].path);
+  });
+  test('the session reason outranks shorts and the whole-site rule is not duplicated', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: true, updatedAt: 1 };
+    const session = { phase: 'running', startedAt: 1000, plannedEnd: 5000, updatedAt: 1000 };
+    const out = compileRules({ policy, session, now: 2000 });
+    const youtube = out.rules.filter((r) => r.host === 'youtube.com');
+    eq(youtube.length, 1);
+    eq(youtube[0].reason, BLOCK.SESSION);
+    const instagram = out.rules.filter((r) => r.host === 'instagram.com');
+    eq(instagram.map((r) => r.reason), ['shorts', 'shorts']);
+  });
+  test('a five-minute pass removes every rule for that host', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: true, updatedAt: 1 };
+    const session = { phase: 'running', startedAt: 1000, plannedEnd: 9000, updatedAt: 1000 };
+    const passes = { 'm.youtube.com': 6000 };
+    const out = compileRules({ policy, session, now: 2000, passes });
+    eq(out.rules.filter((r) => r.host === 'youtube.com').length, 0);
+    eq(out.rules.filter((r) => r.host === 'instagram.com').length, 2);
+    eq(compileRules({ policy, session, now: 7000, passes }).rules
+      .filter((r) => r.host === 'youtube.com').length, 1);
+  });
+  test('the rule budget clips instead of failing silently', () => {
+    const policy = blankPolicy();
+    for (let i = 0; i < 12; i += 1) policy.sites[`site${i}.com`] = { on: true, min: 0, updatedAt: 1 };
+    policy.shorts = { on: false, updatedAt: 1 };
+    policy.block = { until: 5000, updatedAt: 2 };
+    const out = compileRules({ policy, now: 1000, budget: 5 });
+    eq(out.count, 5);
+    eq(out.total, 12);
+    eq(out.clipped, true);
+    eq(out.budget, 5);
+    eq(RULE_BUDGET, 1000);
   });
 
   group('Day split');

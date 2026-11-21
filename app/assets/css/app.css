@@ -107,28 +107,28 @@
   --tap-min: 46px; /* smallest honest touch target */
 }
 
-:root[data-theme='light'] {
-  --bg: #f7f8f5;
-  --bg-2: #eef0ea;
-  --panel: #ffffff;
-  --panel-2: #f1f3ed;
-  --panel-3: #e8ebe3;
-  --line: #e2e4de;
-  --line-2: #d4d8cf;
-  --tx: #141a10;
-  --tx-2: #5a655a;
-  --tx-3: #657063;   /* 4.6:1 on panel-2, 4.9:1 on the canvas */
-  --acc: #2f6b14;
-  --acc-2: #3f8a1e;
-  --acc-ink: #f4fbef;
-  --acc-dim: rgba(47, 107, 20, 0.12);
-  --warn: #b8410e;
-  --warn-dim: rgba(184, 65, 14, 0.10);
-  --good-dim: rgba(28, 130, 54, 0.10);
+:root[data-theme='dim'] {
+  --bg: #121311;
+  --bg-2: #161714;
+  --panel: #1a1b17;
+  --panel-2: #20211c;
+  --panel-3: #26271f;
+  --line: #2a2b24;
+  --line-2: #3a3b31;
+  --tx: #eceee6;
+  --tx-2: #a8ac9f;
+  --tx-3: #868a7e;
+  --acc: #c6f24e;
+  --acc-2: #d9ff6e;
+  --acc-ink: #0a1004;
+  --acc-dim: rgba(198, 242, 78, 0.12);
+  --warn: #ff7a4d;
+  --warn-dim: rgba(255, 122, 77, 0.12);
+  --good-dim: rgba(124, 227, 139, 0.12);
   --shadow: none;
   --shadow-up: none;
-  --shadow-float: 0 16px 40px -16px rgba(60, 44, 16, 0.22);
-  --hairline: rgba(60, 48, 24, 0.10);
+  --shadow-float: 0 18px 50px -12px rgba(0, 0, 0, 0.55);
+  --hairline: rgba(255, 255, 255, 0.06);
 }
 
 /* ---------- reset / platform layer ---------- */
@@ -156,6 +156,8 @@ html {
   overscroll-behavior: none;
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
+  color-scheme: dark;
+  background: var(--bg);
 }
 
 body {
@@ -3695,10 +3697,10 @@ body[data-mode='onboard'] #view {
   border: 1px solid hsl(var(--h) 38% 30%);
   font: 600 14px/1 var(--font-sans);
 }
-[data-theme='light'] .ctl-app-badge {
-  background: hsl(var(--h) 62% 93%);
-  color: hsl(var(--h) 55% 28%);
-  border-color: hsl(var(--h) 45% 84%);
+[data-theme='dim'] .ctl-app-badge {
+  background: hsl(var(--h) 42% 20%);
+  color: hsl(var(--h) 82% 82%);
+  border-color: hsl(var(--h) 38% 32%);
 }
 .ctl-screen .ctl-app-name { grid-area: name; }
 .ctl-screen .ctl-app-time { grid-area: time; }

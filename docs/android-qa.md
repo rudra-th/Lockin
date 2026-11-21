@@ -135,9 +135,9 @@ not just Lockin).
       once connectivity returns.
 - [ ] The system Back gesture/button closes sheets first, then exits — it
       never dumps the user out of a running session without the quit flow.
-- [ ] Dark and light theme both render correctly across Home, Schedule,
-      Focus and Settings → Progress (the light audit was code-only; this is the
-      visual confirmation).
+- [ ] Dark and dim theme both render correctly across Home, Schedule,
+      Focus and Settings → Progress. There is no light theme; dim is the warm
+      charcoal that must never flash white while a webview paints.
 
 ---
 

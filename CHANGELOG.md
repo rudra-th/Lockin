@@ -3,6 +3,23 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## Unreleased — the ecosystem
+
+- **One live space.** `spaces/{uid}` carries the session, policy, settings,
+  profile and schedule; one document per day and one per device join it.
+  Every surface writes only its own slice and `merge.js` resolves conflicts per
+  key. The account tree stays the private archive.
+- **No white theme.** `light` became `dim`, a warm charcoal (`#121311`) that is
+  still dark. `color-scheme: dark` and an inline canvas stop the white flash
+  while a webview paints. An old store that picked `light` is migrated to `dim`.
+- **One rule engine, one compiler.** The browser's DNR rules are now compiled by
+  `shared/core/rules.js` from `shouldBlock()`, so an unchecked site, a live
+  session, a schedule block, a spent allowance and a Short all agree with the
+  phone. A five-minute pass and a 1,000-rule budget are part of the compiler.
+- **The extension key.** A second secret, hashed into `spaces/{uid}/private/pair`,
+  lets the browser write limits through a token-guarded inbox without gaining
+  read access to the hash.
+
 ## 1.28.0 — 2026-11-20
 
 ### Focus, in three numbers

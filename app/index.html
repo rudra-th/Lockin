@@ -2,19 +2,21 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <!-- Resolve the theme before the first paint. Without this, a light-mode
-       phone paints the dark canvas for a frame and then flips. -->
+  <!-- Resolve the theme before the first paint. There is no white theme:
+       `dark` and `dim` are both dark, and the canvas is painted here so the
+       browser never shows a white gap while the stylesheets load. -->
   <script>
     (function () {
       try {
         var pref = 'dark';
         var raw = localStorage.getItem('lockin.store.v1') || localStorage.getItem('lockin.trial.store.v2');
         if (raw) { var s = JSON.parse(raw); pref = (s && s.settings && s.settings.theme) || 'dark'; }
-        var dark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var dim = pref === 'dim' || (pref === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches);
         var root = document.documentElement;
-        root.dataset.theme = dark ? 'dark' : 'light';
-        root.style.colorScheme = dark ? 'dark' : 'light';
-        var color = dark ? '#07080a' : '#f6f5f0';
+        root.dataset.theme = dim ? 'dim' : 'dark';
+        root.style.colorScheme = 'dark';
+        root.style.background = dim ? '#121311' : '#07080a';
+        var color = dim ? '#121311' : '#07080a';
         var metas = document.querySelectorAll('meta[name="theme-color"]');
         for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', color);
       } catch (e) { /* private mode — the default dark canvas is fine */ }
@@ -23,12 +25,12 @@
   <title>Lockin — a study clock that locks in</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="Lockin is a study-first focus PWA: recurring schedule blocks and alarms, a daily task list, wake-locked Study Mode, a daily target built from real minutes, and an optional Android kiosk. Installable, offline, no account.">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="dark">
   <!-- The build this copy is. tools/version.mjs keeps it in step with
        package.json; the update check compares it with the download page. -->
   <meta name="app-version" content="1.28.0">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07080a">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f5f0">
+  <meta name="theme-color" content="#07080a">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#121311">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

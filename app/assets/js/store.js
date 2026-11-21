@@ -128,6 +128,9 @@ function migrate(raw) {
   delete raw.slips;
 
   raw.settings = raw.settings || {};
+  /* v1.32: the white theme is gone. A store that chose `light` keeps its
+     preference for a lighter surface as `dim`, the warm charcoal. */
+  if (raw.settings.theme === 'light') raw.settings.theme = 'dim';
   /* Who the local data belongs to. Older stores predate this and are claimed
      by the first account that signs in. */
   if (typeof raw.settings.ownerUid !== 'string') raw.settings.ownerUid = '';

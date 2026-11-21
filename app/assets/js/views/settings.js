@@ -453,7 +453,7 @@ function lookCard() {
   const s = Store.state.settings;
   const theme = s.theme || 'dark';
   const seg = el('div', { class: 'segmented' },
-    ['system', 'dark', 'light'].map((t) => el('button', {
+    ['system', 'dark', 'dim'].map((t) => el('button', {
       class: 'seg-btn', dataset: { theme: t },
       'aria-pressed': String(theme === t),
       onclick: () => { Store.set((st) => { st.settings.theme = t; }); sync(); },
@@ -468,7 +468,7 @@ function lookCard() {
   slideThumb(seg);
   return el('div', { class: 'card' },
     el('h2', {}, 'Appearance'),
-    setrow('Theme', 'Dark, light or system.', seg),
+    setrow('Theme', 'Dark, or dim — a warm charcoal. There is no white theme.', seg),
   );
 }
 

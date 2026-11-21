@@ -80,34 +80,37 @@
   --sp-7: 32px;
 }
 
-:root[data-theme='light'] {
-  --bg: #f6f5f0;
-  --bg-2: #efece4;
-  --panel: #ffffff;
-  --panel-2: #eeeae1;
-  --panel-3: #e4dfd4;
-  --line: #e0dcd2;
-  --line-2: #cfc9bc;
+/* There is no white theme. `dim` is the warm charcoal that reads as the
+   lighter of two dark surfaces; the accent keeps its lime, because a second
+   accent would be a second product. */
+:root[data-theme='dim'] {
+  --bg: #121311;
+  --bg-2: #161714;
+  --panel: #1a1b17;
+  --panel-2: #20211c;
+  --panel-3: #26271f;
+  --line: #2a2b24;
+  --line-2: #3a3b31;
 
-  --tx: #14170f;
-  --tx-2: #5c6357;
-  --tx-3: #646a60;
+  --tx: #eceee6;
+  --tx-2: #a8ac9f;
+  --tx-3: #868a7e;
 
-  --acc: #2f6b14;
-  --acc-2: #3f8a1e;
-  --acc-ink: #f7fbf1;
-  --acc-dim: rgba(47, 107, 20, 0.10);
-  --warn: #b8410e;
-  --warn-dim: rgba(184, 65, 14, 0.10);
-  --good: #1c8236;
-  --good-dim: rgba(28, 130, 54, 0.10);
-  --shadow-float: 0 16px 40px -16px rgba(60, 44, 16, 0.22);
-  --hairline: rgba(60, 48, 24, 0.10);
+  --acc: #c6f24e;
+  --acc-2: #d9ff6e;
+  --acc-ink: #0a1004;
+  --acc-dim: rgba(198, 242, 78, 0.12);
+  --warn: #ff7a4d;
+  --warn-dim: rgba(255, 122, 77, 0.12);
+  --good: #7ce38b;
+  --good-dim: rgba(124, 227, 139, 0.12);
+  --shadow-float: 0 18px 50px -12px rgba(0, 0, 0, 0.55);
+  --hairline: rgba(255, 255, 255, 0.06);
 }
 
 /* ---------- base ---------- */
 
-html { background: var(--bg); }
+html { background: var(--bg); color-scheme: dark; }
 
 body {
   font: 400 16px/1.5 var(--font-sans);
@@ -1246,8 +1249,8 @@ h1 {
   object-fit: cover;
   border-radius: inherit;
 }
-[data-theme='light'] .app-badge { color: hsl(var(--h, 80) 45% 32%); background: color-mix(in srgb, hsl(var(--h, 80) 45% 52%) 16%, var(--panel-2)); }
-[data-theme='light'] .app-badge.has-icon { background: transparent; }
+[data-theme='dim'] .app-badge { color: hsl(var(--h, 80) 72% 76%); background: color-mix(in srgb, hsl(var(--h, 80) 45% 52%) 18%, var(--panel-2)); }
+[data-theme='dim'] .app-badge.has-icon { background: transparent; }
 .app-line .app-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-line .app-time { font: 500 12px/1 var(--font-mono); color: var(--tx-3); }
 .app-line .app-track { grid-column: 2 / 4; height: 3px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
@@ -1418,12 +1421,12 @@ h1 {
 .ses-more[open] summary::after { content: '−'; }
 .ses-more .sesrow:last-child { border-bottom: 0; }
 
-/* ---------- light-theme nudges ---------- */
+/* ---------- dim-theme nudges ---------- */
 
-[data-theme='light'] .hero-num b,
-[data-theme='light'] .phone-total b { color: var(--tx); }
+[data-theme='dim'] .hero-num b,
+[data-theme='dim'] .phone-total b { color: var(--tx); }
 
-[data-theme='light'] .cta-glow { box-shadow: none; }
+[data-theme='dim'] .cta-glow { box-shadow: none; }
 
 /* ---------- wider screens ---------- */
 

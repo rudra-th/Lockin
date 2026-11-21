@@ -133,9 +133,43 @@ export function shouldBlock({
     }
   }
 
+  /* An unchecked site means "let me use this one", and that includes its
+     short-video path. Shorts are a toggle for the sites you did not list,
+     not a way around your own off switch. `policySites` hides unchecked
+     entries, so look at every configured key for this one decision. */
+  const offSite = matchSite(clean, Object.keys(policy?.sites || {})
+    .filter((host) => policy.sites[host] && !policy.sites[host].deleted));
+  if (offSite && policy.sites[offSite].on === false) return unblocked();
+
   if (policy?.shorts?.on !== false && isShortsUrl(fullUrl)) {
     return blocked(BLOCK.SHORTS, 0);
   }
 
   return unblocked();
+}
+
+/**
+ * Why this fired, in the product's voice: the cause, never the rule id.
+ * `until === 0` is a Short, which has no end of its own.
+ */
+export function reasonLabel(reason, until = 0) {
+  const end = num(until);
+  const clock = (ms) => {
+    const d = new Date(ms);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  switch (reason) {
+    case BLOCK.MANUAL:
+      return end ? `block ends ${clock(end)}` : 'blocked from Lockin';
+    case BLOCK.SCHEDULE:
+      return end ? `scheduled until ${clock(end)}` : 'scheduled block';
+    case BLOCK.SESSION:
+      return end ? `session ends ${clock(end)}` : 'focus session';
+    case BLOCK.LIMIT:
+      return 'daily limit reached';
+    case BLOCK.SHORTS:
+      return 'short videos are blocked';
+    default:
+      return '';
+  }
 }

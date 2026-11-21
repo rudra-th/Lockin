@@ -53,10 +53,12 @@ if (isTrial) mountTrialBar();
 
 function applyTheme() {
   const pref = Store.state.settings.theme || 'dark';
-  const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  const color = dark ? '#07080a' : '#f6f5f0';
+  const dim = pref === 'dim'
+    || (pref === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dim ? 'dim' : 'dark';
+  document.documentElement.style.colorScheme = 'dark';
+  document.documentElement.style.background = dim ? '#121311' : '#07080a';
+  const color = dim ? '#121311' : '#07080a';
   $$('meta[name="theme-color"]').forEach((m) => { m.content = color; });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

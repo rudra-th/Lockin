@@ -8,6 +8,7 @@ import { join, relative, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { versionCodeOf } from './version-code.mjs';
+import { TOKENS, tokensCss } from './tokens.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
@@ -127,6 +128,17 @@ for (const path of cssFiles) {
   }
 }
 if (!cssBad) pass(`${cssFiles.length} CSS files have balanced braces`);
+
+/* ---------- extension tokens match the app ---------- */
+
+try {
+  const want = tokensCss();
+  const got = existsSync(TOKENS) ? readFileSync(TOKENS, 'utf8') : '';
+  if (got !== want) fail('extension/ui/tokens.css is stale — run npm run tokens');
+  else pass('extension tokens match design.css');
+} catch (err) {
+  fail(`could not compare extension tokens: ${err.message}`);
+}
 
 /* ---------- service worker precache points at real files ---------- */
 
