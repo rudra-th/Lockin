@@ -254,7 +254,12 @@ const Store = {
   persist() {
     try {
       localStorage.setItem(KEY, JSON.stringify(this.state));
-      storageWasFull = false;
+      /* A successful write is what ends a quota episode; the banner listens
+         for this instead of guessing from the next failure. */
+      if (storageWasFull) {
+        storageWasFull = false;
+        document.dispatchEvent(new CustomEvent('lockin:storage-ok'));
+      }
     } catch (err) {
       /* The state stays live in memory, so the app keeps working; the UI
          hears about it once per episode and can ask for a backup. */

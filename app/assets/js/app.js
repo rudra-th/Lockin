@@ -63,10 +63,29 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 document.addEventListener('lockin:changed', applyTheme); // Settings theme switches apply live
 
 /* Storage quota blew up: the app still works from memory, but nothing is
-   being saved. Say it once per episode — quietly, in Settings' own words. */
-document.addEventListener('lockin:storage-full', () => {
-  hint('Storage is full — export a backup from Settings, then free space');
-});
+   being saved. A hint disappears before the user can act on it, so this is a
+   banner that stays until a write actually succeeds. */
+let storageBanner = null;
+
+function hideStorageBanner() {
+  if (storageBanner) storageBanner.remove();
+  storageBanner = null;
+}
+
+function showStorageBanner() {
+  if (storageBanner) return;
+  storageBanner = el('div', { class: 'storage-banner', role: 'alert' },
+    el('span', {}, 'Storage is full — changes are not being saved.'),
+    el('button', {
+      type: 'button',
+      onclick: () => Router.go('/settings'),
+    }, 'Back up'),
+  );
+  document.body.append(storageBanner);
+}
+
+document.addEventListener('lockin:storage-full', showStorageBanner);
+document.addEventListener('lockin:storage-ok', hideStorageBanner);
 
 /* ---------- routes ---------- */
 
