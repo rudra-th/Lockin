@@ -12,10 +12,10 @@ import {
   COLLECTION_MODES, SCALAR_NAMES, SETTINGS_SLICES,
   diffCollection, diffScalar, mergePulled, mergePulledScalar, mergeSettings, dirtySlices,
   nextCursor, chunks, sliceOf,
-} from '../../core/sync.js';
+} from '../../shared/core/sync.js';
 import { loadFirebase } from './firebase.js';
 import { publishSummary } from './summary.js';
-import { pruneSessions } from '../../core/session.js';
+import { pruneSessions } from '../../shared/core/session.js';
 
 const META_KEY = 'lockin.sync.v1';
 const DEBOUNCE_MS = 3000;

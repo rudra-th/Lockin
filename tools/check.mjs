@@ -76,10 +76,10 @@ for (const path of jsFiles) {
   for (const match of source.matchAll(importSpec)) {
     importsChecked += 1;
     const spec = match[1].split('?')[0];
-    /* The extension is staged with app/core copied in at pack time. */
+    /* The extension is staged with app/shared/core copied in at pack time. */
     const staged = rel(path).startsWith('extension/') && spec.startsWith('./core/');
     const target = staged
-      ? join(ROOT, 'app', spec.slice(2))
+      ? join(ROOT, 'app', 'shared', spec.slice(2))
       : join(dirname(path), spec);
     if (!existsSync(target)) {
       importsBad += 1;

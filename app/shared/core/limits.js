@@ -21,12 +21,30 @@ export function creditedSeconds(ms) {
 }
 
 /**
+ * A bare hostname: no scheme, path, port, trailing dot or leading `www.`.
+ *
+ * Every surface sees URLs in a different shape — a DNR rule, a tab URL, a
+ * typed domain — and a trailing dot is a one-character bypass (`youtube.com.`
+ * reaches the same server). Normalising here means the limit, the session and
+ * the blocked page all compare the same string.
+ */
+export function normalizeHost(raw) {
+  let s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+  const cut = s.search(/[/?#]/);
+  if (cut >= 0) s = s.slice(0, cut);
+  s = s.replace(/:\d+$/, '').replace(/\.+$/, '');
+  return s.replace(/^www\./, '');
+}
+
+/**
  * The configured site a host belongs to, most specific first.
  * `m.youtube.com` → `youtube.com` when that is on the list; keeps usage and
  * limits on apex domains instead of splitting them across subdomains.
  */
 export function matchSite(host, sites) {
-  const h = String(host || '').toLowerCase().replace(/^www\./, '');
+  const h = normalizeHost(host);
   let best = null;
   for (const site of sites || []) {
     if (h === site || h.endsWith(`.${site}`)) {

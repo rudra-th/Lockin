@@ -1,13 +1,13 @@
 import { todayKey, addDays, normalizeSchedule } from './util.js';
 import { isTrial, TRIAL_KEY, trialSeed } from './trial.js';
-import { stampRestored } from '../../core/sync.js';
-import { storeProblem, quarantineKey } from '../../core/store-guard.js';
+import { stampRestored } from '../../shared/core/sync.js';
+import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
 import {
   DEFAULT_GOAL_MIN, normalizeGoalHistory, normalizeGoalRule, goalForDay,
   dayGoalMet, goalStreak, targetDays, setGoalOn, minutesLeft, freezeGoalRule,
-} from '../../core/goal.js';
-import { DEFAULT_NUDGE_AT } from '../../core/notify.js';
-import { pomoConfig, pruneSessions } from '../../core/session.js';
+} from '../../shared/core/goal.js';
+import { DEFAULT_NUDGE_AT } from '../../shared/core/notify.js';
+import { pomoConfig, pruneSessions } from '../../shared/core/session.js';
 
 const KEY = isTrial ? TRIAL_KEY : 'lockin.store.v1';
 const VERSION = 1;

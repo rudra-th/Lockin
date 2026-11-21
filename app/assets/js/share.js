@@ -15,7 +15,7 @@
 
 import { Store } from './store.js';
 import { el, fmtMin, todayKey, addDays, parseKey, weekSummary } from './util.js';
-import { latestOnly } from '../../core/async.js';
+import { latestOnly } from '../../shared/core/async.js';
 import { svg } from './icons.js';
 import { openSheet, hint } from './ui.js';
 import { isNative, shareImage } from './native.js';

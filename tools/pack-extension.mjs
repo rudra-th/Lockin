@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'extension');
 const OUT = path.join(ROOT, 'dist', 'extension');
-const CORE = path.join(ROOT, 'app', 'core');
+const CORE = path.join(ROOT, 'app', 'shared', 'core');
 const FONTS = path.join(ROOT, 'app', 'assets', 'fonts');
 const FONT_FILES = [
   'fraunces-latin.woff2',
@@ -30,7 +30,7 @@ async function dirSize(dir) {
 }
 
 if (!existsSync(CORE)) {
-  console.error('app/core is missing — the extension imports ./core/time.js');
+  console.error('app/shared/core is missing — the extension imports ./core/time.js');
   process.exit(1);
 }
 

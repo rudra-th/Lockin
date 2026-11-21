@@ -1,12 +1,13 @@
 /* Lockin — DOM helpers plus the shared pure core, re-exported so every
-   existing import keeps working. The core itself lives in /app/core. */
+   existing import keeps working. The core itself lives in app/shared/core,
+   inside the web root so Capacitor ships it into the Android WebView too. */
 
-export * from '../../core/time.js';
-export * from '../../core/goal.js';
-export * from '../../core/session.js';
-export * from '../../core/schedule.js';
-export * from '../../core/week.js';
-export * from '../../core/notify.js';
+export * from '../../shared/core/time.js';
+export * from '../../shared/core/goal.js';
+export * from '../../shared/core/session.js';
+export * from '../../shared/core/schedule.js';
+export * from '../../shared/core/week.js';
+export * from '../../shared/core/notify.js';
 
 /* ---------- dom ---------- */
 

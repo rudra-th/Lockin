@@ -13,7 +13,7 @@
 
 import { Store, SETTINGS_DEFAULTS } from './store.js';
 import {
-  slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, addDays, daysUntil,
+  slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, dateKey, addDays, daysUntil,
   sessionDay,
   freeExit, blockSessionMin, completedRoundMinutes, sessionEnd, resumeWindow, remainingSec, parseHM, toHM, spanMin,
   afterRound, chainMinutes, pomoConfig, pruneSessions,
@@ -23,30 +23,42 @@ import {
   weekdayKey, normalizeGoalRule, goalForDay, freezeGoalRule,
   parseNudgeAt, nudgeAtHM, nudgeDue, nudgeBody, reminderBody, weekSummary,
 } from './util.js';
-import { latestOnly } from '../../core/async.js';
+import { latestOnly } from '../../shared/core/async.js';
 import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
 import {
   stableStringify, diffCollection, diffScalar, mergeDocs, mergeScalar, nextCursor, pendingIds,
   mergePulled, mergePulledScalar, stampRestored, chunks,
   SETTINGS_KEYS, SETTINGS_SLICES, sliceOf, applySlice, mergeSettings, dirtySlices,
-} from '../../core/sync.js';
+} from '../../shared/core/sync.js';
 import {
   MAX_LIMIT_MIN, MAX_COMMIT_SEC, limitMinutes, usedSeconds, isSpent, spentSites, msUntilReset,
-  matchSite, creditedSeconds,
-} from '../../core/limits.js';
+  matchSite, normalizeHost, creditedSeconds,
+} from '../../shared/core/limits.js';
 import {
   SHORTS_SURFACES, shortSurface, isShortsUrl, surfaceForDomain, shortsFilters,
-} from '../../core/shorts.js';
-import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
-import { storeProblem, quarantineKey } from '../../core/store-guard.js';
-import { ownership } from '../../core/owner.js';
+} from '../../shared/core/shorts.js';
+import { authErrorMessage, errorCodeOf, isCancel } from '../../shared/core/auth-errors.js';
+import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
+import { ownership } from '../../shared/core/owner.js';
 import { buildSummary } from './summary.js';
-import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
+import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../shared/core/glance.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, normalizeSha256, fileSize,
-} from '../../core/update.js';
+} from '../../shared/core/update.js';
 import { versionCodeOf } from '../../../tools/version-code.mjs';
+import {
+  SPACE_VERSION, blankSpace, blankPolicy, migrateSpace, spaceIdFor, normalizePolicy,
+  policySites,
+} from '../../shared/core/space.js';
+import {
+  newer, mergePolicy, mergeSession, mergeDay, mergeDays, mergeSpace,
+} from '../../shared/core/merge.js';
+import { shouldBlock, ongoingSchedule, BLOCK } from '../../shared/core/enforce.js';
+import {
+  blankDay, normalizeDay, dayAt, addFocus, addPhone, addWeb, addWatched,
+  screenSplit, pruneDays, dayKeyOf,
+} from '../../shared/core/day.js';
 
 /**
  * Build a runner. `test()` only records a case; `run()` awaits each one in
@@ -1505,6 +1517,306 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     let threw = false;
     try { versionCodeOf('1.100.0'); } catch (_) { threw = true; }
     eq(threw, true);
+  });
+
+  group('Shared space');
+  test('a blank space has one shape on every surface', () => {
+    const space = blankSpace(1000);
+    eq(space.v, SPACE_VERSION);
+    eq(space.updatedAt, 1000);
+    eq(space.session, null);
+    eq(space.policy.shorts.on, true);
+    eq(space.policy.block.until, 0);
+    eq(space.settings.ui.updatedAt, 0);
+    eq(space.days, {});
+    eq(spaceIdFor({ uid: 'u1', pairCode: 'AB12' }), 'u1');
+    eq(spaceIdFor({ pairCode: 'AB12' }), 'AB12');
+    eq(spaceIdFor({}), '');
+  });
+  test('legacy settings fan out into ui, focus and pair', () => {
+    const legacy = {
+      settings: {
+        theme: 'dim',
+        goalMin: 90,
+        pairCode: 'ABCD',
+        pomo: { focus: 25, break: 5, cycles: 3 },
+        updatedAt: 500,
+      },
+      schedules: [{ id: 's1', name: 'Morning', start: '06:00', end: '07:00', days: [1] }],
+      tasks: [{ id: 't1', text: 'Read', done: false }],
+      sessions: [{
+        id: 'x1', kind: 'focus', day: '2026-01-02',
+        start: new Date(2026, 0, 2, 6, 0).getTime(),
+        end: new Date(2026, 0, 2, 6, 30).getTime(),
+      }],
+      profile: { name: 'A', email: '', exam: '', examId: '', examDate: '' },
+      screenTime: [{
+        id: '2026-01-02', day: '2026-01-02', mins: 120,
+        apps: [{ package: 'com.google.android.youtube', label: 'YouTube', mins: 45 }],
+      }],
+    };
+    const space = migrateSpace(legacy, 900);
+    eq(space.settings.ui.theme, 'dim');
+    eq(space.settings.focus.goalMin, 90);
+    eq(space.settings.pair.pairCode, 'ABCD');
+    eq(space.settings.ui.updatedAt, 500);
+    eq(space.schedule[0].updatedAt, 500);
+    eq(space.profile.name, 'A');
+    eq(space.profile.updatedAt, 500);
+    const day = space.days['2026-01-02'];
+    eq(day.focusMin, 30);
+    eq(day.sessions, 1);
+    eq(day.phoneMin, 120);
+    eq(day.phoneApps.YouTube, 45);
+  });
+  test('an extension state becomes policy and browser days', () => {
+    const ext = {
+      sites: ['youtube.com', 'instagram.com'],
+      off: { 'instagram.com': true },
+      limits: { 'youtube.com': 30, 'x.com': 10 },
+      shorts: false,
+      blockUntil: 10000,
+      usage: { '2026-01-02': { 'youtube.com': 3600, 'www.reddit.com': 60 } },
+      updatedAt: 700,
+    };
+    const space = migrateSpace(ext, 900);
+    eq(space.policy.sites['youtube.com'].on, true);
+    eq(space.policy.sites['youtube.com'].min, 30);
+    eq(space.policy.sites['instagram.com'].on, false);
+    eq(space.policy.sites['x.com'].min, 10);
+    eq(space.policy.shorts.on, false);
+    eq(space.policy.block.until, 10000);
+    const day = space.days['2026-01-02'];
+    eq(day.webMin, 61);
+    eq(day.webSites['youtube.com'], 3600);
+    eq(day.webSites['reddit.com'], 60);
+    eq(policySites(space.policy), ['x.com', 'youtube.com']);
+  });
+  test('migrating a migrated space changes nothing', () => {
+    const once = migrateSpace({
+      settings: { theme: 'dim', goalMin: 90, updatedAt: 500 },
+      sessions: [{ id: 'x1', kind: 'focus', day: '2026-01-02', start: 1, end: 60001 }],
+      schedule: [],
+    }, 900);
+    eq(migrateSpace(once, 1200), once);
+  });
+  test('host normalisation closes the trailing-dot bypass', () => {
+    eq(normalizeHost('HTTPS://WWW.YouTube.com.:443/shorts?x=1'), 'youtube.com');
+    eq(normalizeHost('m.youtube.com'), 'm.youtube.com');
+    eq(normalizeHost('  youtube.com  '), 'youtube.com');
+    eq(normalizeHost(''), '');
+  });
+
+  group('Space merge');
+  test('policy merges per site, newest stamp wins', () => {
+    const a = blankPolicy();
+    a.sites = {
+      'youtube.com': { on: true, min: 30, updatedAt: 100 },
+      'x.com': { on: true, min: 5, updatedAt: 100 },
+    };
+    const b = blankPolicy();
+    b.sites = {
+      'youtube.com': { on: true, min: 60, updatedAt: 200 },
+      'reddit.com': { on: true, min: 10, updatedAt: 200 },
+    };
+    const merged = mergePolicy(a, b);
+    eq(merged.sites['youtube.com'].min, 60);
+    eq(merged.sites['x.com'].min, 5);
+    eq(merged.sites['reddit.com'].min, 10);
+    eq(merged.sites['youtube.com'].updatedAt, 200);
+  });
+  test('a deleted site stays deleted', () => {
+    const a = blankPolicy();
+    a.sites = { 'x.com': { on: true, min: 5, updatedAt: 100 } };
+    const b = blankPolicy();
+    b.sites = { 'x.com': { deleted: true, updatedAt: 200 } };
+    const merged = mergePolicy(a, b);
+    eq(merged.sites['x.com'].deleted, true);
+    eq(policySites(merged).includes('x.com'), false);
+  });
+  test('shorts and the manual block merge by stamp', () => {
+    const a = blankPolicy();
+    a.shorts = { on: true, updatedAt: 100 };
+    a.block = { until: 0, updatedAt: 100 };
+    const b = blankPolicy();
+    b.shorts = { on: false, updatedAt: 200 };
+    b.block = { until: 9999, updatedAt: 200 };
+    const merged = mergePolicy(a, b);
+    eq(merged.shorts.on, false);
+    eq(merged.block.until, 9999);
+  });
+  test('the owner keeps the session and a later start takes the room', () => {
+    const running = { id: 's1', by: 'phone', phase: 'running', startedAt: 100, plannedEnd: 500, updatedAt: 300 };
+    const paused = { id: 's1', by: 'phone', phase: 'paused', pausedAt: 400, updatedAt: 400 };
+    eq(mergeSession(running, paused).phase, 'paused');
+    const browser = { id: 's2', by: 'browser', startedAt: 200, plannedEnd: 600, updatedAt: 100 };
+    eq(mergeSession(running, browser).id, 's2');
+    eq(mergeSession(running, null).id, 's1');
+    const ended = { id: 's1', phase: 'ended', endedAt: 450, updatedAt: 500 };
+    eq(mergeSession(running, ended).phase, 'ended');
+  });
+  test('days only grow, field by field', () => {
+    const a = normalizeDay({
+      focusMin: 30, sessions: 1, phoneMin: 100, webMin: 10,
+      webSites: { 'youtube.com': 600 },
+      phoneApps: { YouTube: 50 },
+      updatedAt: 100,
+    });
+    const b = normalizeDay({
+      focusMin: 20, sessions: 3, phoneMin: 120, webMin: 5,
+      webSites: { 'youtube.com': 300, 'x.com': 60 },
+      phoneApps: { YouTube: 80, Instagram: 10 },
+      updatedAt: 200,
+    });
+    const merged = mergeDay(a, b);
+    eq(merged.focusMin, 30);
+    eq(merged.sessions, 3);
+    eq(merged.phoneMin, 120);
+    eq(merged.webMin, 10);
+    eq(merged.webSites['youtube.com'], 600);
+    eq(merged.webSites['x.com'], 60);
+    eq(merged.phoneApps.YouTube, 80);
+    eq(merged.phoneApps.Instagram, 10);
+    eq(merged.updatedAt, 200);
+    const days = mergeDays({ '2026-01-02': a }, { '2026-01-03': b });
+    eq(Object.keys(days).sort(), ['2026-01-02', '2026-01-03']);
+  });
+  test('two devices editing different limits both survive', () => {
+    const phone = blankSpace(100);
+    phone.policy.sites = { 'youtube.com': { on: true, min: 30, updatedAt: 100 } };
+    const browser = blankSpace(200);
+    browser.policy.sites = { 'reddit.com': { on: true, min: 15, updatedAt: 200 } };
+    const merged = mergeSpace(phone, browser);
+    eq(merged.policy.sites['youtube.com'].min, 30);
+    eq(merged.policy.sites['reddit.com'].min, 15);
+    eq(merged.updatedAt, 200);
+  });
+  test('an equal stamp lands on the same answer in both directions', () => {
+    const a = normalizePolicy({
+      updatedAt: 100,
+      sites: { 'x.com': { on: true, min: 5, updatedAt: 100 } },
+      shorts: { on: true, updatedAt: 100 },
+    });
+    const b = normalizePolicy({
+      updatedAt: 100,
+      sites: { 'x.com': { on: true, min: 6, updatedAt: 100 } },
+      shorts: { on: false, updatedAt: 100 },
+    });
+    eq(mergePolicy(a, b), mergePolicy(b, a));
+    eq(newer({ updatedAt: 5, v: 'a' }, { updatedAt: 5, v: 'b' }),
+      newer({ updatedAt: 5, v: 'b' }, { updatedAt: 5, v: 'a' }));
+  });
+  test('a whole space merges slice by slice', () => {
+    const a = blankSpace(100);
+    a.days = { '2026-01-02': { focusMin: 30 } };
+    a.session = { id: 's1', phase: 'running', startedAt: 100, plannedEnd: 500, updatedAt: 100 };
+    const b = blankSpace(200);
+    b.days = { '2026-01-02': { webMin: 10 } };
+    b.session = { id: 's1', phase: 'paused', pausedAt: 300, updatedAt: 200 };
+    const merged = mergeSpace(a, b);
+    eq(merged.days['2026-01-02'].focusMin, 30);
+    eq(merged.days['2026-01-02'].webMin, 10);
+    eq(merged.session.phase, 'paused');
+  });
+
+  group('One rule engine');
+  test('a running session blocks a listed site until plannedEnd', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: false, updatedAt: 1 };
+    const session = { phase: 'running', startedAt: 1000, plannedEnd: 5000, updatedAt: 1000 };
+    eq(shouldBlock({ host: 'm.youtube.com', now: 2000, policy, session }),
+      { blocked: true, reason: BLOCK.SESSION, until: 5000 });
+    eq(shouldBlock({ host: 'm.youtube.com', now: 6000, policy, session }).blocked, false);
+    eq(shouldBlock({ host: 'm.youtube.com', now: 2000, policy, session: { ...session, phase: 'paused' } }).blocked, false);
+  });
+  test('a schedule occurrence blocks, and overnight too', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: false, updatedAt: 1 };
+    const block = { id: 'b', start: '23:00', end: '01:00', days: [1], enabled: true };
+    const at = new Date(2026, 0, 5, 23, 30).getTime();
+    eq(shouldBlock({ host: 'youtube.com', now: at, policy, schedule: [block] }),
+      { blocked: true, reason: BLOCK.SCHEDULE, until: new Date(2026, 0, 6, 1, 0).getTime() });
+    const occ = ongoingSchedule([block], at);
+    eq(occ.schedule.id, 'b');
+  });
+  test('a spent allowance holds until midnight', () => {
+    const at = new Date(2026, 0, 2, 15, 0).getTime();
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 30, updatedAt: 1 } };
+    policy.shorts = { on: false, updatedAt: 1 };
+    const usage = { [dateKey(new Date(at))]: { 'youtube.com': 30 * 60 } };
+    const verdict = shouldBlock({ host: 'youtube.com', now: at, policy, usage });
+    eq(verdict.reason, BLOCK.LIMIT);
+    eq(verdict.until, at + msUntilReset(at));
+    eq(shouldBlock({
+      host: 'youtube.com', now: at, policy,
+      usage: { [dateKey(new Date(at))]: { 'youtube.com': 29 * 60 } },
+    }).blocked, false);
+  });
+  test('shorts block off-list feeds, and the toggle releases them', () => {
+    const policy = blankPolicy();
+    policy.sites = {};
+    policy.shorts = { on: true, updatedAt: 1 };
+    eq(shouldBlock({ url: 'https://www.youtube.com/shorts/abc', now: 1000, policy }),
+      { blocked: true, reason: BLOCK.SHORTS, until: 0 });
+    policy.shorts = { on: false, updatedAt: 2 };
+    eq(shouldBlock({ url: 'https://www.youtube.com/shorts/abc', now: 1000, policy }).blocked, false);
+  });
+  test('an unchecked site is not blocked', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: false, min: 30, updatedAt: 1 } };
+    policy.shorts = { on: false, updatedAt: 1 };
+    const session = { phase: 'running', startedAt: 1000, plannedEnd: 5000, updatedAt: 1000 };
+    eq(shouldBlock({ host: 'youtube.com', now: 2000, policy, session }).blocked, false);
+  });
+  test('a manual block owns the reason and expires', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: false, updatedAt: 1 };
+    policy.block = { until: 2000, updatedAt: 1 };
+    const session = { phase: 'running', startedAt: 1000, plannedEnd: 5000, updatedAt: 1000 };
+    eq(shouldBlock({ host: 'youtube.com', now: 1500, policy, session }).reason, BLOCK.MANUAL);
+    eq(shouldBlock({ host: 'youtube.com', now: 2500, policy, session }).reason, BLOCK.SESSION);
+  });
+  test('unparseable or non-http urls never block', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: true, updatedAt: 1 };
+    eq(shouldBlock({ url: 'chrome-extension://abc/blocked.html', now: 1000, policy }).blocked, false);
+    eq(shouldBlock({ url: 'not a url', now: 1000, policy }).blocked, false);
+    eq(shouldBlock({ url: 'about:blank', now: 1000, policy }).blocked, false);
+  });
+
+  group('Day split');
+  test('phone and browser add up to one screen-time number', () => {
+    let day = blankDay();
+    day = addPhone(day, 200, { YouTube: 60 });
+    day = addWeb(day, 0, { 'youtube.com': 3900 }); // 65 minutes
+    day = addWatched(day, 25);
+    const split = screenSplit(day);
+    eq(split.phoneMin, 200);
+    eq(split.webMin, 65);
+    eq(split.watchedMin, 25);
+    eq(split.totalMin, 265);
+    eq(day.phoneApps.YouTube, 60);
+  });
+  test('focus minutes belong to the day the session started', () => {
+    const start = new Date(2026, 0, 2, 23, 50).getTime();
+    const end = new Date(2026, 0, 3, 0, 20).getTime();
+    eq(dayKeyOf(start), '2026-01-02');
+    const day = addFocus(blankDay(), (end - start) / 60000, 1);
+    eq(day.focusMin, 30);
+    eq(day.sessions, 1);
+    eq(dayAt({ '2026-01-02': day }, '2026-01-02').focusMin, 30);
+    eq(dayAt({}, '2026-01-02').focusMin, 0);
+  });
+  test('days prune to the retention window', () => {
+    const days = { '2024-01-01': blankDay(), '2026-01-02': blankDay() };
+    const out = pruneDays(days, new Date(2026, 0, 3).getTime(), 24);
+    eq(out.removed, ['2024-01-01']);
+    eq(Object.keys(out.days), ['2026-01-02']);
   });
 
   if (dom) {

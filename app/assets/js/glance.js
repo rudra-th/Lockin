@@ -7,7 +7,7 @@
 
 import { Store } from './store.js';
 import { dateKey } from './util.js';
-import { glanceFacts } from '../../core/glance.js';
+import { glanceFacts } from '../../shared/core/glance.js';
 import { isNative, pushWidget } from './native.js';
 
 /* A running session moves without a store write; the rest is drawn natively. */

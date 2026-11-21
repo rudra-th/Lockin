@@ -49,7 +49,7 @@ npm run pack:extension
 
 Load `dist/extension` via `chrome://extensions` → Developer mode → **Load
 unpacked**. Never load `extension/` directly: Chrome cannot resolve imports
-outside the extension folder, and the pack step copies `app/core/` and fonts.
+outside the extension folder, and the pack step copies `app/shared/core/` and fonts.
 
 ## Build Android
 
@@ -88,7 +88,7 @@ docs/         architecture, privacy, permissions, Android, releases
 
 ## Code rules
 
-- **Pure logic goes in `app/core/`.** No DOM, no storage, no browser APIs.
+- **Pure logic goes in `app/shared/core/`.** No DOM, no storage, no browser APIs.
   Re-export it through `app/assets/js/util.js` so the web app and extension use
   one copy.
 - **The web app is the source of truth for a session.** The extension stays a

@@ -19,7 +19,7 @@ import {
 } from './native.js';
 import {
   isNewer, normalizeManifest, fileSize,
-} from '../../core/update.js';
+} from '../../shared/core/update.js';
 
 /** The build this copy of the app is: kept in sync by tools/version.mjs. */
 export const RUNNING = (

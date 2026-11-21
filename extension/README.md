@@ -17,7 +17,7 @@ node tools/pack-extension.mjs
 
 Then open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and pick `dist/extension`.
 
-Load `dist/extension`, not `extension/`. The source imports the shared core from `app/core/`, and Chrome only resolves imports inside the packed folder — the pack script copies it in. It also copies the three UI fonts, so the popup and the blocked page use the same type as the app.
+Load `dist/extension`, not `extension/`. The source imports the shared core from `app/shared/core/`, and Chrome only resolves imports inside the packed folder — the pack script copies it in. It also copies the three UI fonts, so the popup and the blocked page use the same type as the app.
 
 ## What it stores
 
@@ -72,7 +72,7 @@ infinite feeds people lose evenings to:
 | Facebook | `/reel`, `/reels`, `/watch/reel` |
 | Snapchat | `/spotlight` |
 
-- The matcher (`app/core/shorts.js`) is pure and unit-tested: it reads the path,
+- The matcher (`app/shared/core/shorts.js`) is pure and unit-tested: it reads the path,
   not the page. A watch page, a channel or a normal post is untouched.
 - `syncRules` emits `declarativeNetRequest` redirects with `why=shorts`; the
   worker also checks `tabs.onUpdated` so an in-page navigation into a feed is
