@@ -161,7 +161,7 @@ export const SETTINGS_KEYS = {
     'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'pomo', 'kiosk',
     'strictMode', 'lastMode', 'lastMin',
   ],
-  pair: ['pairCode', 'ownerUid'],
+  pair: ['pairCode', 'ownerUid', 'extKey'],
 };
 export const SETTINGS_SLICES = Object.keys(SETTINGS_KEYS);
 

@@ -15,6 +15,7 @@ import {
 } from '../../shared/core/sync.js';
 import { loadFirebase } from './firebase.js';
 import { publishSummary } from './summary.js';
+import { startSpace, stopSpace } from './space.js';
 import { pruneSessions } from '../../shared/core/session.js';
 
 const META_KEY = 'lockin.sync.v1';
@@ -499,6 +500,9 @@ export function startSync(fbUser) {
   clearInterval(pollTimer);
   pollTimer = setInterval(onPoll, POLL_MS);
   syncNow('start');
+  /* The shared space runs beside the account mirror: the extension and the
+     shell live there, this device's private archive stays here. */
+  startSpace(fbUser);
 }
 
 /** Release the store. Local data is untouched; the cloud mirror just stops. */
@@ -506,6 +510,7 @@ export function stopSync() {
   if (!started && !user) return;
   started = false;
   user = null;
+  stopSpace();
   clearTimeout(timer);
   clearInterval(pollTimer);
   clearTimeout(statusTimer);

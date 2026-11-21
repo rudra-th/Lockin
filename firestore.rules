@@ -1,0 +1,94 @@
+rules_version = '2';
+
+/* Lockin — Firestore rules.
+ *
+ * Three trees:
+ *   users/{uid}                  the device's private archive (settings, schedule,
+ *                                tasks, sessions, screen time). Owner only.
+ *   public/{code}                the read-only summary the extension fetches.
+ *                                The code is a bearer token; the write rule pins
+ *                                the summary to the account that published it.
+ *   spaces/{spaceId}             the live space. The id is the account uid, and
+ *                                the uid only travels inside the code-gated
+ *                                summary, so a paired browser can read it.
+ *
+ * The extension has no Google session, so it never writes the space directly.
+ * It posts a snapshot to inbox/{spaceId}/{sha256(extension key)}; the rules
+ * compare that document id with the hash the app published at
+ * spaces/{spaceId}/private/pair. The hash is a bearer credential but it is
+ * never stored in a readable document: the inbox is owner-only and the private
+ * doc is owner-only. A leaked pairing code can therefore read, not change.
+ *
+ * Deploy with `firebase deploy --only firestore:rules` (firebase.json points
+ * here), or paste this file into Firebase Console → Firestore → Rules.
+ */
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function privatePair(spaceId) {
+      return get(/databases/$(database)/documents/spaces/$(spaceId)/private/pair).data;
+    }
+
+    // The account's private archive. One release of dual-write keeps this
+    // tree alive beside the space; it is still the only copy of the email
+    // and the append-only session rows.
+    match /users/{uid}/{document=**} {
+      allow read, write: if owns(uid);
+    }
+
+    // The public summary. `buildSummary()` puts `spaceId` in it, which pins
+    // every write and delete to the account that owns the document.
+    match /public/{code} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.resource.data.spaceId == request.auth.uid;
+      allow delete: if signedIn()
+        && resource.data.spaceId == request.auth.uid;
+    }
+
+    // The live space. Reads are open because the id is reachable only through
+    // the paired summary; writes belong to the signed-in owner.
+    match /spaces/{spaceId} {
+      allow read: if true;
+      allow write: if owns(spaceId);
+
+      match /days/{day} {
+        allow read: if true;
+        allow write: if owns(spaceId);
+      }
+
+      match /devices/{device} {
+        allow read: if true;
+        allow write: if owns(spaceId);
+      }
+
+      // The extension key's SHA-256. Readable by the owner only; the inbox
+      // rule reads it through get(), which does not need client access.
+      match /private/{doc} {
+        allow read, write: if owns(spaceId);
+      }
+    }
+
+    // Browser snapshots without an account. The document id is the key hash,
+    // so the credential never lands in a field another client can read.
+    match /inbox/{spaceId}/{tokenHash} {
+      allow create, update: if request.resource.data.kind == 'browser'
+        && tokenHash == privatePair(spaceId).extTokenHash;
+      allow get, list, delete: if owns(spaceId);
+    }
+
+    // Nothing else is readable or writable.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

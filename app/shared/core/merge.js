@@ -17,7 +17,7 @@
  */
 
 import { stableStringify } from './sync.js';
-import { normalizeDay, DAY_FIELDS, DAY_MAPS } from './day.js';
+import { growDay, normalizeDay } from './day.js';
 import { normalizePolicy, SPACE_VERSION } from './space.js';
 
 function num(value) {
@@ -84,19 +84,7 @@ export function mergeSession(local, remote) {
 
 /** Monotonic per field, unioned per key: time is only ever added. */
 export function mergeDay(local, remote) {
-  const a = normalizeDay(local);
-  const b = normalizeDay(remote);
-  const out = { ...a };
-  for (const field of DAY_FIELDS) out[field] = Math.max(a[field], b[field]);
-  for (const map of DAY_MAPS) {
-    const merged = { ...a[map] };
-    for (const [key, value] of Object.entries(b[map])) {
-      merged[key] = Math.max(num(merged[key]), num(value));
-    }
-    out[map] = merged;
-  }
-  out.updatedAt = Math.max(a.updatedAt, b.updatedAt);
-  return out;
+  return growDay(local, remote);
 }
 
 export function mergeDays(local, remote) {
@@ -122,6 +110,8 @@ export function mergeSettings(local, remote) {
 /**
  * Collections merge by id. A tombstone is kept in the document so it can keep
  * winning after the row is gone; callers that render a list filter `deleted`.
+ * Sessions, tasks and screen-time rows live in the account tree, not in the
+ * space, but the same rule drives any per-row surface that needs it.
  */
 export function mergeCollection(local, remote) {
   const out = new Map();
@@ -148,9 +138,6 @@ export function mergeSpace(local, remote) {
     settings: mergeSettings(local.settings, remote.settings),
     profile: newer(local.profile, remote.profile),
     schedule: mergeCollection(local.schedule, remote.schedule),
-    tasks: mergeCollection(local.tasks, remote.tasks),
-    sessions: mergeCollection(local.sessions, remote.sessions),
-    screenTime: mergeCollection(local.screenTime, remote.screenTime),
     days: mergeDays(local.days, remote.days),
   };
 }

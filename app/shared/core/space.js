@@ -16,7 +16,7 @@
 import { dateKey, sessionDay } from './time.js';
 import { normalizeHost } from './limits.js';
 import { SETTINGS_KEYS, sliceOf } from './sync.js';
-import { blankDay, normalizeDay, addFocus } from './day.js';
+import { blankDay, normalizeDay, addFocus, growDay } from './day.js';
 
 export const SPACE_VERSION = 1;
 
@@ -62,6 +62,14 @@ export function blankSettings() {
   };
 }
 
+/* The slices the space document itself carries. Day aggregates travel as one
+   document per day (`spaces/{id}/days/{key}`) so a busy history never pushes a
+   single Firestore document toward its 1 MiB limit, and the account's own tree
+   keeps the session rows. `pair` is in the shape for symmetry but never leaves
+   the device: it holds the pairing code, which is the key to the space. */
+export const SPACE_SLICES = Object.freeze(['session', 'policy', 'profile', 'schedule']);
+export const SPACE_SETTINGS = Object.freeze(['ui', 'focus']);
+
 export function blankSpace(now = 0) {
   return {
     v: SPACE_VERSION,
@@ -71,9 +79,6 @@ export function blankSpace(now = 0) {
     settings: blankSettings(),
     profile: null,
     schedule: [],
-    tasks: [],
-    sessions: [],
-    screenTime: [],
     days: {},
   };
 }
@@ -186,9 +191,6 @@ export function normalizeSpace(raw) {
       ? { ...raw.profile, updatedAt: num(raw.profile.updatedAt) }
       : null,
     schedule: stampCollection(raw?.schedule, 0),
-    tasks: stampCollection(raw?.tasks, 0),
-    sessions: stampCollection(raw?.sessions, 0),
-    screenTime: stampCollection(raw?.screenTime, 0),
     days: normalizeDays(raw?.days, 0),
   };
 }
@@ -204,9 +206,13 @@ function sessionMins(sess) {
 
 /**
  * Turn the app's local store into a space. This is the `users/{uid}` shape:
- * one settings document, schedules, tasks, append-only sessions and screen
- * time rows. Sessions are folded into `days` because that is the number the
- * other surfaces need; the rows themselves still travel so Progress survives.
+ * one settings document, schedules, append-only sessions and screen time rows.
+ * Focus and phone time are folded into `days`, the number every surface needs;
+ * the rows themselves stay in the account tree, which is the archive.
+ *
+ * The Google address is removed: the space is readable by anything holding the
+ * pairing code, and the plan promised that address never leaves the private
+ * tree.
  */
 function fromApp(raw, now) {
   const at = num(raw.settings?.updatedAt) || num(raw.updatedAt) || now;
@@ -216,7 +222,7 @@ function fromApp(raw, now) {
 
   for (const name of Object.keys(SETTINGS_KEYS)) {
     const slice = { ...sliceOf(settings, name), updatedAt: at };
-    space.settings[name] = slice;
+    if (SPACE_SETTINGS.includes(name)) space.settings[name] = slice;
     for (const key of SETTINGS_KEYS[name]) claimed.add(key);
   }
   /* A setting added by a newer build but not yet assigned to a slice still
@@ -227,42 +233,46 @@ function fromApp(raw, now) {
     space.settings.focus[key] = value;
   }
 
-  space.profile = raw.profile && typeof raw.profile === 'object'
-    ? { ...raw.profile, updatedAt: num(raw.profile.updatedAt) || at }
-    : null;
+  if (raw.profile && typeof raw.profile === 'object') {
+    /* The space is readable by anything holding the pairing code, so the
+       Google address stays in the private account tree. */
+    const profile = { ...raw.profile };
+    delete profile.email;
+    space.profile = { ...profile, updatedAt: num(raw.profile.updatedAt) || at };
+  }
   space.schedule = stampCollection(raw.schedules, at);
-  space.tasks = stampCollection(raw.tasks, at);
-  space.sessions = stampCollection(raw.sessions, at);
-  space.screenTime = stampCollection(raw.screenTime, at);
 
-  const focus = {};
-  for (const sess of space.sessions) {
-    if (sess.kind !== 'focus') continue;
+  /* Days are computed from the app's own records into a fresh map, then grown
+     against whatever a browser already reported. Growing (max per field) makes
+     this idempotent: folding the same sessions twice changes nothing. */
+  space.days = normalizeDays(raw.days, 0);
+  const computed = {};
+  for (const sess of Array.isArray(raw.sessions) ? raw.sessions : []) {
+    if (!sess || sess.kind !== 'focus') continue;
     const mins = sessionMins(sess);
     if (mins <= 0) continue;
     const key = typeof sess.day === 'string' && DAY_KEY.test(sess.day)
       ? sess.day
       : sessionDay(sess.start);
-    const bucket = focus[key] || (focus[key] = { mins: 0, sessions: 0 });
+    const bucket = computed[key] || (computed[key] = { mins: 0, sessions: 0 });
     bucket.mins += mins;
     bucket.sessions += 1;
   }
-  for (const [key, bucket] of Object.entries(focus)) {
-    const day = space.days[key] || blankDay(at);
-    space.days[key] = addFocus(day, bucket.mins, bucket.sessions);
+  for (const [key, bucket] of Object.entries(computed)) {
+    space.days[key] = growDay(space.days[key] || blankDay(at), addFocus(blankDay(at), bucket.mins, bucket.sessions));
   }
 
-  for (const row of space.screenTime) {
-    const key = row.day;
+  for (const row of Array.isArray(raw.screenTime) ? raw.screenTime : []) {
+    const key = row?.day;
     if (typeof key !== 'string' || !DAY_KEY.test(key)) continue;
-    const day = space.days[key] || blankDay(at);
-    day.phoneMin = Math.max(day.phoneMin, Math.round(Number(row.mins) || 0));
+    const day = blankDay(at);
+    day.phoneMin = Math.max(0, Math.round(Number(row.mins) || 0));
     for (const app of Array.isArray(row.apps) ? row.apps : []) {
       const label = String(app?.label || app?.package || '').trim().slice(0, 48);
       const mins = Math.max(0, Math.round(Number(app?.mins) || 0));
       if (label && mins) day.phoneApps[label] = Math.max(day.phoneApps[label] || 0, mins);
     }
-    space.days[key] = day;
+    space.days[key] = growDay(space.days[key] || blankDay(at), day);
   }
 
   return space;

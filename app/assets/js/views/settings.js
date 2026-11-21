@@ -18,6 +18,8 @@ import {
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
 import { ensurePairCode, rotatePairCode } from '../summary.js';
+import { ensureExtKey } from '../pairing.js';
+import { spaceStatus, revokeDevice } from '../space.js';
 import { isTrial, resetTrial } from '../trial.js';
 import { RUNNING, checkForUpdate, lastCheck, showUpdateSheet } from '../update.js';
 
@@ -631,36 +633,107 @@ function agoLabel(ts) {
 }
 
 function pairingBlock() {
-  const code = ensurePairCode();
-  const codeEl = el('code', {}, code);
-  const copy = async () => {
+  const codeEl = el('code', {}, ensurePairCode());
+  const keyEl = el('code', {}, ensureExtKey());
+  const devicesEl = el('div', { class: 'pairing-devices', 'aria-live': 'polite' });
+  const stateEl = el('p', { class: 'muted pairing-state' });
+
+  const copy = async (node, label) => {
     try {
-      await navigator.clipboard.writeText(codeEl.textContent);
-      hint('Pairing code copied');
+      await navigator.clipboard.writeText(node.textContent);
+      hint(`${label} copied`);
     } catch (_) {
-      hint('Select the code and copy it');
+      hint('Select the text and copy it');
     }
   };
-  return el('div', { class: 'pairing' },
-    el('div', { class: 'pairing-head' }, svg('phone', 14), el('span', {}, 'Browser extension')),
+
+  const revoke = (device) => openSheet('Remove this device?', (close) => [
+    el('p', { class: 'muted' },
+      `${device.name} disappears from this list. A device that is still signed in comes back on its next sync — to cut a browser's access for good, replace the code and key below.`),
+    el('div', { class: 'actions' },
+      el('button', {
+        class: 'btn btn-primary',
+        onclick: async () => {
+          close();
+          await revokeDevice(device.id);
+          paint();
+          hint('Device removed');
+        },
+      }, 'Remove'),
+      el('button', { class: 'btn btn-subtle', onclick: () => close() }, 'Keep it'),
+    ),
+  ]);
+
+  function paint() {
+    const state = spaceStatus();
+    const mine = state.deviceId;
+    devicesEl.textContent = '';
+    if (!state.spaceId) {
+      stateEl.textContent = 'Sign in to share this space with the browser.';
+    } else if (state.status === 'live') {
+      stateEl.textContent = 'Shared space live.';
+    } else if (state.status === 'denied') {
+      stateEl.textContent = 'Space writes are blocked — publish the Firestore rules.';
+    } else if (state.status === 'loading') {
+      stateEl.textContent = 'Joining the space…';
+    } else {
+      stateEl.textContent = 'Space offline — changes stay on this device.';
+    }
+    if (!state.devices.length) {
+      devicesEl.append(el('p', { class: 'muted pairing-empty' }, 'No surface has joined yet.'));
+      return;
+    }
+    for (const device of state.devices) {
+      const isMine = device.id === mine;
+      devicesEl.append(el('div', { class: 'pairing-device' },
+        el('span', { class: 'pairing-device-name' },
+          device.name,
+          isMine ? el('span', { class: 'pairing-device-tag' }, ' this device') : null),
+        el('span', { class: 'pairing-device-when' }, isMine ? 'now' : agoLabel(device.lastSeen)),
+        isMine ? null : el('button', {
+          class: 'iconbtn', type: 'button', 'aria-label': `Remove ${device.name}`,
+          onclick: () => revoke(device),
+        }, svg('x', 15)),
+      ));
+    }
+  }
+
+  const repaint = () => { paint(); };
+  document.addEventListener('lockin:space', repaint);
+  onCleanup(() => document.removeEventListener('lockin:space', repaint));
+
+  const node = el('div', { class: 'pairing' },
+    el('div', { class: 'pairing-head' }, svg('cloud', 14), el('span', {}, 'Shared space')),
     el('p', { class: 'muted', style: 'margin:0 0 8px' },
-      'Paste this code into the Lockin Chrome extension to see your phone’s screen time and focus minutes next to the browser’s.'),
+      'The code lets the Lockin extension read today. The key lets it write limits and blocks. Paste both in the extension once.'),
     el('div', { class: 'pairing-code' },
       codeEl,
       el('button', {
         class: 'iconbtn', type: 'button', 'aria-label': 'Copy pairing code',
-        onclick: copy,
+        onclick: () => copy(codeEl, 'Pairing code'),
       }, svg('copy', 15)),
     ),
+    el('div', { class: 'pairing-code' },
+      keyEl,
+      el('button', {
+        class: 'iconbtn', type: 'button', 'aria-label': 'Copy extension key',
+        onclick: () => copy(keyEl, 'Extension key'),
+      }, svg('copy', 15)),
+    ),
+    stateEl,
+    devicesEl,
     el('button', {
       class: 'btn btn-subtle btn-block', style: 'margin-top:8px',
       onclick: async () => {
         await rotatePairCode();
         codeEl.textContent = Store.state.settings.pairCode;
-        hint('New code — paste it in the extension');
+        keyEl.textContent = ensureExtKey();
+        hint('New code and key — paste them in the extension');
       },
     }, svg('repeat', 15), 'Replace the code'),
   );
+  paint();
+  return node;
 }
 
 function accountCard() {

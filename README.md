@@ -138,6 +138,8 @@ and Lockin says so plainly.
 ```
 package.json            scripts: check, pack:extension, android:sync/build
 capacitor.config.json   appId com.lockin.app · webDir app/
+firestore.rules         the deployable cloud lock
+firebase.json           points the CLI at firestore.rules
 app/                    the web app — the Capacitor webDir
   index.html            shell + tab bar
   manifest.webmanifest  PWA identity
@@ -158,11 +160,13 @@ app/                    the web app — the Capacitor webDir
       firebase.js       lazy Firebase SDK loader (pinned CDN, memoized)
       account.js        Google sign-in, session restore, sign-out
       sync.js           cloud sync engine: pull, merge, push, cursors
+      space.js          realtime shared space: subscription, publish, devices
+      pairing.js        pairing code + extension write key (SHA-256)
       share.js          canvas focus card + week card, native/web sharing
       app.js            bootstrap: theme, routes, live-session resume
       icons.js          inline SVG set
       views/            home · schedule · focus · control · stats (Progress) · settings · walkthrough
-  core/                 pure, no DOM, no storage — shared by every surface
+  shared/core/          pure, no DOM, no storage — shared by every surface
     time.js             date keys, clock formatting, day math
     goal.js             daily targets, goal history, target-day streaks
     session.js          free-exit window, block-session length
@@ -173,6 +177,11 @@ app/                    the web app — the Capacitor webDir
     shorts.js           short-video URL matcher for the extension
     auth-errors.js      Google sign-in error copy and cancel detection
     sync.js             diff, LWW/append merges, tombstones, cursors
+    day.js              one day's focus, phone, band and browser record
+    space.js            the shared space shape + migration from old stores
+    space-sync.js       diff, stamp, payload and adopt for the wire
+    merge.js            per-slice merge: policy, session, settings, days
+    enforce.js          the one rule engine every surface asks
   tests.html            pure-logic asserts
 extension/              Chrome: blocking + active-tab screen time
   manifest.json         MV3, storage · alarms · tabs · declarativeNetRequest
@@ -198,6 +207,12 @@ serve.py                dev server (defaults to app/, no-store headers)
 ## Data
 
 One localStorage key: `lockin.store.v1`. Export/import a JSON backup from Settings; "Erase all data" is real and re-runs the opening film. Sessions store minutes, tasks and the ended-early flag — no subject list to maintain.
+
+Signing in adds a second, shared record: `spaces/{uid}` holds the live session, policy, settings slices, profile and schedule, and one document per day under `spaces/{uid}/days`. Each surface writes only its own slice; `merge.js` resolves conflicts per key, with server timestamps and a device heartbeat. The old `users/{uid}` tree remains for one release as the archive (session rows, the Google address and the full history) while the space becomes the surface every device and the extension reads.
+
+## Cloud rules
+
+`firestore.rules` is the lock. It keeps `users/{uid}/**` owner-only, pins every public summary to the account that published it, and lets a paired browser read the space while writes stay with the owner. The extension posts browser snapshots to `inbox/{spaceId}/{sha256(extension key)}`; the rule compares that id with the hash at `spaces/{spaceId}/private/pair`, so a leaked read code cannot change limits. Deploy with `firebase deploy --only firestore:rules`, or paste the file into Firebase Console → Firestore → Rules. Until the rules are live, the space reports `denied` and Settings says so.
 
 Signing in adds `lockin.sync.v1` (shadow + pull cursor) and `lockin.sync.on` (the signed-in flag). The cloud copy is a per-entity Firestore tree under `users/{uid}/` — profile and settings as single docs, schedules and tasks with tombstones, sessions and screen time append/merge by their own rules. Signing out never deletes local data, and **Delete cloud data** removes the remote copy.
 

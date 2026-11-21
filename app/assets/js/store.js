@@ -68,6 +68,7 @@ function blankState() {
     sessions: [],
     blockSkips: [], // { id, scheduleId, day, ts } — a dismissed occurrence
     screenTime: [], // daily phone usage: { id, day, mins, apps: [{package,label,mins}] }
+    days: {}, // the shared day record (focus + phone + browser), keyed by YYYY-MM-DD
     profile: { name: '', email: '', exam: '', examId: '', examDate: '' }, // filled by the opening film
     settings: {
       ...SETTINGS_DEFAULTS,
@@ -130,6 +131,15 @@ function migrate(raw) {
   /* Who the local data belongs to. Older stores predate this and are claimed
      by the first account that signs in. */
   if (typeof raw.settings.ownerUid !== 'string') raw.settings.ownerUid = '';
+  /* The extension's write key. Runtime-written like `pairCode`: it is created
+     the first time a space is published. */
+  if (typeof raw.settings.extKey !== 'string') raw.settings.extKey = '';
+
+  /* The shared day record arrived with the ecosystem. Older stores rebuild it
+     from their sessions and screen time on the first space publish. */
+  raw.days = raw.days && typeof raw.days === 'object' && !Array.isArray(raw.days)
+    ? raw.days
+    : {};
 
   /* v1.13: daily phone screen time travels with the store so the browser
      extension can show the same week the phone measured. */

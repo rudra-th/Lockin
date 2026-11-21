@@ -3079,6 +3079,35 @@ body[data-mode='onboard'] #view {
   font: 600 12px/1.4 var(--font-mono); letter-spacing: 0.08em; color: var(--tx);
 }
 .pairing .muted { font-size: 12px; line-height: 1.5; }
+/* Both secrets sit in the same stack, so the pair reads as one ticket:
+   the code is the read key, the extension key is the write key. */
+.pairing-code + .pairing-code { margin-top: 8px; }
+.pairing-state {
+  display: flex; align-items: center; gap: 6px;
+  min-height: 20px; margin: 10px 0 0;
+  font: 500 12px/1.4 var(--font-mono); letter-spacing: 0.03em; color: var(--tx-2);
+}
+.pairing-devices { display: grid; gap: 2px; margin-top: 10px; }
+.pairing-empty { margin: 0; }
+.pairing-device {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 0 4px 0 10px;
+  border-radius: 12px; background: var(--panel-2);
+}
+.pairing-device-name {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  font-size: 13px; font-weight: 500; color: var(--tx);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.pairing-device-tag {
+  font: 600 12px/1 var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--acc);
+}
+.pairing-device-when {
+  flex: none; font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.04em; color: var(--tx-3);
+}
+.pairing-device .iconbtn { width: 44px; height: 44px; flex: none; }
 .acct-who b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .acct-who span { font-size: 12px; color: var(--tx-2); overflow-wrap: anywhere; }
 .acct-status {

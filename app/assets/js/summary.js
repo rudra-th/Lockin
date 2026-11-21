@@ -9,6 +9,7 @@
 
 import { Store } from './store.js';
 import { todayKey, addDays } from './util.js';
+import { rotateExtKey } from './pairing.js';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // no 0/o/1/l/i
 const SIG_KEY = 'lockin.summary.v1';
@@ -47,6 +48,9 @@ export function buildSummary() {
   return {
     day,
     updatedAt: Date.now(),
+    /* Where the live space lives. The extension joins by code, then reads and
+       writes `spaces/{spaceId}`; an older extension ignores this field. */
+    spaceId: String(Store.state.settings?.ownerUid || ''),
     /* The target in force today, not the base number: a weekday rule or a
        mid-week change must show the same bar the app is showing. */
     goalMin: Math.max(0, Number(Store.goalFor(day)) || 0),
@@ -110,6 +114,9 @@ export async function rotatePairCode() {
   const old = Store.state.settings.pairCode;
   const code = makePairCode();
   Store.set((s) => { s.settings.pairCode = code; });
+  /* A code that stops working must take the write key with it, or the
+     extension it was pasted into keeps changing limits. */
+  rotateExtKey();
   lastSig = null;
   try { localStorage.removeItem(SIG_KEY); } catch (_) { /* fine */ }
   try {

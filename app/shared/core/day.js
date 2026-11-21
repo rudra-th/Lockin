@@ -116,6 +116,28 @@ export function addWatched(day, minutes) {
 }
 
 /**
+ * The monotonically larger of two copies of a day: every field takes its max,
+ * every map takes the max per key. Time is only ever added, so this is the one
+ * merge rule a day needs — and it is idempotent, so folding the same records
+ * twice cannot inflate the day.
+ */
+export function growDay(a, b) {
+  const x = normalizeDay(a);
+  const y = normalizeDay(b);
+  const out = { ...x };
+  for (const field of DAY_FIELDS) out[field] = Math.max(x[field], y[field]);
+  for (const map of DAY_MAPS) {
+    const merged = { ...x[map] };
+    for (const [key, value] of Object.entries(y[map])) {
+      merged[key] = Math.max(num(merged[key]), num(value));
+    }
+    out[map] = merged;
+  }
+  out.updatedAt = Math.max(x.updatedAt, y.updatedAt);
+  return out;
+}
+
+/**
  * The one screen-time number and its split. A browser total always includes
  * the sites it was measured from; `webMin` is the fallback for a day written
  * by a surface that only reported minutes.

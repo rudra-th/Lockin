@@ -59,6 +59,10 @@ import {
   blankDay, normalizeDay, dayAt, addFocus, addPhone, addWeb, addWatched,
   screenSplit, pruneDays, dayKeyOf,
 } from '../../shared/core/day.js';
+import {
+  toMillis, fromFirestore, diffSpace, stampSpace, statePatch, adoptFirst, adoptSpace, maxUpdatedAt,
+} from '../../shared/core/space-sync.js';
+import { sha256Hex } from './pairing.js';
 
 /**
  * Build a runner. `test()` only records a case; `run()` awaits each one in
@@ -1533,7 +1537,7 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(spaceIdFor({ pairCode: 'AB12' }), 'AB12');
     eq(spaceIdFor({}), '');
   });
-  test('legacy settings fan out into ui, focus and pair', () => {
+  test('legacy settings fan out into ui and focus, never pair', () => {
     const legacy = {
       settings: {
         theme: 'dim',
@@ -1558,7 +1562,8 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     const space = migrateSpace(legacy, 900);
     eq(space.settings.ui.theme, 'dim');
     eq(space.settings.focus.goalMin, 90);
-    eq(space.settings.pair.pairCode, 'ABCD');
+    /* The pairing code is the key to the space, so it never travels in it. */
+    eq(space.settings.pair.pairCode, undefined);
     eq(space.settings.ui.updatedAt, 500);
     eq(space.schedule[0].updatedAt, 500);
     eq(space.profile.name, 'A');
@@ -1817,6 +1822,148 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     const out = pruneDays(days, new Date(2026, 0, 3).getTime(), 24);
     eq(out.removed, ['2024-01-01']);
     eq(Object.keys(out.days), ['2026-01-02']);
+  });
+
+  group('Space wire');
+  test('timestamps arrive as milliseconds from every Firestore shape', () => {
+    eq(toMillis(1234), 1234);
+    eq(toMillis(new Date(5000)), 5000);
+    eq(toMillis({ toMillis: () => 6000 }), 6000);
+    eq(toMillis({ seconds: 7, nanoseconds: 500000000 }), 7500);
+    eq(toMillis({ _seconds: 2, _nanoseconds: 0 }), 2000);
+    eq(toMillis('2026-01-02T00:00:00.000Z'), Date.parse('2026-01-02T00:00:00.000Z'));
+    eq(toMillis(null), 0);
+    eq(toMillis(-5), 0);
+  });
+  test('fromFirestore converts every stamp key, at any depth', () => {
+    const raw = fromFirestore({
+      updatedAt: { seconds: 10, nanoseconds: 0 },
+      policy: { updatedAt: { seconds: 11 }, sites: { 'youtube.com': { updatedAt: { toMillis: () => 12 } } } },
+      days: { '2026-01-02': { updatedAt: { seconds: 13 }, startedAt: { seconds: 14 } } },
+      session: { startedAt: { seconds: 15 }, plannedEnd: { seconds: 16 }, phase: 'running' },
+    });
+    eq(raw.updatedAt, 10000);
+    eq(raw.policy.updatedAt, 11000);
+    eq(raw.policy.sites['youtube.com'].updatedAt, 12);
+    eq(raw.days['2026-01-02'].updatedAt, 13000);
+    eq(raw.days['2026-01-02'].startedAt, 14000);
+    eq(raw.session.plannedEnd, 16000);
+    eq(raw.session.phase, 'running');
+  });
+  test('a moved stamp is not a change', () => {
+    const local = blankSpace(1000);
+    eq(diffSpace(local, blankSpace(2000)).any, false);
+    local.policy.sites['youtube.com'] = { on: true, min: 30, updatedAt: 1000 };
+    const dirty = diffSpace(local, blankSpace(2000));
+    eq(dirty.any, true);
+    eq(dirty.slices, ['policy']);
+    eq(dirty.policySites, ['youtube.com']);
+  });
+  test('the day diff honours the shared horizon', () => {
+    const local = blankSpace(1000);
+    local.days = {
+      '2020-01-01': { ...blankDay(1000), focusMin: 10 },
+      '2026-01-02': { ...blankDay(1000), focusMin: 20 },
+    };
+    eq(diffSpace(local, null, { sinceKey: '2026-01-01' }).days, ['2026-01-02']);
+    eq(diffSpace(local, null).days, ['2020-01-01', '2026-01-02']);
+  });
+  test('stamping marks the changed slices and leaves the rest alone', () => {
+    const local = blankSpace(0);
+    local.policy.sites['youtube.com'] = { on: true, min: 45, updatedAt: 0 };
+    const stamped = stampSpace(local, 5000, diffSpace(local, blankSpace(0)), null);
+    eq(stamped.policy.updatedAt, 5000);
+    eq(stamped.policy.sites['youtube.com'].updatedAt, 5000);
+    eq(stamped.updatedAt, 5000);
+    eq(stamped.settings.ui.updatedAt, 0);
+    /* The input is never mutated: the engine keeps its own copy. */
+    eq(local.policy.sites['youtube.com'].updatedAt, 0);
+    eq(local.updatedAt, 0);
+  });
+  test('the next stamp floors above everything already seen', () => {
+    const space = blankSpace(10);
+    space.policy.sites['youtube.com'] = { on: true, min: 5, updatedAt: 4000 };
+    space.settings.ui = { theme: 'dim', updatedAt: 2500 };
+    eq(maxUpdatedAt(space), 4000);
+  });
+  test('applying a space never overwrites the address or the pair', () => {
+    const remote = blankSpace(900);
+    remote.settings.ui = { theme: 'dim', updatedAt: 900 };
+    remote.profile = { name: 'Rae', updatedAt: 900 };
+    const state = {
+      settings: { theme: 'dark', pairCode: 'abcdefgh', extKey: 'abcdefghijklmnopqrstuvwx', updatedAt: 800 },
+      profile: { name: 'Old', email: 'me@example.com' },
+      schedules: [],
+      days: {},
+    };
+    const patch = statePatch(remote, state);
+    eq(patch.settings.theme, 'dim');
+    eq(patch.settings.pairCode, 'abcdefgh');
+    eq(patch.settings.extKey, 'abcdefghijklmnopqrstuvwx');
+    eq(patch.profile.name, 'Rae');
+    eq(patch.profile.email, 'me@example.com');
+    eq(patch.session, undefined);
+  });
+  test('the first join lets the account seed the device and keeps phone days', () => {
+    const remote = blankSpace(900);
+    remote.settings.focus = { goalMin: 120, updatedAt: 900 };
+    remote.profile = { name: 'Rae', updatedAt: 900 };
+    remote.days = { '2026-01-01': { ...blankDay(900), focusMin: 45 } };
+    const state = {
+      settings: { theme: 'dark', goalMin: 90, extKey: 'abcdefghijklmnopqrstuvwx', updatedAt: 800 },
+      profile: { name: 'Mine', email: 'me@example.com' },
+      schedules: [],
+      sessions: [],
+      screenTime: [],
+      days: { '2026-01-02': { ...blankDay(800), focusMin: 30, phoneMin: 12 } },
+    };
+    const { space, patch } = adoptFirst({ state, remote, now: 1000 });
+    /* The account wrote no UI slice, so the device keeps its theme; it wrote
+       focus, so the account's target wins. */
+    eq(patch.settings.theme, 'dark');
+    eq(patch.settings.goalMin, 120);
+    eq(patch.settings.extKey, 'abcdefghijklmnopqrstuvwx');
+    /* The account's day arrives; the phone's own day survives in the patch. */
+    eq(patch.days['2026-01-01'].focusMin, 45);
+    eq(patch.days['2026-01-02'].focusMin, 30);
+    eq(patch.days['2026-01-02'].phoneMin, 12);
+    eq(space.days['2026-01-02'].focusMin, 30);
+    eq(space.days['2026-01-02'].phoneMin, 12);
+    /* The account's name wins; the address is never copied through the space. */
+    eq(patch.profile.name, 'Rae');
+    eq(patch.profile.email, 'me@example.com');
+  });
+  test('policy can be left out of a diff for a surface that does not own it', () => {
+    const local = blankSpace(1);
+    local.policy.sites['x.com'] = { on: true, min: 5, updatedAt: 1 };
+    const dirty = diffSpace(local, blankSpace(1), { policy: false });
+    eq(dirty.any, false);
+    eq(dirty.policySites, []);
+    eq(dirty.shorts, false);
+  });
+  test('the app never re-stamps a browser policy it does not own', () => {
+    const remote = blankSpace(900);
+    remote.policy.sites['youtube.com'] = { on: true, min: 30, updatedAt: 900 };
+    remote.policy.shorts = { on: false, updatedAt: 900 };
+    remote.policy.updatedAt = 900;
+    const shadow = blankSpace(800);
+    shadow.policy.sites['youtube.com'] = { on: true, min: 10, updatedAt: 800 };
+    const state = {
+      settings: { theme: 'dark', updatedAt: 700 },
+      profile: { name: 'Mine', email: 'me@example.com' },
+      schedules: [],
+      sessions: [],
+      screenTime: [],
+      days: {},
+    };
+    const { space } = adoptSpace({ state, remote, shadow, now: 1000 });
+    eq(space.policy.sites['youtube.com'].min, 30);
+    eq(space.policy.sites['youtube.com'].updatedAt, 900);
+    eq(space.policy.shorts.on, false);
+  });
+  test('the extension key hashes to the vector Firestore rules compare', async () => {
+    const hash = await sha256Hex('abc');
+    eq(hash, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
 
   if (dom) {
