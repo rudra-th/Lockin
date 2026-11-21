@@ -14,6 +14,7 @@
 import { Store } from './store.js';
 import {
   slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, addDays, daysUntil,
+  sessionDay,
   freeExit, blockSessionMin, completedRoundMinutes, sessionEnd, parseHM, toHM, spanMin,
   afterRound, chainMinutes, pomoConfig, pruneSessions,
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
@@ -616,6 +617,12 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   });
 
   group('Session history');
+  test('a session that crosses midnight belongs to the day it started', () => {
+    const start = new Date(2026, 10, 20, 23, 50).getTime();
+    const end = new Date(2026, 10, 21, 0, 10).getTime();
+    eq(sessionDay(start), '2026-11-20');
+    eq(sessionDay(end), '2026-11-21');
+  });
   test('sessions older than 24 months fall out, newer ones stay', () => {
     const now = Date.parse('2026-11-21T12:00:00Z');
     const monthsAgo = (n) => {

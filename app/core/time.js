@@ -62,6 +62,12 @@ export function todayKey() {
   return dateKey();
 }
 
+/** The day a session is filed under: the day it started, not the one it ended. */
+export function sessionDay(startMs) {
+  const at = Number(startMs);
+  return dateKey(new Date(Number.isFinite(at) && at > 0 ? at : Date.now()));
+}
+
 export function parseKey(key) {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d);

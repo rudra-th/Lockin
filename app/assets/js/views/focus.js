@@ -6,7 +6,7 @@
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
 import {
-  el, fmtClock, fmtWatch, fmtMin, todayKey, clockLabel, FREE_EXIT_SEC, END_HOLD_MS,
+  el, fmtClock, fmtWatch, fmtMin, todayKey, sessionDay, clockLabel, FREE_EXIT_SEC, END_HOLD_MS,
   blockSessionMin, spanMin, occurrenceOn, parseKey, sessionEnd, afterRound, chainMinutes,
 } from '../util.js';
 import { svg } from '../icons.js';
@@ -289,7 +289,7 @@ function completeRound() {
   const id = currentSessId;
   Store.set((s) => s.sessions.push({
     id,
-    day: todayKey(),
+    day: sessionDay(Session.startedAt),
     taskIds: Session.cfg.taskIds || [],
     start: Session.startedAt,
     end: Session.plannedEnd,
@@ -322,7 +322,7 @@ function recordEarlyEnd(taskIds, start) {
   const id = currentSessId;
   Store.set((s) => s.sessions.push({
     id,
-    day: todayKey(),
+    day: sessionDay(start),
     taskIds: taskIds || [],
     start,
     end: Date.now(),
@@ -384,7 +384,7 @@ function finish(finished, opts = {}) {
   if (outcome.writeRecord) {
     Store.set((s) => s.sessions.push({
       id: currentSessId,
-      day: todayKey(),
+      day: sessionDay(Session.watchStart),
       taskIds: Session.cfg.taskIds || [],
       start: Session.watchStart,
       end: Date.now(),
