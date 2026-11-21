@@ -309,6 +309,18 @@ export async function syncNow(reason = 'manual') {
     absorbPulled(pulled);
     cursor = maxAt; // pulled docs only — a push stamp must never hide remote work
 
+    /* Ownership is a local fact, not a last-write-wins setting: whoever is
+       signed in on this device owns its data, even if an older cloud copy
+       carries a blank owner. The push below publishes the correction. */
+    if (Store.state.settings?.ownerUid !== ownerId) {
+      applying = true;
+      try {
+        Store.set((st) => { st.settings.ownerUid = ownerId; });
+      } finally {
+        applying = false;
+      }
+    }
+
     /* Then push whatever the pull left unknown to the shadow. */
     const writes = buildWrites(ownerId, db, F);
     for (let i = 0; i < writes.length; i += PAGE) {

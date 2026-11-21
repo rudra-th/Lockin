@@ -15,7 +15,7 @@ import {
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
   openAccessibilitySettings, requestWidgetPin,
 } from '../native.js';
-import { accountState, signIn, signOut, deleteCloudData } from '../account.js';
+import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
 import { ensurePairCode, rotatePairCode } from '../summary.js';
 import { isTrial, resetTrial } from '../trial.js';
@@ -680,7 +680,8 @@ function accountCard() {
       return;
     }
 
-    const statusText = syncing ? '🔄 Syncing…'
+    const statusText = st.pending ? '⚠️ Choose what happens to this device'
+      : syncing ? '🔄 Syncing…'
       : st.status === 'offline' ? '📴 Offline — will retry'
         : st.status === 'error' ? `⚠️ Sync error — ${st.error || 'will retry'}`
           : st.lastSyncAt ? `☁️ Synced ${agoLabel(st.lastSyncAt)}` : '✨ Signed in';
@@ -701,10 +702,15 @@ function accountCard() {
         statusText,
       ),
       el('div', { class: 'btn-stack' },
-        el('button', {
-          class: `btn btn-subtle btn-block${syncing ? ' is-spinning' : ''}`,
-          onclick: () => syncNow('manual'),
-        }, svg('repeat', 16), 'Sync now'),
+        st.pending
+          ? el('button', {
+            class: 'btn btn-primary btn-block',
+            onclick: () => resolveOwnership(),
+          }, 'Finish setup')
+          : el('button', {
+            class: `btn btn-subtle btn-block${syncing ? ' is-spinning' : ''}`,
+            onclick: () => syncNow('manual'),
+          }, svg('repeat', 16), 'Sync now'),
         el('button', {
           class: 'btn btn-subtle btn-block',
           onclick: () => signOut().then(() => hint('Signed out — your data stays here.')),

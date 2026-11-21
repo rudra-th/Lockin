@@ -64,6 +64,7 @@ function blankState() {
       pomo: { focus: 25, break: 5, cycles: 3 },
       kiosk: false,
       screenExclude: [], // packages screen time ignores (calls, banking, …)
+      ownerUid: '', // whose cloud this device's data belongs to
     },
     session: null, // live-session runtime snapshot (see focus.js)
     flags: {
@@ -114,6 +115,9 @@ function migrate(raw) {
   delete raw.slips;
 
   raw.settings = raw.settings || {};
+  /* Who the local data belongs to. Older stores predate this and are claimed
+     by the first account that signs in. */
+  if (typeof raw.settings.ownerUid !== 'string') raw.settings.ownerUid = '';
 
   /* v1.13: daily phone screen time travels with the store so the browser
      extension can show the same week the phone measured. */

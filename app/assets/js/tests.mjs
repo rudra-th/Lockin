@@ -38,6 +38,7 @@ import {
 } from '../../core/shorts.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../core/auth-errors.js';
 import { storeProblem, quarantineKey } from '../../core/store-guard.js';
+import { ownership } from '../../core/owner.js';
 import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../core/glance.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, fileSize,
@@ -1220,6 +1221,18 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   });
   test('a quarantined copy keeps the key and names the moment', () => {
     eq(quarantineKey('lockin.store.v1', 1730000000000), 'lockin.store.v1.broken.1730000000000');
+  });
+
+  group('Account ownership');
+  test('a device with no owner lets the first account claim it', () => {
+    eq(ownership('', 'alice'), 'claim');
+  });
+  test('the same account may sync, a different one must be asked', () => {
+    eq(ownership('alice', 'alice'), 'match');
+    eq(ownership('alice', 'bob'), 'ask');
+  });
+  test('signed out is not an ownership question', () => {
+    eq(ownership('alice', ''), 'signed-out');
   });
 
   group('Google sign-in errors');
