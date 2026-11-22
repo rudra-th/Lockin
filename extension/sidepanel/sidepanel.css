@@ -1,0 +1,17 @@
+/* The side panel is the surface. It stays a single column at every width;
+   the view is built by ui/bands.js so the popup fallback cannot drift. */
+
+html, body { min-width: 280px; }
+
+#app {
+  min-height: 100vh;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.boot-error {
+  margin: 0;
+  padding: 20px;
+  color: var(--tx-2);
+  font: 400 var(--t-body)/1.5 var(--font-sans);
+}

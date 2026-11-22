@@ -1,13 +1,8 @@
-# Lockin — Block & Track
+# Lockin — the browser half
 
-The browser half of Lockin. It does five jobs and refuses the sixth:
-
-- **Blocks** the sites on your list for a chosen stretch (25 min, 45 min, 1 h).
-- **Limits** any site to a daily allowance — 10 minutes to 2 hours. Spend it and the site holds until midnight.
-- **Cuts short videos** — YouTube Shorts, Instagram Reels, Facebook Reels and Snapchat Spotlight — on a toggle that is on by default.
-- **Tracks** the time the active Chrome tab spends on each site, per day.
-- **Links to your phone** — paste the pairing code from Lockin's Settings → Account and the popup shows today's phone screen time, focus minutes and most-used apps.
-- **Does not** run the study clock. Timers, tasks, daily targets and streaks live in the app.
+The extension is a peer of the phone, not a widget beside it. It starts and
+ends the same focus session, holds the same policy, measures the browser's
+share of the day, and reads and writes the one space the app publishes.
 
 ## Build and load
 
@@ -15,81 +10,118 @@ The browser half of Lockin. It does five jobs and refuses the sixth:
 node tools/pack-extension.mjs
 ```
 
-Then open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and pick `dist/extension`.
+Then open `chrome://extensions`, turn on **Developer mode**, choose **Load
+unpacked**, and pick `dist/extension`.
 
-Load `dist/extension`, not `extension/`. The source imports the shared core from `app/shared/core/`, and Chrome only resolves imports inside the packed folder — the pack script copies it in. It also copies the three UI fonts, so the popup and the blocked page use the same type as the app.
+Load `dist/extension`, not `extension/`. The source imports the shared core
+from `app/shared/core/`, and Chrome only resolves imports inside the packed
+folder — the pack script copies it in as `core/`. It also copies the three UI
+fonts and the generated `ui/tokens.css`.
+
+Chrome 114+ opens the **side panel**. Chrome 110–113 keeps the compact popup;
+both render the same bands from `ui/bands.js`.
 
 ## What it stores
 
-One `chrome.storage.local` key: `lockin.ext`.
+One `chrome.storage.local` key: `lockin.ext.v2`.
 
 ```js
 {
-  sites: ['youtube.com', …],
-  off: { 'x.com': true },          // unchecked, still on the list
-  limits: { 'youtube.com': 30 },   // daily allowance in minutes; absent = none
-  shorts: true,                    // short-video URL blocking; default on
-  blockUntil: 1730000000000,       // 0 = no block
-  usage: { '2026-11-03': { 'youtube.com': 3120 } },
-  active: { domain, since }        // the tab being counted right now
+  v: 2,
+  deviceId: 'k3…', deviceName: 'Chrome',
+  theme: 'dark' | 'dim',
+  pair: { code, extKey, spaceId, mode, lastSyncAt, lastError, summary },
+  policy: { updatedAt, sites, shorts, block },
+  session: { id, by, phase, cfg, startedAt, plannedEnd, … } | null,
+  schedule: [{ id, name, start, end, days, enabled }],
+  settings: { ui, focus },          // the phone's slices, merged
+  strict: false,
+  days: { '2026-11-22': { focusMin, webMin, webSites, phoneMin, … } },
+  usage: { '2026-11-22': { 'youtube.com': 3120 } },   // seconds measured here
+  active: { [windowId]: { host, since } },
+  passes: { 'youtube.com': 1730000000000 },
+  rules: { count, total, clipped, byReason, error, at },
+  devices: [{ id, kind, name, appVersion, lastSeen }]
 }
 ```
 
-A second key, `lockin.cloud`, holds the optional phone link: the pairing code and the last summary fetched. It contains no account credentials.
+The first load migrates the 1.28 keys (`lockin.ext`, `lockin.cloud`) and then
+leaves them alone. `lockin.ext.v2` is the only key the worker writes.
 
-Nothing is uploaded. The extension has no account and makes one kind of network request: a read-only `GET` for the public summary document that matches your pairing code. No personal data, browsing history or site list is sent. The code can be rotated at any time in the app.
+## The space
 
-## Daily limits
+| Path | Direction | Contains |
+|---|---|---|
+| `public/{pairCode}` | read | today's summary and the `spaceId` |
+| `spaces/{spaceId}` | read | session, policy, settings, profile, schedule |
+| `spaces/{spaceId}/days/{YYYY-MM-DD}` | read | one day aggregate |
+| `spaces/{spaceId}/devices/{id}` | read | who has joined |
+| `inbox/{spaceId}/tokens/{sha256(extKey)}` | write | this browser's snapshot |
 
-The stepper next to each site sets an allowance in minutes (`0` is off, then
-10–120). The popup draws today's usage against it, and the site turns red once
-the allowance is spent.
+The extension has no Google session, so it never writes the space directly.
+It posts a snapshot to the inbox; the signed-in app consumes the mailbox,
+merges the policy and session, folds browser days into the canonical day
+docs, registers the browser, and deletes the inbox document. The pairing code
+reads; the extension key writes. A leaked code can see numbers, not change
+them.
 
-- **Spent is computed, never stored.** The worker compares today's usage bucket
-  with the limit on every tab change and every minute. At local midnight the
-  day key rolls over and every limit is fresh again — no reset job to miss.
-- **A spent allowance blocks like a manual block.** `syncRules` emits a
-  `declarativeNetRequest` redirect with `why=limit`; the blocked page says
-  "Daily limit", counts down to midnight, and hides the end-the-block button
-  (a manual block still wins the reason while it is running).
-- **Unchecking wins.** An unchecked site is never redirected, even if its
-  allowance is spent; the limit is kept so re-checking restores it.
-- **The badge is the nearest freedom.** It shows the manual block's minutes
-  while one runs, otherwise the hours until the daily reset. No badge means
-  nothing is holding.
-- The limit is a study aid, not a lock: raising it in the popup frees the site
-  immediately, and an open blocked page refreshes itself.
+There is no remote Firebase SDK in MV3 (remote code is forbidden), so sync is
+**polling**, not WebSocket realtime: the space is read about every 30 seconds,
+days and devices about every 5 minutes, and a browser change is published
+within a minute. Opening the panel asks the worker for a fresh snapshot, so
+the common case feels immediate.
 
-## Shorts & Reels
+The app owns focus aggregation. An ended browser session is appended by the
+app as a normal focus row with its exact `secs`, deduped by session id, so a
+browser round lands in the same day as a phone round. The extension never
+writes `focusMin`.
 
-The popup's **Short videos** card toggles URL-level blocking for the four
-infinite feeds people lose evenings to:
+## What it does
 
-| Site | Matched paths |
-|---|---|
-| YouTube | `/shorts`, `/shorts/<id>` |
-| Instagram | `/reel`, `/reels`, `/reels/<id>` |
-| Facebook | `/reel`, `/reels`, `/watch/reel` |
-| Snapchat | `/spotlight` |
+- **Starts the same session.** 25 minutes from the panel, or 25/45/60 from
+  options. The phone sees it through the space.
+- **Blocks by the one engine.** `enforce.js` decides manual block, schedule,
+  session, daily limit and short feeds, in that order. The DNR compiler turns
+  its answers into redirect rules; the worker owns the single
+  `updateDynamicRules` call.
+- **Hides the feed, keeps the tool.** The shorts toggle covers YouTube
+  Shorts, Instagram Reels, Facebook Reels and Snapchat Spotlight at the path
+  level.
+- **Holds to end.** Ending a session is a 1.4-second hold, byte-identical to
+  the app. Keyboard users get a double-Enter confirmation. Strict sessions
+  can only be ended on the phone.
+- **Passes for five minutes.** The blocked page offers `let me through · 5
+  min`; the pass expires itself and is logged in the panel's site row. A
+  strict session has no pass.
+- **Shows the day.** Focus, browser and phone on one split bar, plus a
+  24-hour day line of schedule blocks and a now tick.
 
-- The matcher (`app/shared/core/shorts.js`) is pure and unit-tested: it reads the path,
-  not the page. A watch page, a channel or a normal post is untouched.
-- `syncRules` emits `declarativeNetRequest` redirects with `why=shorts`; the
-  worker also checks `tabs.onUpdated` so an in-page navigation into a feed is
-  caught even when the top-level URL did not change.
-- The blocked page names the surface (“Short videos”), explains that the feed
-  is the point, and offers **Back to the site** once the toggle is off. It never
-  pretends a daily limit is the reason.
-- Default on. Turning it off removes the rules immediately; nothing is stored
-  per day for shorts.
+## Daily limits and the badge
+
+The stepper in options sets an allowance in minutes (`0` is off, then steps of
+15 up to 240). Usage is measured in seconds, so a limit is compared exactly.
+
+- Spent is computed, never stored. At local midnight the day key rolls over.
+- An unchecked site is never redirected, including its short feeds.
+- The badge shows the live session or manual block countdown; otherwise the
+  goal percentage when the summary carries one, otherwise nothing.
+- The limit is a study aid, not a lock: the phone can change it, and a
+  five-minute pass releases the host.
 
 ## Honest limits
 
-- It counts the **active tab in Chrome only** — not other browsers, not apps on your phone, not a second Chrome profile.
-- Lockin's own web app (`lockin.surge.sh`) is never counted as time on a blocked site.
-- Usage is sampled on tab and window changes plus a one-minute alarm, so a count can be off by up to a minute.
-- Blocking is `declarativeNetRequest` on whole domains, top-level navigations. Subdomains are covered by the domain rule; embedded players inside an allowed page are not.
-- Shorts rules match URL paths. YouTube's in-page player, an embedded Reel, or a feed rendered without changing the URL can slip past; Chrome gives the extension the tab URL, not the page content.
-- The block deadline is local time. Changing the system clock can end a block early.
+- It counts the **active tab in Chrome only** — not other browsers, not apps
+  on the phone, not a second Chrome profile.
+- Pixel-level in-page navigation is sampled on tab/window changes and a
+  30-second alarm, so a count can be off by up to half a minute.
+- Cross-device arrival is polling: expect up to ~30 seconds, not two. The
+  panel's manual refresh and focus event are the fast path.
+- Blocking is `declarativeNetRequest` on whole domains and known short-video
+  paths, top-level navigations. Embedded players inside an allowed page are
+  not covered.
+- The block deadline is local time. Changing the system clock can move it.
+- "Remove" on the phone drops the device row; the browser rejoins on its next
+  sync. Rotating the pairing code is the real cut and also rotates the key.
 
-The Android app is the surface that can see apps and hold a device-wide block. This extension is deliberately smaller than that.
+The Android app is the surface that can see apps and hold a device-wide block.
+This extension is deliberately smaller than that.

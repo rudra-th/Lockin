@@ -1,0 +1,13 @@
+/* The fallback popup: same bands, compact. Chrome's popup sizes itself to
+   the body, so 320 is the design width and nothing may push wider. */
+
+html, body { width: 320px; min-width: 320px; }
+
+#app { max-width: 320px; }
+
+.boot-error {
+  margin: 0;
+  padding: 16px;
+  color: var(--tx-2);
+  font: 400 var(--t-body)/1.5 var(--font-sans);
+}

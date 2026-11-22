@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blocked — Lockin</title>
+  <link rel="stylesheet" href="../ui/tokens.css">
+  <link rel="stylesheet" href="../ui/base.css">
+  <link rel="stylesheet" href="blocked.css">
+</head>
+<body>
+  <main class="blocked" id="page">
+    <div class="blocked-face" id="face" aria-hidden="true"></div>
+    <p class="blocked-kicker" id="kicker">blocked</p>
+    <h1 class="blocked-host" id="host">this site</h1>
+    <p class="blocked-why" id="why"></p>
+    <div class="blocked-act" id="act"></div>
+    <a class="blocked-home" href="lockin://focus">open Lockin</a>
+  </main>
+  <div id="a11y-status" class="sr-only" aria-live="polite"></div>
+  <script type="module" src="blocked.js"></script>
+</body>
+</html>

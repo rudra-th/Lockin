@@ -3,22 +3,52 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## Unreleased — the ecosystem
+## 1.32.0 — 2026-11-22
+
+### The browser becomes a peer
 
 - **One live space.** `spaces/{uid}` carries the session, policy, settings,
   profile and schedule; one document per day and one per device join it.
   Every surface writes only its own slice and `merge.js` resolves conflicts per
   key. The account tree stays the private archive.
-- **No white theme.** `light` became `dim`, a warm charcoal (`#121311`) that is
-  still dark. `color-scheme: dark` and an inline canvas stop the white flash
-  while a webview paints. An old store that picked `light` is migrated to `dim`.
+- **The extension is not a widget any more.** Chrome 114+ opens a full **side
+  panel**: the same session card, day split, schedule line, site list and
+  device row the phone shows. It starts and ends the same session, edits the
+  same policy, and files its measured time into the same day. Chrome 110–113
+  keeps a compact popup built from the same bands.
 - **One rule engine, one compiler.** The browser's DNR rules are now compiled by
   `shared/core/rules.js` from `shouldBlock()`, so an unchecked site, a live
   session, a schedule block, a spent allowance and a Short all agree with the
   phone. A five-minute pass and a 1,000-rule budget are part of the compiler.
+  An unchecked site now wins over the shorts toggle instead of being redirected
+  by it.
 - **The extension key.** A second secret, hashed into `spaces/{uid}/private/pair`,
-  lets the browser write limits through a token-guarded inbox without gaining
-  read access to the hash.
+  lets the browser write through a token-guarded inbox without gaining read
+  access to the hash. The pairing code still only reads. Rotating the code
+  rotates the key; “Delete everything” unlinks the browser so it cannot publish
+  a blank policy over the phone's list.
+- **Browser rounds count as focus.** An ended browser session is published with
+  its exact seconds; the app appends it to the focus history by id, so a round
+  taken in Chrome lands in the same day and the same streak as one taken on the
+  phone. The extension never writes `focusMin`.
+- **The blocked page tells the truth.** It repeats the actual reason (manual,
+  schedule, session or limit), counts down a real deadline, offers a
+  five-minute pass outside strict sessions, and refuses the pass mid-session.
+  Holds end a session the same 1.4-second way as the app, with a keyboard
+  fallback; strict sessions can only be ended on the phone.
+- **Options is a real page.** Policy, schedule, session, devices, diagnostics
+  and about, with a typed delete confirmation, pairing and re-pairing, theme
+  (`dark` / `dim`), and a diagnostics view of the compiled rule count and the
+  last sync.
+- **No white theme.** `light` became `dim`, a warm charcoal (`#121311`) that is
+  still dark. `color-scheme: dark` and an inline canvas stop the white flash
+  while a webview paints. An old store that picked `light` is migrated to `dim`.
+- **Honest about sync.** MV3 forbids remote code, so the extension has no
+  Firebase SDK and polls the space (about 30 s, days and devices about 5 min)
+  instead of claiming realtime. `docs/permissions.md` now lists every
+  permission, every network path and the per-site time a paired browser
+  uploads.
+
 
 ## 1.28.0 — 2026-11-20
 

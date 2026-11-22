@@ -23,8 +23,11 @@
 import { Store } from './store.js';
 import { loadFirebase } from './firebase.js';
 import { dateKey } from '../../shared/core/time.js';
-import { normalizeDay } from '../../shared/core/day.js';
-import { migrateSpace, normalizeSpace } from '../../shared/core/space.js';
+import { normalizeDay, DAY_FIELDS, DAY_MAPS } from '../../shared/core/day.js';
+import { mergeDays, mergePolicy, mergeSession } from '../../shared/core/merge.js';
+import {
+  migrateSpace, normalizePolicy, normalizeSpace, SPACE_VERSION,
+} from '../../shared/core/space.js';
 import {
   adoptFirst, adoptSpace, dayPayloads, diffSpace, docPayload, fromFirestore,
   maxUpdatedAt, stampSpace,
@@ -62,6 +65,7 @@ let status = 'idle';
 let lastPublishAt = 0;
 let livePolicy = null;    // last policy the cloud showed us; the app never edits it
 let retryTimer = 0;
+let inboxSeen = new Set();
 
 function native() {
   return Boolean(globalThis.Capacitor?.isNativePlatform?.());
@@ -241,6 +245,9 @@ async function publishNow() {
 function migrateLocal(now) {
   const local = migrateSpace(Store.state, now);
   if (livePolicy) local.policy = livePolicy;
+  /* The app has no session controls of its own; carry the one the cloud
+     showed us so a publish cannot erase a browser session with `null`. */
+  if (!local.session && docRemote?.session) local.session = docRemote.session;
   return local;
 }
 
@@ -297,11 +304,155 @@ function onDays(snap) {
   applyRemote();
 }
 
+/* ---------- the browser inbox ----------
+ *
+ * The extension has no Google session, so it cannot write the space. It
+ * writes `inbox/{spaceId}/tokens/{sha256(extKey)}` and the owner forwards the
+ * snapshot here: merge the policy and session, fold browser days into the
+ * canonical day docs, register the browser as a device, then delete the inbox
+ * document. The inbox is a mailbox, not a second source of truth.
+ *
+ * An ended browser session becomes an ordinary focus row in the store. The
+ * app owns focus aggregation, so this is what makes a browser round count in
+ * the same day as a phone round — without the extension ever writing
+ * `focusMin`. Ids are stable, so a repeated snapshot cannot double-count.
+ */
+
+function sparseDay(day) {
+  const clean = normalizeDay(day);
+  const out = {};
+  for (const field of DAY_FIELDS) {
+    if (clean[field] > 0) out[field] = clean[field];
+  }
+  for (const map of DAY_MAPS) {
+    if (Object.keys(clean[map]).length) out[map] = { ...clean[map] };
+  }
+  return out;
+}
+
+function appendBrowserSession(session) {
+  if (!session || typeof session !== 'object') return false;
+  if (session.phase !== 'done' && session.phase !== 'aborted') return false;
+  if (!session.id || !Number(session.endedAt)) return false;
+  const secs = Math.max(0, Math.round(Number(
+    session.secs ?? (Number(session.minutes) || 0) * 60,
+  ) || 0));
+  if (secs <= 0) return false;
+  if ((Store.state.sessions || []).some((row) => row?.id === session.id)) return false;
+  const start = Number(session.startedAt) || Number(session.endedAt);
+  Store.set((state) => {
+    if (!Array.isArray(state.sessions)) state.sessions = [];
+    if (state.sessions.some((row) => row?.id === session.id)) return;
+    state.sessions.push({
+      id: session.id,
+      day: dateKey(new Date(start)),
+      start,
+      end: Number(session.endedAt),
+      kind: 'focus',
+      completed: !session.discarded,
+      secs,
+      source: 'browser',
+    });
+  });
+  return true;
+}
+
+async function forwardBrowser(data, now) {
+  if (!started || !db) return;
+  const stamp = () => F.serverTimestamp();
+  const payload = { v: SPACE_VERSION, updatedAt: stamp() };
+  const policy = data.policy ? normalizePolicy(data.policy) : null;
+  if (policy) payload.policy = { ...policy, updatedAt: now };
+  if (data.session && typeof data.session === 'object') {
+    payload.session = { ...data.session, updatedAt: now };
+  }
+  await F.setDoc(ref, payload, { merge: true });
+
+  for (const [key, day] of Object.entries(data.days && typeof data.days === 'object' ? data.days : {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+    const row = sparseDay(day);
+    if (!Object.keys(row).length) continue;
+    await F.setDoc(F.doc(db, 'spaces', spaceId, 'days', key), {
+      ...row, day: key, updatedAt: stamp(),
+    }, { merge: true });
+  }
+
+  const device = data.device;
+  if (device?.id) {
+    await F.setDoc(F.doc(db, 'spaces', spaceId, 'devices', String(device.id)), {
+      kind: 'browser',
+      name: String(device.name || 'Chrome').slice(0, 40),
+      appVersion: String(device.appVersion || '').slice(0, 20),
+      lastSeen: stamp(),
+    }, { merge: true });
+  }
+}
+
+async function absorbInbox(id, data, docRef) {
+  const now = Math.max(Date.now(), maxUpdatedAt(shadow) + 1);
+  const base = docRemote || normalizeSpace(null);
+  const policy = data.policy ? mergePolicy(base.policy, data.policy) : base.policy;
+  const session = data.session ? mergeSession(base.session, data.session) : base.session;
+  const days = data.days && typeof data.days === 'object' ? data.days : {};
+
+  docRemote = { ...base, policy, session };
+  dayRemote = mergeDays(dayRemote, days);
+  applyRemote();
+
+  /* Forward the merged result, never the raw mailbox: a browser snapshot can
+     be older than the phone's day, and `setDoc(merge)` would otherwise lower
+     a canonical counter. Only keys the browser actually sent are rewritten. */
+  const forwardedDays = {};
+  for (const key of Object.keys(days)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(key) && dayRemote[key]) forwardedDays[key] = dayRemote[key];
+  }
+
+  const appended = appendBrowserSession(data.session);
+  await forwardBrowser({ ...data, policy, session, days: forwardedDays }, now);
+  try { await F.deleteDoc(docRef); } catch (_) { /* the mailbox row is optional */ }
+  livePolicy = policy;
+  if (appended) schedulePublish(0);
+  else schedulePublish(200);
+}
+
+function inboxKey(id, data) {
+  /* The extension reuses one document per token and overwrites it. Identity
+     is therefore the snapshot stamp, not the path: dedupe a replay, but never
+     swallow the next publish. */
+  return `${id}:${Number(data?.at) || 0}`;
+}
+
+function onInbox(snap) {
+  if (!started) return;
+  const pending = [];
+  for (const change of snap.docChanges()) {
+    if (change.type === 'removed') continue;
+    const data = fromFirestore(change.doc.data());
+    if (data.kind !== 'browser') continue;
+    const key = inboxKey(change.doc.id, data);
+    if (inboxSeen.has(key)) continue;
+    inboxSeen.add(key);
+    if (inboxSeen.size > 64) inboxSeen.delete(inboxSeen.values().next().value);
+    pending.push({ id: change.doc.id, key, data, docRef: change.doc.ref });
+  }
+  if (!pending.length) return;
+  (async () => {
+    for (const item of pending) {
+      try {
+        await absorbInbox(item.id, item.data, item.docRef);
+      } catch (_) {
+        inboxSeen.delete(item.key);
+      }
+    }
+  })();
+}
+
 /* ---------- lifecycle ---------- */
 
 let unsubDoc = null;
 let unsubDays = null;
 let unsubDevices = null;
+let unsubInbox = null;
 
 /**
  * Try again after a failure that may heal itself. The account, not the tab,
@@ -387,6 +538,11 @@ export async function startSpace(fbUser) {
       onDevices,
       () => { /* devices are cosmetic */ },
     );
+    unsubInbox = F.onSnapshot(
+      F.collection(db, 'inbox', spaceId, 'tokens'),
+      onInbox,
+      () => { /* no mailbox yet is a normal first run */ },
+    );
 
     document.addEventListener('lockin:changed', onLocalChange);
     document.addEventListener('lockin:restored', onRestore);
@@ -426,9 +582,11 @@ export function stopSpace() {
   try { unsubDoc?.(); } catch (_) { /* already released */ }
   try { unsubDays?.(); } catch (_) { /* already released */ }
   try { unsubDevices?.(); } catch (_) { /* already released */ }
+  try { unsubInbox?.(); } catch (_) { /* already released */ }
   unsubDoc = null;
   unsubDays = null;
   unsubDevices = null;
+  unsubInbox = null;
   document.removeEventListener('lockin:changed', onLocalChange);
   document.removeEventListener('lockin:restored', onRestore);
   removeEventListener('online', onOnline);
@@ -442,6 +600,7 @@ export function stopSpace() {
     lastHash = '';
     lastPublishAt = 0;
     livePolicy = null;
+    inboxSeen = new Set();
     status = 'idle';
     emit();
   }

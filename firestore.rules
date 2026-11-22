@@ -13,8 +13,8 @@ rules_version = '2';
  *                                summary, so a paired browser can read it.
  *
  * The extension has no Google session, so it never writes the space directly.
- * It posts a snapshot to inbox/{spaceId}/{sha256(extension key)}; the rules
- * compare that document id with the hash the app published at
+ * It posts a snapshot to inbox/{spaceId}/tokens/{sha256(extension key)}; the
+ * rules compare that document id with the hash the app published at
  * spaces/{spaceId}/private/pair. The hash is a bearer credential but it is
  * never stored in a readable document: the inbox is owner-only and the private
  * doc is owner-only. A leaked pairing code can therefore read, not change.
@@ -79,8 +79,10 @@ service cloud.firestore {
     }
 
     // Browser snapshots without an account. The document id is the key hash,
-    // so the credential never lands in a field another client can read.
-    match /inbox/{spaceId}/{tokenHash} {
+    // so the credential never lands in a field another client can read. The
+    // extra `tokens` segment keeps the path a document, not a collection:
+    // without it the rule would match `inbox/{spaceId}` documents instead.
+    match /inbox/{spaceId}/tokens/{tokenHash} {
       allow create, update: if request.resource.data.kind == 'browser'
         && tokenHash == privatePair(spaceId).extTokenHash;
       allow get, list, delete: if owns(spaceId);

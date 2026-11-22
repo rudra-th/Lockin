@@ -77,10 +77,11 @@ for (const path of jsFiles) {
   for (const match of source.matchAll(importSpec)) {
     importsChecked += 1;
     const spec = match[1].split('?')[0];
-    /* The extension is staged with app/shared/core copied in at pack time. */
-    const staged = rel(path).startsWith('extension/') && spec.startsWith('./core/');
-    const target = staged
-      ? join(ROOT, 'app', 'shared', spec.slice(2))
+    /* The extension is staged with app/shared/core copied in at pack time.
+       Pages import `./core/x` or `../core/x`; both become `core/x` in dist. */
+    const coreSpec = rel(path).startsWith('extension/') && /(?:^|\/)core\/(.+)$/.exec(spec);
+    const target = coreSpec
+      ? join(ROOT, 'app', 'shared', 'core', coreSpec[1])
       : join(dirname(path), spec);
     if (!existsSync(target)) {
       importsBad += 1;
@@ -89,6 +90,62 @@ for (const path of jsFiles) {
   }
 }
 if (!importsBad) pass(`${importsChecked} relative imports resolve`);
+
+/* ---------- named imports are actually exported ----------
+   A file can exist and still not export the name an import asks for; that
+   fails only when the module is first evaluated (the extension worker, for
+   one, would silently stay dead). Parse the export statements and compare. */
+
+const exportCache = new Map();
+function exportsOf(file) {
+  if (exportCache.has(file)) return exportCache.get(file);
+  const source = readFileSync(file, 'utf8');
+  const names = new Set();
+  let star = false;
+  for (const match of source.matchAll(/\bexport\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/g)) names.add(match[1]);
+  for (const match of source.matchAll(/\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) names.add(match[1]);
+  for (const match of source.matchAll(/\bexport\s+class\s+([A-Za-z_$][\w$]*)/g)) names.add(match[1]);
+  for (const match of source.matchAll(/\bexport\s*\{([^}]*)\}/g)) {
+    for (const part of match[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop().trim();
+      if (name) names.add(name);
+    }
+  }
+  if (/\bexport\s*\*\s*from\b/.test(source) || /\bexport\s+default\b/.test(source)) star = true;
+  const result = { names, star };
+  exportCache.set(file, result);
+  return result;
+}
+
+const namedImport = /\bimport\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+let namesChecked = 0;
+let namesBad = 0;
+for (const path of jsFiles) {
+  const source = readFileSync(path, 'utf8');
+  for (const match of source.matchAll(namedImport)) {
+    const spec = match[2].split('?')[0];
+    const coreSpec = rel(path).startsWith('extension/') && /(?:^|\/)core\/(.+)$/.exec(spec);
+    const target = coreSpec
+      ? join(ROOT, 'app', 'shared', 'core', coreSpec[1])
+      : join(dirname(path), spec);
+    if (!existsSync(target)) continue; // reported above
+    const { names, star } = exportsOf(target);
+    if (star) continue;
+    for (const part of match[1].split(',')) {
+      const raw = part.trim();
+      if (!raw || raw.startsWith('type ')) continue;
+      const name = raw.split(/\s+as\s+/)[0].trim();
+      if (!name) continue;
+      namesChecked += 1;
+      if (!names.has(name)) {
+        namesBad += 1;
+        fail(`${rel(path)} imports { ${name} } from ${spec} — not exported`);
+      }
+    }
+  }
+}
+if (!namesBad) pass(`${namesChecked} named imports match an export`);
+
 
 /* ---------- JSON files parse ---------- */
 
@@ -263,10 +320,29 @@ try {
   } else {
     pass(`extension service worker ${worker} exists`);
   }
-  const required = ['storage', 'alarms', 'tabs', 'declarativeNetRequest'];
+  const required = [
+    'storage', 'alarms', 'tabs', 'idle', 'contextMenus', 'sidePanel',
+    'declarativeNetRequest',
+  ];
   const missing = required.filter((p) => !(manifest.permissions || []).includes(p));
   if (missing.length) fail(`extension permissions missing: ${missing.join(', ')}`);
-  else pass('extension permissions include storage, alarms, tabs and declarativeNetRequest');
+  else pass('extension permissions include storage, alarms, tabs, idle, menus, side panel and DNR');
+
+  const entries = [
+    manifest.action?.default_popup,
+    manifest.side_panel?.default_path,
+    manifest.options_ui?.page,
+    ...(manifest.web_accessible_resources || []).flatMap((r) => r.resources || []),
+  ].filter((entry) => entry && !entry.includes('*'));
+  for (const entry of entries) {
+    if (!existsSync(join(ROOT, 'extension', entry))) fail(`extension entry point missing: ${entry}`);
+  }
+  if (entries.length && entries.every((entry) => existsSync(join(ROOT, 'extension', entry)))) {
+    pass(`extension entry points exist (${entries.length})`);
+  }
+  if (manifest.side_panel && !(manifest.permissions || []).includes('sidePanel')) {
+    fail('side_panel is declared without the sidePanel permission');
+  }
 } catch (err) {
   fail(`extension manifest check failed: ${err.message}`);
 }

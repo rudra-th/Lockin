@@ -2,13 +2,16 @@
   "manifest_version": 3,
   "name": "Lockin — Block & Track",
   "short_name": "Lockin",
-  "version": "1.28.0",
-  "description": "The blocking and screen-time half of Lockin. Block distracting sites, see where the day went, and link your phone for the same week. The study clock lives in the app.",
+  "version": "1.32.0",
+  "description": "The browser half of Lockin. Start the same focus session as the phone, block the sites, and see where the day went.",
   "minimum_chrome_version": "110",
   "permissions": [
     "storage",
     "alarms",
     "tabs",
+    "idle",
+    "contextMenus",
+    "sidePanel",
     "declarativeNetRequest"
   ],
   "host_permissions": [
@@ -18,13 +21,20 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  },
   "action": {
     "default_title": "Lockin",
-    "default_popup": "popup.html",
+    "default_popup": "popup/index.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"
     }
+  },
+  "options_ui": {
+    "page": "options/index.html",
+    "open_in_tab": true
   },
   "icons": {
     "16": "icons/icon-16.png",
@@ -35,13 +45,14 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "blocked.html",
-        "blocked.css",
-        "fonts/*"
+        "blocked/index.html",
+        "blocked/blocked.css",
+        "blocked/blocked.js"
       ],
       "matches": [
         "<all_urls>"
-      ]
+      ],
+      "use_dynamic_url": true
     }
   ]
 }

@@ -47,6 +47,8 @@ const manifest = JSON.parse(await readFile(path.join(OUT, 'manifest.json'), 'utf
 const refs = [
   manifest.background?.service_worker,
   manifest.action?.default_popup,
+  manifest.side_panel?.default_path,
+  manifest.options_ui?.page,
   ...Object.values(manifest.icons || {}),
   ...Object.values(manifest.action?.default_icon || {}),
   ...(manifest.web_accessible_resources || []).flatMap((r) => r.resources || []),

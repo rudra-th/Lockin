@@ -183,11 +183,15 @@ app/                    the web app — the Capacitor webDir
     merge.js            per-slice merge: policy, session, settings, days
     enforce.js          the one rule engine every surface asks
   tests.html            pure-logic asserts
-extension/              Chrome: blocking + active-tab screen time
-  manifest.json         MV3, storage · alarms · tabs · declarativeNetRequest
-  background.js         tab tracking, block rules, badge countdown
-  popup.html/js/css     today's screen time + the block switch
-  blocked.html/js/css   where a blocked site lands
+extension/              Chrome: the browser half of the same space
+  manifest.json         MV3: storage · alarms · tabs · idle · menus · side panel · DNR
+  background.js         the single writer: measure, merge, publish, compile rules
+  rest.js               Firestore over REST (MV3 cannot load the remote SDK)
+  sidepanel/            the full surface
+  popup/                compact fallback for Chrome 110–113
+  blocked/              where a blocked site lands
+  options/              policy, schedule, pairing, diagnostics
+  ui/                   bands, ring, hold, day line, tokens from design.css
   README.md             build, load, honest limits
 android/                Capacitor 8 shell + LockinNative bridge
   app/src/main/         manifest, MainActivity, alarms, usage access, widget, QS tile

@@ -44,13 +44,20 @@ function blocked(reason, until) {
   return { blocked: true, reason, until: num(until) };
 }
 
-/** A focus round blocks only while it is actually running and not yet over. */
+/**
+ * A focus round blocks while it is running, and while it is paused: the app
+ * keeps its blocking windows up for a pause, so releasing the browser there
+ * would be a one-click bypass. A stopwatch has no planned end, so it blocks
+ * until it is ended. A break never blocks.
+ */
 function liveSession(session, at) {
-  if (!session || session.phase !== 'running') return false;
-  const end = num(session.plannedEnd);
-  if (!end || end <= at) return false;
+  if (!session) return false;
+  if (session.phase !== 'running' && session.phase !== 'paused') return false;
   const start = num(session.startedAt);
-  return !start || start <= at;
+  if (start && start > at) return false;
+  if (session.cfg?.mode === 'stop') return true;
+  const end = num(session.plannedEnd);
+  return Boolean(end) && end > at;
 }
 
 /**

@@ -66,6 +66,9 @@ import {
   toMillis, fromFirestore, diffSpace, stampSpace, statePatch, adoptFirst, adoptSpace, maxUpdatedAt,
 } from '../../shared/core/space-sync.js';
 import { sha256Hex } from './pairing.js';
+import {
+  mins, secs, countdown, left, ago, truncateHost, plural, daySplit, percent,
+} from '../../../extension/ui/format.js';
 
 /**
  * Build a runner. `test()` only records a case; `run()` awaits each one in
@@ -1736,7 +1739,19 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(shouldBlock({ host: 'm.youtube.com', now: 2000, policy, session }),
       { blocked: true, reason: BLOCK.SESSION, until: 5000 });
     eq(shouldBlock({ host: 'm.youtube.com', now: 6000, policy, session }).blocked, false);
-    eq(shouldBlock({ host: 'm.youtube.com', now: 2000, policy, session: { ...session, phase: 'paused' } }).blocked, false);
+  });
+  test('a paused session keeps blocking, and a stopwatch blocks until it ends', () => {
+    const policy = blankPolicy();
+    policy.sites = { 'youtube.com': { on: true, min: 0, updatedAt: 1 } };
+    policy.shorts = { on: false, updatedAt: 1 };
+    const session = { phase: 'running', startedAt: 1000, plannedEnd: 5000, updatedAt: 1000 };
+    eq(shouldBlock({ host: 'm.youtube.com', now: 3000, policy, session: { ...session, phase: 'paused' } }),
+      { blocked: true, reason: BLOCK.SESSION, until: 5000 });
+    const stop = { phase: 'running', startedAt: 1000, plannedEnd: 0, cfg: { mode: 'stop' }, updatedAt: 1000 };
+    eq(shouldBlock({ host: 'm.youtube.com', now: 9e9, policy, session: stop }),
+      { blocked: true, reason: BLOCK.SESSION, until: 0 });
+    eq(shouldBlock({ host: 'm.youtube.com', now: 9e9, policy, session: { ...stop, phase: 'ended' } }).blocked, false);
+    eq(shouldBlock({ host: 'm.youtube.com', now: 500, policy, session }).blocked, false);
   });
   test('a schedule occurrence blocks, and overnight too', () => {
     const policy = blankPolicy();
@@ -1805,10 +1820,11 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   });
   test('the reason names the cause, not the rule', () => {
     const at = new Date(2026, 0, 2, 18, 42).getTime();
-    eq(reasonLabel(BLOCK.SESSION, at, at), 'session ends 18:42');
-    eq(reasonLabel(BLOCK.LIMIT, at, at), 'daily limit reached');
-    eq(reasonLabel(BLOCK.SHORTS, 0, at), 'short videos are blocked');
-    eq(reasonLabel(null, 0, at), '');
+    eq(reasonLabel(BLOCK.SESSION, at), 'session ends 18:42');
+    eq(reasonLabel(BLOCK.SESSION, 0), 'focus session');
+    eq(reasonLabel(BLOCK.LIMIT, at), 'daily limit reached');
+    eq(reasonLabel(BLOCK.SHORTS, 0), 'short videos are blocked');
+    eq(reasonLabel(null, 0), '');
   });
 
   group('Rule compiler');
@@ -2036,6 +2052,48 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   test('the extension key hashes to the vector Firestore rules compare', async () => {
     const hash = await sha256Hex('abc');
     eq(hash, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+
+  group('Extension format');
+  test('a number always carries its unit', () => {
+    eq(mins(0), '0m');
+    eq(mins(45), '45m');
+    eq(mins(64), '1h 04m');
+    eq(mins(120), '2h');
+    eq(secs(90), '2m');
+    eq(secs(59), '1m');
+  });
+  test('a countdown is a duration, not a clock face', () => {
+    eq(countdown(60000), '1:00');
+    eq(countdown(3661000), '1:01:01');
+    eq(countdown(0), '0:00');
+    eq(left(0), 'now');
+    eq(left(30000), 'less than a minute');
+    eq(left(19 * 60000), '19m');
+  });
+  test('ago is honest about a missing sync', () => {
+    const now = 10 * 3600000;
+    eq(ago(now, now), 'just now');
+    eq(ago(now - 2 * 60000, now), '2m ago');
+    eq(ago(now - 3 * 3600000, now), '3h ago');
+    eq(ago(now - 2 * 86400000, now), '2d ago');
+    eq(ago(0, now), 'never');
+    eq(ago(now, now, true), 'offline');
+  });
+  test('a long host loses its middle, never its tail', () => {
+    eq(truncateHost('m.youtube.com', 22), 'm.youtube.com');
+    const long = truncateHost('a.very.long.subdomain.example.com', 22);
+    eq(long.length, 22);
+    eq(long.endsWith('example.com'), true);
+    eq(plural(1, 'site'), '1 site');
+    eq(plural(3, 'site'), '3 sites');
+  });
+  test('today splits into focus, browser and phone with a real total', () => {
+    const split = daySplit({ focusMin: 30, webSites: { 'youtube.com': 120 }, phoneMin: 10 });
+    eq(split, { focusMin: 30, webMin: 2, phoneMin: 10, totalMin: 42 });
+    eq(percent(30, 0), 0);
+    eq(percent(30, 60), 50);
+    eq(percent(90, 60), 100);
   });
 
   if (dom) {

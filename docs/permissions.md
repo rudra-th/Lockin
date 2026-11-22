@@ -6,18 +6,41 @@ The source of truth for every permission Lockin asks for, on every surface. Stor
 
 | Permission | Why | What it does not do |
 |---|---|---|
-| `storage` | Keep the site list, block deadline and per-day usage counts in `chrome.storage.local`. | No sync and no account; the paired-week read below is the only network use. |
-| `alarms` | Tick once a minute to commit the active-tab seconds and expire a block on time. | Does not wake the machine or run in the background beyond the alarm. |
-| `tabs` | Read the active tab's URL to attribute time to a domain, and to close the blocked tab. | Does not read page content, forms, or history. |
-| `declarativeNetRequest` | Redirect top-level navigations to a blocked domain — and YouTube Shorts, Instagram Reels, Facebook Reels or Snapchat Spotlight when the shorts toggle is on — to `blocked.html`. | Does not inspect or modify page bodies. |
-| `host_permissions: <all_urls>` | The user chooses which domains to block; the rule set is built at runtime. | No content scripts are injected. |
+| `storage` | Keep one local record (`lockin.ext.v2`): the site list, policy, session, schedule, measured per-site seconds and the pairing key. | Nothing is stored outside the browser except the space snapshot described below. |
+| `alarms` | Tick once a minute to commit active-tab seconds, refresh the space, expire blocks and passes, and repaint the badge. | Chrome may defer an alarm; it does not wake the machine. |
+| `tabs` | Read the active tab's URL to attribute time to a domain, and navigate a blocked tab to the blocked page. | Does not read page content, forms, or the history database. |
+| `idle` | Stop the clock when the machine is idle, so an abandoned tab is not counted as study time. | Does not record what you do while idle. |
+| `contextMenus` | The toolbar right-click items that open the panel, start a session or open options. | Adds menu items only. |
+| `sidePanel` | Show the main surface in Chrome's side panel (Chrome 114+; 110–113 uses the popup). | Nothing beyond displaying the panel. |
+| `declarativeNetRequest` | Redirect top-level navigations to a blocked domain — and YouTube Shorts, Instagram Reels, Facebook Reels or Snapchat Spotlight when the shorts toggle is on — to `blocked/index.html`. | Does not inspect or modify page bodies. |
+| `host_permissions: <all_urls>` | The user chooses which domains to block; the rule set is built at runtime from that list. | No content scripts are injected. |
 
-The extension makes exactly one kind of network request: when you paste a
-pairing code from the app, it reads the public summary document at
-`public/{code}` in Firestore so the popup can show your phone's week. It sends
-no browsing history, site list or usage data — the code is the only thing in
-the URL. Its local keys are `lockin.ext` and `lockin.cloud`, both described in
-`extension/README.md`.
+### Network use
+
+The extension has no Google account and never writes the space directly.
+
+- **Pairing code only (read).** It reads `public/{code}` so the panel can show
+  your phone's day. The code is the only value in the URL.
+- **Paired with the key (read).** It polls `spaces/{spaceId}` (about every 30
+  seconds) and that space's `days` and `devices` collections (about every 5
+  minutes) to mirror the session, policy, schedule and the day split.
+- **Paired with the key (write).** It posts a snapshot to
+  `inbox/{spaceId}/tokens/{sha256(key)}`: the policy you set, the session, this
+  device's name and version, and the last 14 days of aggregates — per-site
+  seconds, focus and phone minutes, which is the same day split the panel
+  shows. The key derived from your pairing code is the credential; the path is
+  not readable without it, and the signed-in app deletes the document after
+  consuming it.
+
+So the honest scope: **while the extension is paired, the time it measures per
+site is uploaded to your own space** so the phone can show it. It sends no page
+text, form data, history entries or URLs with paths. The app's pairing screen
+states the same thing and “Delete everything” unlinks the browser.
+
+MV3 forbids remote code, so there is no Firebase SDK and no WebSocket: sync is
+polling, and a cross-device change can take up to about half a minute. The key
+is shown once, stored locally, and rotated whenever the pairing code is
+rotated. Format and limits are in `extension/README.md`.
 
 ## Web app
 
@@ -72,4 +95,4 @@ setup rather than starting a session.
 - Contacts, location, microphone, camera, SMS, call logs.
 - Broad browsing history. The extension sees the active tab, not the history database.
 - Screen content, accessibility node trees, keystrokes or app storage. The Android service reads package names only.
-- An account to use the clock. Sync, when it arrives, is opt-in.
+- An account to use the clock. Sync is opt-in: nothing leaves the device until you sign in or pair a browser.
