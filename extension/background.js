@@ -29,6 +29,10 @@ import { FREE_EXIT_SEC, resumeWindow } from './core/session.js';
 import { creditedSeconds, matchSite, normalizeHost } from './core/limits.js';
 import { normalizeSchedule } from './core/schedule.js';
 import {
+  normalizeQuiet, quietDefaults, quietScripts, quietFamily,
+} from './core/cosmetics.js';
+import { parseOmnibox, omniboxHint } from './core/omnibox.js';
+import {
   listCollection, readDocument, sha256Hex, writeDocument,
 } from './rest.js';
 
@@ -90,6 +94,8 @@ function blankState(now = Date.now()) {
     schedule: [],
     settings: { ui: { updatedAt: 0 }, focus: { updatedAt: 0 } },
     strict: false,
+    quiet: quietDefaults(),
+    quietState: { count: 0, at: 0, error: '' },
     days: {},
     usage: {},
     devices: [],
@@ -123,6 +129,10 @@ function normalize(raw) {
   out.passes = out.passes && typeof out.passes === 'object' ? out.passes : {};
   out.devices = Array.isArray(out.devices) ? out.devices.slice(0, 20) : [];
   out.rules = out.rules && typeof out.rules === 'object' ? out.rules : blankState(now).rules;
+  out.quiet = normalizeQuiet(out.quiet);
+  out.quietState = out.quietState && typeof out.quietState === 'object'
+    ? { count: Number(out.quietState.count) || 0, at: Number(out.quietState.at) || 0, error: String(out.quietState.error || '') }
+    : { count: 0, at: 0, error: '' };
   out.strict = Boolean(out.strict);
   out.theme = out.theme === 'dim' ? 'dim' : 'dark';
   out.rev = Math.max(0, Number(out.rev) || 0);
@@ -489,7 +499,37 @@ function blockFor(minutes) {
 function endBlock() {
   const now = Date.now();
   state.policy.block = { until: 0, updatedAt: now };
+  /* Per-site blocks are manual blocks too; `lock off` releases both. Only the
+     hosts that actually carry one are stamped, so the rest of the list is not
+     rewritten on every release. */
+  for (const [host, entry] of Object.entries(state.policy.sites || {})) {
+    if (!entry || !(Number(entry.until) > 0)) continue;
+    state.policy.sites[host] = { ...entry, until: 0, updatedAt: now };
+  }
   touchPolicy();
+  return { ok: true };
+}
+
+/** Block one host until a deadline. The list itself is untouched. */
+function blockSite(raw, minutes = 25) {
+  const clean = normalizeHost(raw);
+  if (!clean || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(clean)) {
+    return { error: 'Try a domain like youtube.com.' };
+  }
+  const now = Date.now();
+  const min = Math.max(1, Math.min(240, Math.round(Number(minutes) || 25)));
+  const entry = state.policy.sites[clean] || { on: true, min: 0 };
+  state.policy.sites[clean] = {
+    ...entry, on: true, deleted: false, until: now + min * 60000, updatedAt: now,
+  };
+  touchPolicy();
+  return { ok: true, host: clean };
+}
+
+function setQuiet(raw, on) {
+  const family = quietFamily(raw);
+  if (!family) return { error: 'No such filter.' };
+  state.quiet = { ...state.quiet, [family.id]: Boolean(on) };
   return { ok: true };
 }
 
@@ -548,6 +588,39 @@ async function compile(now = Date.now()) {
     };
   }
   return state.rules;
+}
+
+/* ---------- quiet ---------- */
+
+let quietSig = '';
+
+/**
+ * Register exactly the cosmetic filters the user turned on. The scripts are
+ * CSS-only: no content script reads the page, so "quiet" cannot leak anything.
+ * Registration is idempotent — the wanted set is compared first, and stale
+ * `quiet-*` ids are removed even if the registry renamed an entry.
+ */
+async function applyQuiet(force = false) {
+  const scripts = quietScripts(state.quiet);
+  const sig = stableStringify(scripts);
+  if (!force && sig === quietSig) return state.quietState;
+  try {
+    if (!chrome.scripting?.registerContentScripts) throw new Error('This Chrome cannot register filters.');
+    const existing = await chrome.scripting.getRegisteredContentScripts();
+    const stale = existing.map((script) => script.id).filter((id) => String(id).startsWith('quiet-'));
+    if (stale.length) await chrome.scripting.unregisterContentScripts({ ids: stale });
+    if (scripts.length) await chrome.scripting.registerContentScripts(scripts);
+    quietSig = sig;
+    state.quietState = { count: scripts.length, at: Date.now(), error: '' };
+  } catch (err) {
+    quietSig = '';
+    state.quietState = {
+      ...state.quietState,
+      error: String(err?.message || 'Could not install the quiet filters.').slice(0, 180),
+      at: Date.now(),
+    };
+  }
+  return state.quietState;
 }
 
 async function enforceTabs(now = Date.now()) {
@@ -806,6 +879,7 @@ async function boot() {
   }
   await syncNow({ force: true });
   await compile();
+  await applyQuiet(true);
   await trackAll();
   await publish({ force: true });
   await paintBadge();
@@ -857,6 +931,8 @@ function publicState() {
     schedule: state.schedule,
     settings: state.settings,
     strict: state.strict,
+    quiet: state.quiet,
+    quietState: state.quietState,
     days: state.days,
     usage: state.usage,
     devices: state.devices,
@@ -934,6 +1010,7 @@ async function mutate(fn, message = '') {
   commit();
   await compile();
   await enforceTabs();
+  await applyQuiet();
   await paintBadge();
   schedulePublish(result.publish === false ? 0 : 500);
   await save();
@@ -984,8 +1061,10 @@ async function action(name, payload) {
     case 'setLimit': return mutate(() => setLimit(payload.host, payload.min));
     case 'toggleShorts': return mutate(() => toggleShorts());
     case 'block': return mutate(() => blockFor(payload.min));
+    case 'blockSite': return mutate(() => blockSite(payload.host, payload.min));
     case 'endBlock': return mutate(() => endBlock());
     case 'pass': return mutate(() => passHost(payload.host, payload.min));
+    case 'setQuiet': return mutate(() => setQuiet(payload.family, payload.on));
     case 'pair': {
       const code = cleanCode(payload.code);
       const key = cleanKey(payload.extKey);
@@ -1109,15 +1188,71 @@ chrome.action.onClicked?.addListener((tab) => {
 });
 
 chrome.contextMenus?.onClicked.addListener((info) => {
-  load().then(() => {
+  load().then(async () => {
     if (info.menuItemId === 'lockin-block' && info.pageUrl) {
-      const host = normalizeHost(new URL(info.pageUrl).hostname);
-      addSite(host);
-      return compile();
+      const host = hostOf(info.pageUrl);
+      if (host) await mutate(() => blockSite(host, 25));
+      return;
     }
-    if (info.menuItemId === 'lockin-focus') return startSession({ min: 25 });
+    if (info.menuItemId === 'lockin-focus') await mutate(() => startSession({ min: 25 }));
+  }).catch(() => {});
+});
+
+/* ---------- the address bar and the keyboard ---------- */
+
+function hostOf(url) {
+  try {
+    return normalizeHost(new URL(String(url)).hostname);
+  } catch (_) {
+    return '';
+  }
+}
+
+async function activeTab() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return tab || null;
+  } catch (_) {
     return null;
-  }).then(() => save()).catch(() => {});
+  }
+}
+
+async function commandRun(command) {
+  if (command === 'open-panel') {
+    const tab = await activeTab();
+    if (chrome.sidePanel?.open && tab?.windowId !== undefined) {
+      await chrome.sidePanel.open({ windowId: tab.windowId });
+      return;
+    }
+    await chrome.action.openPopup?.();
+    return;
+  }
+  if (command === 'block-site') {
+    const tab = await activeTab();
+    const host = hostOf(tab?.url);
+    if (host) await mutate(() => blockSite(host, 25));
+    return;
+  }
+  if (command === 'start-focus') await mutate(() => startSession({ min: 25 }));
+}
+
+chrome.commands?.onCommand.addListener((command) => {
+  load().then(() => commandRun(command)).catch(() => {});
+});
+
+chrome.omnibox?.onInputChanged.addListener((text) => {
+  chrome.omnibox.setDefaultSuggestion({ description: omniboxHint(parseOmnibox(text)) })
+    ?.catch?.(() => {});
+});
+
+chrome.omnibox?.onInputEntered.addListener((text) => {
+  const parsed = parseOmnibox(text);
+  if (parsed.kind === 'hint' || parsed.kind === 'error') return;
+  load().then(async () => {
+    if (parsed.kind === 'block') await mutate(() => blockSite(parsed.host, parsed.min));
+    if (parsed.kind === 'end-block') await mutate(() => endBlock());
+    if (parsed.kind === 'focus') await mutate(() => startSession({ min: parsed.min }));
+  }).catch(() => {});
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

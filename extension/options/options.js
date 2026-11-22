@@ -8,6 +8,7 @@
 
 import { dateKey } from '../core/time.js';
 import { DAYS, normalizeSchedule } from '../core/schedule.js';
+import { QUIET_FAMILIES, quietReviewedAt } from '../core/cosmetics.js';
 import { ago, mins, secs, truncateHost } from '../ui/format.js';
 import { announce, captureFocus, h, restoreFocus } from '../ui/dom.js';
 
@@ -144,6 +145,54 @@ function strictLive() {
 }
 
 /* ---------- sections ---------- */
+
+function listText(items) {
+  const list = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (list.length <= 1) return list[0] || '';
+  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+}
+
+function quietSection() {
+  const quiet = state.quiet || {};
+  const rows = QUIET_FAMILIES.map((family) => row({
+    title: family.name,
+    sub: `removes ${listText(family.removes)} · keeps ${listText(family.keeps)}`,
+    actions: toggle(quiet[family.id] === true, `Quiet ${family.name}`, () => act({
+      type: 'action',
+      action: 'setQuiet',
+      payload: { family: family.id, on: quiet[family.id] !== true },
+    }, `${family.name} ${quiet[family.id] === true ? 'restored' : 'quiet'}`)),
+  }));
+
+  return section('quiet', 'Quiet',
+    'Keep the tool, remove the feed. This hides what you came to scroll and leaves search, a profile and one video alone. It is CSS only: Lockin never reads the page, and if a site changes its markup the page simply stays whole.',
+    h('div', { class: 'rows' }, rows),
+    h('div', { class: 'form-line' },
+      textButton('A filter broke', {
+        cls: 'btn btn-quiet',
+        focus: 'report-filter',
+        onclick: () => reportFilter(),
+      })),
+    h('p', { class: 'note' },
+      `Selectors reviewed ${quietReviewedAt()}. Autoplay and in-page suggestions inside an allowed feed are not covered.`));
+}
+
+function reportFilter() {
+  const version = chrome.runtime.getManifest?.().version || '—';
+  const body = [
+    'What is still showing:',
+    '',
+    '',
+    'Site:',
+    '',
+    'Browser:',
+    `Lockin extension: ${version}`,
+    '',
+    'Screenshots help: a filter that hides nothing is better than one that hides the page.',
+  ].join('\n');
+  const url = `https://github.com/rudra-th/Lockin/issues/new?title=${encodeURIComponent('Quiet filter broke')}&body=${encodeURIComponent(body)}`;
+  chrome.tabs.create({ url }).catch(() => announce('Could not open the issue page.'));
+}
 
 function policySection() {
   const locked = strictLive();
@@ -436,6 +485,11 @@ function diagnosticsSection() {
     row({ title: 'Last sync', value: pair.lastSyncAt ? ago(pair.lastSyncAt, Date.now()) : 'never' }),
     row({ title: 'Storage', value: fmtBytes(bytes) }),
     row({ title: 'Host access', value: hostAccess ? 'granted' : 'not granted' }),
+    row({
+      title: 'Quiet filters',
+      sub: `reviewed ${quietReviewedAt()}`,
+      value: state.quietState?.count ? `${state.quietState.count} on` : 'off',
+    }),
     row({ title: 'Mode', value: pair.mode || 'read' }),
     row({ title: 'Version', value: chrome.runtime.getManifest?.().version || '—' }),
   ];
@@ -443,6 +497,7 @@ function diagnosticsSection() {
     'Numbers for when something looks wrong. Sync is polling: expect a change to arrive within about 30 seconds, or immediately when you open the panel.',
     h('div', { class: 'rows' }, rows),
     rules.error ? h('p', { class: 'note' }, rules.error) : null,
+    state.quietState?.error ? h('p', { class: 'note' }, state.quietState.error) : null,
     h('div', { class: 'form-line' },
       textButton('Refresh', {
         cls: 'btn btn-quiet',
@@ -535,6 +590,7 @@ function paint() {
   document.documentElement.dataset.theme = state.theme === 'dim' ? 'dim' : 'dark';
   app.replaceChildren(
     policySection(),
+    quietSection(),
     scheduleSection(),
     sessionSection(),
     devicesSection(),

@@ -176,3 +176,19 @@ body {
   .shell { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 32px 20px 72px; }
   .index { position: static; display: flex; flex-wrap: wrap; gap: 2px 14px; }
 }
+
+/* A site row carries a toggle, a host, a stepper and Remove. At phone width
+   that is too many columns for one line: the host was breaking mid-word. Put
+   the controls on their own row and ellipsize the host instead. */
+@media (max-width: 420px) {
+  .row-site {
+    grid-template-columns: var(--tap-min) minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .row-site .row-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .row-site .row-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

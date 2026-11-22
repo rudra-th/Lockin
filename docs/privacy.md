@@ -51,7 +51,10 @@ typed.
 | Legacy keys | `lockin.ext`, `lockin.cloud` | Migrated once on first load, then left alone |
 
 The extension reads the active tab, not the history database, page content or
-form fields. It injects no content scripts.
+form fields. It injects no JavaScript and reads no page text. The one thing it
+adds to a page is the Quiet stylesheet you switch on for that family: a list of
+selectors to hide, applied as CSS. A filter cannot see what you type, what you
+click or what is on the page; if the site changes its markup it hides nothing.
 
 - **Pairing code only.** It reads `public/{code}` so the panel can show the
   phone's day. The code is the only value in the request.
@@ -159,6 +162,10 @@ written from [`permissions.md`](permissions.md) before any store release.
 - The web app rings only while a Lockin page is alive. A closed tab cannot ring.
 - The extension sees the active Chrome tab, not other browsers or apps. Its
   shorts rules match URL paths; they do not read the page.
+- Quiet filters hide selectors; they do not remove an element from the page's
+  data. A site that renders its feed into a shadow root or an iframe the filter
+  cannot reach is simply not covered, and a selector that no longer matches
+  hides nothing rather than guessing.
 - Cross-device arrival in the browser is polling, not realtime. Expect up to
   about half a minute, not two seconds.
 - Android sees a foreground package, not a page inside it. It cannot tell

@@ -237,21 +237,26 @@ async function main() {
     });
 
     /* The worker target is the reliable way to learn the id: other built-in
-       extensions also run a `background.js`. */
+       extensions also run a `background.js`. A freshly packed worker can take
+       a moment to register, so keep looking instead of sampling once. */
     let extId = '';
-    await sleep(1000);
-    const { targetInfos } = await cdp.send('Target.getTargets');
-    for (const t of targetInfos.filter((x) => /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(x.url))) {
-      try {
-        const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
-        const r = await cdp.send('Runtime.evaluate', {
-          expression: 'chrome.runtime.getManifest().name',
-          returnByValue: true,
-        }, sessionId);
-        if (String(r.result.value || '').startsWith('Lockin')) extId = new URL(t.url).host;
-      } catch { /* not ours */ }
-    }
-    if (!extId) throw new Error('the packed Lockin extension did not start (worker target missing)');
+    await waitFor(async () => {
+      const { targetInfos } = await cdp.send('Target.getTargets');
+      for (const t of targetInfos.filter((x) => /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(x.url))) {
+        try {
+          const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
+          const r = await cdp.send('Runtime.evaluate', {
+            expression: 'chrome.runtime.getManifest().name',
+            returnByValue: true,
+          }, sessionId);
+          if (String(r.result.value || '').startsWith('Lockin')) {
+            extId = new URL(t.url).host;
+            return true;
+          }
+        } catch { /* not ours */ }
+      }
+      return false;
+    }, 'the packed Lockin extension to start (worker target missing)');
     console.log(`extension id ${extId}\n`);
 
     const open = async (url) => {
@@ -322,6 +327,26 @@ async function main() {
     const options = await open(`chrome-extension://${extId}/options/index.html`);
     await waitFor(async () => evaluate(options, 'document.querySelectorAll("#app section").length > 2'), 'options render');
     for (const w of WIDTHS.options) await audit(options, w, 900, 'options', '#app');
+
+    /* Quiet: the switch registers CSS-only filters and turning it off removes
+       them. The worker owns registration, so ask it through the same message
+       the options page sends. */
+    const quietOn = await evaluate(panel, `chrome.runtime.sendMessage({ type: 'action', action: 'setQuiet', payload: { family: 'youtube', on: true } })`);
+    if (!quietOn?.ok) fail(`quiet on: ${quietOn?.error || 'no answer'}`);
+    const registered = await evaluate(panel, 'chrome.scripting.getRegisteredContentScripts()');
+    const quiet = (registered || []).filter((script) => String(script.id).startsWith('quiet-'));
+    console.log(`\nquiet filters  ${quiet.length} registered`);
+    if (quiet.length !== 3) fail(`quiet on registered ${quiet.length} scripts, expected 3`);
+    if (!quiet.every((script) => script.css?.length === 1 && !script.js)) {
+      fail('a quiet filter registered anything other than one CSS file');
+    }
+    const css = await evaluate(panel, `fetch(chrome.runtime.getURL('cosmetics/youtube-home.css')).then((r) => r.text())`);
+    if (!css.includes('display: none !important;')) fail('the quiet CSS did not hide anything');
+    const quietOff = await evaluate(panel, `chrome.runtime.sendMessage({ type: 'action', action: 'setQuiet', payload: { family: 'youtube', on: false } })`);
+    if (!quietOff?.ok) fail(`quiet off: ${quietOff?.error || 'no answer'}`);
+    const after = (await evaluate(panel, 'chrome.scripting.getRegisteredContentScripts()') || [])
+      .filter((script) => String(script.id).startsWith('quiet-'));
+    if (after.length) fail(`quiet off left ${after.length} filters registered`);
 
     /* Blocked page, live session and a manual block. */
     for (const [w, reason] of [[420, 'session'], [320, 'manual']]) {

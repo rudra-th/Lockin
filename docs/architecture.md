@@ -23,7 +23,7 @@ shell around the same web UI, not a second UI.
 | Surface | Owns | Does not own |
 |---|---|---|
 | **Web app** (`app/`) | Tasks, schedules, Study Mode sessions and focus aggregation, daily targets and target-day streaks, Progress in Settings, the weekly share card, foreground alarms, the **Control** tab's web explanation, Settings, the canonical day documents | Device-wide blocking, closed-app alarms, the browser's compiled rules |
-| **Extension** (`extension/`) | Site list and per-site allowances, short-video URL rules, active-Chrome-tab seconds, badge countdown, the same session's start/pause/end from the browser, DNR rules compiled from `enforce.js` | Tasks, streaks, focus aggregation, the app's private archive. It never writes `focusMin`. |
+| **Extension** (`extension/`) | Site list and per-site allowances, per-site manual blocks, short-video URL rules, Quiet CSS filters, active-Chrome-tab seconds, badge countdown, the same session's start/pause/end from the browser, DNR rules compiled from `enforce.js` | Tasks, streaks, focus aggregation, the app's private archive. It never writes `focusMin`. Quiet hides selectors only; it never reads page content. |
 | **Android** (`android/`) | Exact alarms, full-screen lock-screen alarms, notification Start/Skip actions, notification permission, usage access, per-app screen time in Settings, app blocking and per-app limits in Control, the optional kiosk, the home-screen widget and Quick Settings tile, optional Google sign-in for cloud sync | A forked UI or a second data model. Blocking, limits, usage and kiosk config are device-local `SharedPreferences`, not part of the synced store. The widget and tile render a snapshot the app pushes, never their own numbers |
 
 The app and the extension still cannot read each other's local storage. They
@@ -62,6 +62,10 @@ intervals and limits.
   seconds, the reset key.
 - `shorts.js` — the pure short-video matcher: YouTube Shorts, Instagram Reels,
   Facebook Reels and Snapchat Spotlight paths plus the runtime filter list.
+- `cosmetics.js` — the Quiet registry: six families, the selectors each one
+  hides, the CSS generator and the guard that refuses to hide a page root.
+- `omnibox.js` — the `lock` grammar and the one-line hint, parsed pure so the
+  worker only carries out the answer.
 - `sync.js` — stable diffing, last-write-wins and append merges, tombstones,
   pull cursors for the private archive.
 - `auth-errors.js` — one calm sentence for every Google sign-in failure code,

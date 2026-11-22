@@ -16,7 +16,7 @@ unpacked**, and pick `dist/extension`.
 Load `dist/extension`, not `extension/`. The source imports the shared core
 from `app/shared/core/`, and Chrome only resolves imports inside the packed
 folder — the pack script copies it in as `core/`. It also copies the three UI
-fonts and the generated `ui/tokens.css`.
+fonts, the generated `ui/tokens.css` and the generated `cosmetics/*.css`.
 
 Chrome 114+ opens the **side panel**. Chrome 110–113 keeps the compact popup;
 both render the same bands from `ui/bands.js`.
@@ -36,6 +36,8 @@ One `chrome.storage.local` key: `lockin.ext.v2`.
   schedule: [{ id, name, start, end, days, enabled }],
   settings: { ui, focus },          // the phone's slices, merged
   strict: false,
+  quiet: { youtube: false, instagram: false, x: false, reddit: false, facebook: false, tiktok: false },
+  quietState: { count, at, error }, // registered CSS filters, never page data
   days: { '2026-11-22': { focusMin, webMin, webSites, phoneMin, … } },
   usage: { '2026-11-22': { 'youtube.com': 3120 } },   // seconds measured here
   active: { [windowId]: { host, since } },
@@ -86,7 +88,18 @@ writes `focusMin`.
   `updateDynamicRules` call.
 - **Hides the feed, keeps the tool.** The shorts toggle covers YouTube
   Shorts, Instagram Reels, Facebook Reels and Snapchat Spotlight at the path
-  level.
+  level. **Quiet** goes further: six families, each switched on separately,
+  hide the home feed, the Shorts shelf, the watch rail, the Explore and Reels
+  links, the aggregate subreddits or the For You feed while leaving search, a
+  profile, one video, DMs and a specific subreddit alone.
+- **Block one site.** The context menu, `Alt+Shift+B` and the blocked page's
+  25-minute block stamp `until` on that host only. `lock off` in the address bar
+  releases the global block and every per-site block together.
+- **One line in the address bar.** `lock yt 25`, `lock reddit.com`, `lock off`,
+  `lock focus 45`. Aliases cover the six families; a pasted URL becomes its
+  host; the default is 25 minutes.
+- **Keyboard.** `Ctrl+Shift+L` panel, `Alt+Shift+B` block this site,
+  `Alt+Shift+F` start a focus. The context menu starts a session too.
 - **Holds to end.** Ending a session is a 1.4-second hold, byte-identical to
   the app. Keyboard users get a double-Enter confirmation. Strict sessions
   can only be ended on the phone.
@@ -119,6 +132,10 @@ The stepper in options sets an allowance in minutes (`0` is off, then steps of
 - Blocking is `declarativeNetRequest` on whole domains and known short-video
   paths, top-level navigations. Embedded players inside an allowed page are
   not covered.
+- Quiet filters are CSS: they hide selectors, they do not remove the data
+  behind them. A feed rendered into a shadow root or an iframe is not covered,
+  and a selector that no longer matches hides nothing. The registry says the
+  day it was last reviewed; options links to a prefilled issue.
 - The block deadline is local time. Changing the system clock can move it.
 - "Remove" on the phone drops the device row; the browser rejoins on its next
   sync. Rotating the pairing code is the real cut and also rotates the key.
@@ -129,8 +146,9 @@ This extension is deliberately smaller than that.
 ## Checks
 
 ```powershell
+npm run cosmetics        # regenerate extension/cosmetics/*.css from the registry
 npm run pack:extension   # dist/extension + dist/lockin-extension-v<version>.zip
-npm run check            # parse, imports, exports, manifest, token drift
+npm run check            # parse, imports, exports, manifest, token + filter drift
 npm run qa:extension     # real Chromium: panel, popup, options, blocked, DNR
 ```
 

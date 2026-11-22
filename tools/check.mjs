@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { versionCodeOf } from './version-code.mjs';
 import { TOKENS, tokensCss } from './tokens.mjs';
+import { cosmeticFiles } from './cosmetics.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
@@ -191,10 +192,34 @@ if (!cssBad) pass(`${cssFiles.length} CSS files have balanced braces`);
 try {
   const want = tokensCss();
   const got = existsSync(TOKENS) ? readFileSync(TOKENS, 'utf8') : '';
-  if (got !== want) fail('extension/ui/tokens.css is stale — run npm run tokens');
+  if (got !== want) fail('extension/ui/tokens.css is stale - run npm run tokens');
   else pass('extension tokens match design.css');
 } catch (err) {
   fail(`could not compare extension tokens: ${err.message}`);
+}
+
+/* ---------- quiet filters match the registry ---------- */
+
+try {
+  const files = cosmeticFiles();
+  let stale = 0;
+  for (const [path, want] of Object.entries(files)) {
+    const file = join(ROOT, 'extension', path);
+    const got = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    if (got === want) continue;
+    stale += 1;
+    fail(`extension/${path} is stale - run npm run cosmetics`);
+  }
+  const known = new Set(Object.keys(files).map((path) => path.split('/').pop()));
+  const dir = join(ROOT, 'extension', 'cosmetics');
+  if (existsSync(dir)) {
+    const extra = readdirSync(dir).filter((name) => name.endsWith('.css') && !known.has(name));
+    if (extra.length) fail(`extension/cosmetics has unused files: ${extra.join(', ')}`);
+    if (!extra.length) pass(`${Object.keys(files).length} quiet filters match the registry`);
+  }
+  if (stale) fail(`${stale} quiet filters stale`);
+} catch (err) {
+  fail(`could not compare quiet filters: ${err.message}`);
 }
 
 /* ---------- service worker precache points at real files ---------- */

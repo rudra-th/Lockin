@@ -3,6 +3,37 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.33.0 — 2026-11-22
+
+### Quiet
+
+- **Keep the tool, remove the feed.** Six families — YouTube, Instagram, X,
+  Reddit, Facebook, TikTok — each with a switch in options. Quiet hides the home
+  feed, the Shorts shelf, the watch-page rail, the Reels and Explore links, the
+  aggregate subreddits and the For You feed, and leaves search, a profile, one
+  video, DMs and a specific subreddit alone. It is CSS only: no page text is
+  read, nothing is injected into the page, and an unmatched selector hides
+  nothing, so a site redesign leaves the page whole rather than blank.
+- **The filters are generated, not written by hand.** `shared/core/cosmetics.js`
+  is the registry; `npm run cosmetics` writes one file per entry and
+  `npm run check` fails on drift or a stray file. A selector may hide a shelf
+  but never `html`, `body`, `main` or the page root.
+- **Block one site, not the list.** “Block this site” in the context menu and
+  the blocked page's 25-minute block now stamp `until` on that host instead of
+  adding it to the policy permanently. `lock off` releases the global block and
+  every per-site block in one go, and a per-site block outranks a schedule in
+  the reason it reports.
+- **One line in the address bar.** Type `lock` in Chrome's omnibox:
+  `lock yt 25`, `lock reddit.com`, `lock off`, `lock focus 45`. Aliases cover
+  the six families, a pasted URL is reduced to its host, and the default is 25
+  minutes, clamped to 1–240.
+- **Keyboard.** `Ctrl+Shift+L` opens the panel, `Alt+Shift+B` blocks the current
+  site for 25 minutes, `Alt+Shift+F` starts a 25-minute focus. The context menu
+  starts a session too.
+- **Honest diagnostics.** Options reports how many filters are installed, the
+  day the selectors were last read against the sites, and any registration
+  error, next to a prefilled “a filter broke” issue link.
+
 ## 1.32.0 — 2026-11-22
 
 ### The browser becomes a peer

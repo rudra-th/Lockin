@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lockin — Block & Track",
   "short_name": "Lockin",
-  "version": "1.32.0",
+  "version": "1.33.0",
   "description": "The browser half of Lockin. Start the same focus session as the phone, block the sites, and see where the day went.",
   "minimum_chrome_version": "110",
   "permissions": [
@@ -12,11 +12,36 @@
     "idle",
     "contextMenus",
     "sidePanel",
+    "scripting",
     "declarativeNetRequest"
   ],
   "host_permissions": [
     "<all_urls>"
   ],
+  "omnibox": {
+    "keyword": "lock"
+  },
+  "commands": {
+    "open-panel": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L",
+        "mac": "Command+Shift+L"
+      },
+      "description": "Open the Lockin panel"
+    },
+    "block-site": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "Block this site for 25 minutes"
+    },
+    "start-focus": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Start a 25 minute focus"
+    }
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"

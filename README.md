@@ -44,7 +44,7 @@ One honest limit, stated plainly in-app: **a web app cannot block other apps on 
 - **Home in three facts** — days left until your exam (warm inside 30 days, a prompt once it passes), today's focused minutes against your target, and the next schedule block with a live "in 3h 12m". Tasks live in Schedule; target days, history and screen time live in Settings. Nothing else.
 - **Control** — the phone side in one home: a master blocking switch, a searchable app picker, one-tap distraction presets (short videos, feeds, streaming), per-app daily allowances with live usage bars, and the kiosk with its allowlist and honestly-labelled pinning fallback. Screen time moved to Settings, where it sits beside the permissions it needs.
 - **Four home-screen widgets and a Quick Settings tile** — Android extras, all read-only. **Today** shows today's minutes against the daily target, **Exam** counts down to the date in the app, **Next block** names the next scheduled block and its start time, and **This week** shows seven days plus how many hit target. The tile opens Focus setup. None can start a session on its own, and none asks for a permission.
-- **Browser extension** — blocks a list of sites for 25/45/60 minutes, caps any site at a daily allowance (10 min–2 h), and cuts YouTube Shorts, Instagram Reels, Facebook Reels and Snapchat Spotlight on a toggle that is on by default. Spend a limit and the site holds until local midnight; the blocked page says which rule caught it and when it lifts, and the popup shows today's usage against each allowance. Chrome only, no timer, no account.
+- **Browser extension** - a side panel that starts and ends the same session as the phone, blocks a list of sites for 25/45/60 minutes or one site for 25, caps any site at a daily allowance (10 min-2 h), cuts YouTube Shorts, Instagram Reels, Facebook Reels and Snapchat Spotlight on a toggle that is on by default, and can make a feed boring instead of blocked: **Quiet** hides the home feed, Shorts shelf and recommendations rail on six sites while leaving search, a profile and one video alone. The blocked page says which rule caught it and when it lifts; the panel shows today's split and each allowance. Chrome only, no account, no timer of its own.
 - **NFC tags that start a session** — write `lockin.surge.sh/actions/stopwatch` (or `/actions/focus`, `/actions/pomodoro`, `/actions/open`) with any NFC app and a scan lands in the Android app with the session already running. The tag holds the https link so a phone without Lockin still gets a page with the length picker, a hand-off button and a download; the page then calls `lockin://`. A tag can also carry the choice — `/actions/focus?min=25`, `/actions/open?to=schedule` — and the full list is at `/actions/`. No `NFC` permission, no reader screen, and a link can start a session or open a screen but never end or delete anything. A live session is never replaced, and strict mode still asks for the hold.
 - **Android app blocking** — pick apps in Control; a user-enabled accessibility service covers them during schedule blocks and running/paused Study Mode sessions with a full-screen overlay, the block name, a live countdown and one way out: **Leave this app**. Per-app limits use the same foreground signal to count minutes, never page content. The service receives one event type and no screen content, the list stays on the device, and everything fails open when the service is off. A break is free time; Lockin, your launcher, Settings and the dialer are never blocked.
 - **Offline-first PWA** — installable, service-worker precache of the entire shell, works with airplane mode on.
@@ -55,10 +55,13 @@ One honest limit, stated plainly in-app: **a web app cannot block other apps on 
 | Surface | What it is | Where |
 |---|---|---|
 | **Web app** | The whole study clock: tasks, Study Mode, daily targets, Progress in Settings, the focus and week cards, Control's web explanation. Installable, offline. | `app/` → **[lockin.surge.sh](https://lockin.surge.sh)** |
-| **Browser extension** | Only blocking, short-video rules, per-site daily limits and screen time. No timer, no tasks, no streaks. | `extension/` → pack with `node tools/pack-extension.mjs` |
+| **Browser extension** | Blocking, per-site manual blocks, Quiet filters, per-site daily limits and screen time, and the same session from the side panel. No tasks, no streaks. | `extension/` → `npm run pack:extension` |
 | **Android app** | The same UI in a Capacitor shell: exact alarms, full-screen lock-screen alarms, Start/Skip actions, notification permission, usage access, screen time in Settings, app blocking, per-app limits and the kiosk in Control, a home-screen widget, a Quick Settings tile, `lockin://` action links for NFC tags, and optional Google sign-in for sync. | `android/` → `npm run android:build` |
 
-The web app is the source of truth for a study session. The extension is deliberately the smaller instrument — it holds the block list and per-site daily allowances, counts the active Chrome tab, and says so in its own README.
+The web app owns focus aggregation and the canonical day. The extension is a
+peer in the same space: it holds the policy, counts the active Chrome tab, and
+can start and end the same session. Quiet hides selectors with CSS only, so the
+browser never reads a page. Its own README has the intervals and the limits.
 
 ## Screens
 
@@ -100,7 +103,7 @@ For the real test, open it on your phone (same LAN, via `python serve.py <port>`
 node tools/pack-extension.mjs
 ```
 
-Open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, pick `dist/extension`. The pack step copies the shared core and the UI fonts into the package; Chrome does not resolve imports outside an extension folder.
+Open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, pick `dist/extension`. The pack step copies the shared core, the UI fonts, the generated tokens and the generated Quiet filters into the package; Chrome does not resolve imports outside an extension folder. `npm run qa:extension` loads the packed folder in a real Chromium and checks the panel, popup, options, blocked page and a live DNR redirect.
 
 Don't want to build it? Download the packed zip from
 **[lockin.surge.sh/downloads/lockin-extension.zip](https://lockin.surge.sh/downloads/lockin-extension.zip)**

@@ -125,6 +125,12 @@ export function shouldBlock({
     const entry = policy?.sites?.[site];
     const listed = entry && !entry.deleted && entry.on !== false;
     if (listed) {
+      /* A per-site block is the browser's "block this one for 25 minutes".
+         It is a manual block, so it outranks a schedule or a session for the
+         reason label, and it blocks only its own host. */
+      const siteUntil = num(entry.until);
+      if (siteUntil > at) return blocked(BLOCK.MANUAL, siteUntil);
+
       const manual = num(policy?.block?.until);
       if (manual > at) return blocked(BLOCK.MANUAL, manual);
 

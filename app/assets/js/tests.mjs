@@ -38,6 +38,10 @@ import {
 import {
   SHORTS_SURFACES, shortSurface, isShortsUrl, surfaceForDomain, shortsFilters,
 } from '../../shared/core/shorts.js';
+import {
+  QUIET_FAMILIES, quietDefaults, normalizeQuiet, quietScripts, quietCss, quietFiles, safeSelector,
+} from '../../shared/core/cosmetics.js';
+import { parseOmnibox, omniboxHint } from '../../shared/core/omnibox.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../shared/core/auth-errors.js';
 import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
 import { ownership } from '../../shared/core/owner.js';
@@ -2094,6 +2098,94 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(percent(30, 0), 0);
     eq(percent(30, 60), 50);
     eq(percent(90, 60), 100);
+  });
+
+  group('Quiet filters');
+  test('every family names its pages, its removals and its keeps', () => {
+    eq(QUIET_FAMILIES.length >= 6, true);
+    for (const family of QUIET_FAMILIES) {
+      eq(Boolean(family.id && family.name && family.host), true);
+      eq(family.removes.length > 0, true, `${family.id} removes`);
+      eq(family.keeps.length > 0, true, `${family.id} keeps`);
+      eq(family.entries.length > 0, true, `${family.id} entries`);
+      for (const entry of family.entries) {
+        eq(entry.matches.length > 0, true, entry.id);
+        eq(entry.matches.every((m) => /^https:\/\/[^/]+\/.*$/.test(m)), true, `${entry.id} matches`);
+        eq(entry.selectors.every(safeSelector), true, `${entry.id} selectors`);
+        eq(quietCss(entry).includes('display: none !important;'), true, entry.id);
+      }
+    }
+  });
+  test('a selector may never hide the document', () => {
+    for (const bad of ['html', 'body', ':root', '*', 'main', '#root', 'ytd-app']) {
+      eq(safeSelector(bad), false, bad);
+    }
+    eq(safeSelector('div:contains(feed)'), false);
+    eq(safeSelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer'), true);
+    eq(safeSelector('main[role="main"] article'), true);
+  });
+  test('quiet files match the entries one to one', () => {
+    const files = quietFiles();
+    const entries = QUIET_FAMILIES.flatMap((family) => family.entries);
+    eq(Object.keys(files).length, entries.length);
+    for (const entry of entries) eq(Boolean(files[`cosmetics/${entry.id}.css`]), true, entry.id);
+  });
+  test('only switched-on families register scripts', () => {
+    eq(quietScripts({}).length, 0);
+    const scripts = quietScripts({ ...quietDefaults(), youtube: true });
+    eq(scripts.length, 3);
+    eq(scripts.every((script) => script.id.startsWith('quiet-youtube-')), true);
+    eq(scripts.every((script) => script.css[0].startsWith('cosmetics/')), true);
+    eq(
+      normalizeQuiet({ youtube: 'yes', reddit: true, nope: true }),
+      { ...quietDefaults(), reddit: true },
+    );
+  });
+
+  group('Omnibox');
+  test('an alias blocks one host for the default 25 minutes', () => {
+    eq(parseOmnibox('yt'), { kind: 'block', host: 'youtube.com', min: 25 });
+    eq(parseOmnibox('YT 45'), { kind: 'block', host: 'youtube.com', min: 45 });
+  });
+  test('a pasted address becomes a host', () => {
+    eq(parseOmnibox('https://www.reddit.com/r/all'), { kind: 'block', host: 'reddit.com', min: 25 });
+    eq(parseOmnibox('x'), { kind: 'block', host: 'x.com', min: 25 });
+    eq(parseOmnibox('twitter'), { kind: 'block', host: 'x.com', min: 25 });
+  });
+  test('off, focus and the clamps are exact', () => {
+    eq(parseOmnibox('off'), { kind: 'end-block' });
+    eq(parseOmnibox('focus'), { kind: 'focus', min: 25 });
+    eq(parseOmnibox('focus 45'), { kind: 'focus', min: 45 });
+    eq(parseOmnibox('yt 999').min, 240);
+    eq(parseOmnibox('yt 0').kind, 'error');
+    eq(parseOmnibox('nonsense').kind, 'error');
+    eq(parseOmnibox('').kind, 'hint');
+    eq(omniboxHint({ kind: 'block', host: 'youtube.com', min: 25 }), 'Block youtube.com for 25 minutes');
+  });
+
+  group('Per-site block');
+  test('a host block holds only that host, until its deadline', () => {
+    const now = 1000000;
+    const policy = normalizePolicy({
+      sites: {
+        'youtube.com': { on: true, until: now + 60000 },
+        'x.com': { on: true },
+      },
+    }, now);
+    const blocked = shouldBlock({ host: 'youtube.com', now, policy });
+    eq(blocked.reason, BLOCK.MANUAL);
+    eq(blocked.until, now + 60000);
+    eq(shouldBlock({ host: 'x.com', now, policy }).blocked, false);
+    eq(shouldBlock({ host: 'youtube.com', now: now + 60000, policy }).blocked, false);
+    eq(policy.sites['x.com'].until, 0);
+  });
+  test('a site block is manual, even while a schedule is running', () => {
+    const now = new Date(2026, 10, 22, 10, 0, 0).getTime();
+    const policy = normalizePolicy({ sites: { 'youtube.com': { on: true, until: now + 60000 } } }, now);
+    const schedule = [{
+      id: 's1', name: 'Study', start: '09:00', end: '11:00', days: [0, 1, 2, 3, 4, 5, 6], enabled: true,
+    }];
+    eq(shouldBlock({ host: 'youtube.com', now, policy, schedule }).reason, BLOCK.MANUAL);
   });
 
   if (dom) {

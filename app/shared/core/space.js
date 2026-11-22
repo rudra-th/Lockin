@@ -106,6 +106,7 @@ function normalizeSite(value, at) {
   const out = {
     on: !deleted && value.on !== false,
     min: clampMin(value.min),
+    until: num(value.until),
     updatedAt: num(value.updatedAt) || at,
   };
   if (deleted) out.deleted = true;
