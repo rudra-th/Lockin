@@ -131,15 +131,16 @@ and Lockin says so plainly.
 
 ## Self-check
 
-`tests.html` runs the pure-logic asserts (task storage, session minutes, daily-target maths, goal history, the 20-second free stop, block-session length, nudge rules, the weekly summary, schedule occurrences, skip-aware alarms and alarm events) against your actual browser — also linked from Settings → About. `npm run check` covers the repository-level checks that do not need a browser.
+`tests.html` runs the pure-logic asserts (task storage, session minutes, daily-target maths, goal history, the 20-second free stop, block-session length, nudge rules, the weekly summary, schedule occurrences, skip-aware alarms and alarm events) against your actual browser — also linked from Settings → About. `npm run check` covers the repository-level checks that do not need a browser; `npm run qa:extension` loads the packed extension in a real Chromium and checks the panel, popup, options and blocked page plus a live DNR redirect.
 
 ## Structure
 
 ```
-package.json            scripts: check, pack:extension, android:sync/build
+package.json            scripts: check, test, pack:extension, pack:site, qa:extension, android:sync/build
 capacitor.config.json   appId com.lockin.app · webDir app/
 firestore.rules         the deployable cloud lock
 firebase.json           points the CLI at firestore.rules
+.firebaserc             default project for a rules deploy
 app/                    the web app — the Capacitor webDir
   index.html            shell + tab bar
   manifest.webmanifest  PWA identity

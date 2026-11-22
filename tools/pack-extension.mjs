@@ -8,10 +8,12 @@ import { rm, mkdir, cp, readFile, access, readdir, stat } from 'node:fs/promises
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeZip } from './zip.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'extension');
-const OUT = path.join(ROOT, 'dist', 'extension');
+const DIST = path.join(ROOT, 'dist');
+const OUT = path.join(DIST, 'extension');
 const CORE = path.join(ROOT, 'app', 'shared', 'core');
 const FONTS = path.join(ROOT, 'app', 'assets', 'fonts');
 const FONT_FILES = [
@@ -60,5 +62,8 @@ for (const ref of refs) {
 }
 
 const kb = ((await dirSize(OUT)) / 1024).toFixed(0);
+const zip = path.join(DIST, `lockin-extension-v${manifest.version}.zip`);
+const archive = await writeZip(OUT, zip);
 console.log(`packed  dist/extension  ·  ${kb} KB  ·  v${manifest.version}`);
+console.log(`zipped  dist/${path.basename(zip)}  ·  ${archive.files} files  ·  ${(archive.bytes / 1024).toFixed(0)} KB`);
 console.log('load it: chrome://extensions → Developer mode → Load unpacked → dist/extension');

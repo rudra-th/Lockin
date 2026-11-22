@@ -13,6 +13,7 @@
     "bump": "node tools/version.mjs",
     "pack:extension": "node tools/pack-extension.mjs",
     "pack:site": "node tools/pack-site.mjs",
+    "qa:extension": "node tools/qa-extension.mjs",
     "android:sync": "cap sync android",
     "android:open": "cap open android",
     "android:build": "node tools/android-build.mjs",

@@ -64,38 +64,6 @@ function releaseNotes(markdown, version) {
   return { title, notes: notes.filter(Boolean).slice(0, 10) };
 }
 
-async function newest(names, pattern) {
-  /* Compare dotted versions numerically: string order puts "1.5.0" above
-     "1.13.0", which once shipped a stale APK. */
-  const parts = (name) => {
-    const found = /(\d+(?:\.\d+)+)/.exec(name);
-    return found ? found[1].split('.').map(Number) : [0];
-  };
-  const compare = (a, b) => {
-    const pa = parts(a);
-    const pb = parts(b);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-      const diff = (pa[i] || 0) - (pb[i] || 0);
-      if (diff) return diff;
-    }
-    return String(a).localeCompare(String(b));
-  };
-  const match = names
-    .filter((name) => pattern.test(name))
-    .sort(compare);
-  if (match.length) return match[match.length - 1];
-  return null;
-}
-
-async function artifact(exact, pattern, what) {
-  const preferred = path.join(DIST, exact);
-  if (existsSync(preferred)) return preferred;
-  const fallback = await newest(await readdir(DIST), pattern);
-  if (fallback) return path.join(DIST, fallback);
-  console.error(`missing ${what}: build it first (expected dist/${exact})`);
-  process.exit(1);
-}
-
 async function dirSize(dir) {
   let total = 0;
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -105,6 +73,37 @@ async function dirSize(dir) {
   return total;
 }
 
+/* A release must ship the version the page claims. Both artifacts are looked
+   up by exact version — never "the newest file in dist", which is how a 1.28
+   APK once ended up under a 1.32 download button. */
+async function releaseApk() {
+  const exact = path.join(DIST, `lockin-${pkg.version}-release.apk`);
+  if (existsSync(exact)) return exact;
+
+  const gradle = path.join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+  const metaPath = path.join(path.dirname(gradle), 'output-metadata.json');
+  if (existsSync(gradle) && existsSync(metaPath)) {
+    const meta = JSON.parse(await readFile(metaPath, 'utf8'));
+    const built = meta.elements?.[0]?.versionName || 'unknown';
+    if (built === pkg.version) return gradle;
+    console.error(`the Android build is ${built}, package.json is ${pkg.version}`);
+    console.error('rebuild it: npm run android:build -- assembleRelease');
+    process.exit(1);
+  }
+
+  console.error(`missing signed Android release for ${pkg.version}`);
+  console.error('build it: npm run android:build -- assembleRelease');
+  process.exit(1);
+}
+
+function releaseZip() {
+  const exact = path.join(DIST, `lockin-extension-v${pkg.version}.zip`);
+  if (existsSync(exact)) return exact;
+  console.error(`missing dist/${path.basename(exact)} for ${pkg.version}`);
+  console.error('build it: npm run pack:extension');
+  process.exit(1);
+}
+
 for (const required of [SITE, APP]) {
   if (!existsSync(required)) {
     console.error(`missing ${path.relative(ROOT, required)} — cannot pack the site`);
@@ -112,16 +111,8 @@ for (const required of [SITE, APP]) {
   }
 }
 
-const apk = await artifact(
-  `lockin-${pkg.version}-release.apk`,
-  /^lockin-[\d.]+-release\.apk$/,
-  'signed Android release',
-);
-const zip = await artifact(
-  `lockin-extension-v${pkg.version}.zip`,
-  /^lockin-extension-v[\d.]+\.zip$/,
-  'extension zip',
-);
+const apk = await releaseApk();
+const zip = releaseZip();
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });

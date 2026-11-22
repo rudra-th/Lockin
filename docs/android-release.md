@@ -67,12 +67,20 @@ GitHub releases page can be built from it. Tag after the last fix for that
 version is in, never before.
 
 The signed APK lands at `android/app/build/outputs/apk/release/app-release.apk`.
-Copy it to `dist/lockin-<version>-release.apk` for distribution:
+`npm run pack:site` reads that file (and its `output-metadata.json`) directly,
+so a stale build cannot be shipped under a newer version — it refuses the pack
+when the APK's `versionName` is not the one in `package.json`.
 
 ```powershell
-New-Item -ItemType Directory -Force dist | Out-Null
-Copy-Item android\app\build\outputs\apk\release\app-release.apk dist\lockin-1.5.0-release.apk
+npm run pack:extension                    # dist/extension + versioned zip
+npm run pack:site                         # dist/site, exact-version APK + zip
+npx --yes surge ./dist/site lockin.surge.sh
 ```
+
+The APK on the site is `dist/site/downloads/lockin.apk`; the zip is
+`dist/site/downloads/lockin-extension.zip`. `downloads/site.json` carries the
+version, the release notes from `CHANGELOG.md`, and the APK's SHA-256 — the
+in-app updater refuses an APK whose bytes do not match.
 
 That file is the release: attach it to a GitHub Release, drop it on a drive,
 or copy it straight to a phone. Installers get Android's standard

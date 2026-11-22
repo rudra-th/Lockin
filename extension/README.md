@@ -125,3 +125,19 @@ The stepper in options sets an allowance in minutes (`0` is off, then steps of
 
 The Android app is the surface that can see apps and hold a device-wide block.
 This extension is deliberately smaller than that.
+
+## Checks
+
+```powershell
+npm run pack:extension   # dist/extension + dist/lockin-extension-v<version>.zip
+npm run check            # parse, imports, exports, manifest, token drift
+npm run qa:extension     # real Chromium: panel, popup, options, blocked, DNR
+```
+
+`qa:extension` launches headless Chromium with the packed folder loaded and
+asserts four things a static checker cannot: the worker starts, every surface
+renders at panel/popup/options widths, no text drops under 12 px or control
+under 44 px, and an armed site actually redirects to the blocked page. It
+needs a Chromium that still honours `--load-extension` — branded Chrome 137+
+ignores it — so it looks in the Playwright cache first; set `LOCKIN_CHROME` to
+override. Screenshots land in `.qa-ext/`.
