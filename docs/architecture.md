@@ -1,57 +1,76 @@
 # Architecture
 
 Lockin is one repository with three surfaces and one shared core. The web app
-owns the study session; the extension is deliberately smaller; Android is a
+owns the study session; the extension is a peer in the same space; Android is a
 shell around the same web UI, not a second UI.
 
 ```text
-                 app/core/  (pure JS: time, goal, schedule, limits, sync)
-                    │
-      ┌─────────────┼─────────────────┐
-      │             │                 │
-   app/          extension/         android/
-   web PWA       Chrome MV3         Capacitor shell
-   sessions      blocking +         exact alarms,
-   tasks         active-tab time    usage access,
-   schedule      shorts rules       screen time, limits,
-   alarms                           optional kiosk,
-                                    Google sign-in (sync)
+            app/shared/core/  (pure JS: time, day, space, merge,
+               │               enforce, rules, schedule, limits, sync)
+      ┌────────┼─────────────────────┐
+      │        │                     │
+   app/     extension/            android/
+   web PWA  Chrome MV3            Capacitor shell
+   sessions side panel + popup    exact alarms,
+   tasks    blocking + time       usage access,
+   schedule DNR from one engine   screen time, limits,
+   alarms   space read + inbox    optional kiosk,
+                                   Google sign-in (sync)
 ```
 
 ## Surfaces
 
 | Surface | Owns | Does not own |
 |---|---|---|
-| **Web app** (`app/`) | Tasks, schedules, Study Mode sessions, daily targets and target-day streaks, Progress in Settings, the weekly share card, foreground alarms, the **Control** tab's web explanation, Settings | Device-wide blocking, closed-app alarms |
-| **Extension** (`extension/`) | Site block list, per-site daily allowances, short-video URL rules, active-Chrome-tab seconds, badge countdown | Sessions, tasks, streaks, the PWA's localStorage |
+| **Web app** (`app/`) | Tasks, schedules, Study Mode sessions and focus aggregation, daily targets and target-day streaks, Progress in Settings, the weekly share card, foreground alarms, the **Control** tab's web explanation, Settings, the canonical day documents | Device-wide blocking, closed-app alarms, the browser's compiled rules |
+| **Extension** (`extension/`) | Site list and per-site allowances, short-video URL rules, active-Chrome-tab seconds, badge countdown, the same session's start/pause/end from the browser, DNR rules compiled from `enforce.js` | Tasks, streaks, focus aggregation, the app's private archive. It never writes `focusMin`. |
 | **Android** (`android/`) | Exact alarms, full-screen lock-screen alarms, notification Start/Skip actions, notification permission, usage access, per-app screen time in Settings, app blocking and per-app limits in Control, the optional kiosk, the home-screen widget and Quick Settings tile, optional Google sign-in for cloud sync | A forked UI or a second data model. Blocking, limits, usage and kiosk config are device-local `SharedPreferences`, not part of the synced store. The widget and tile render a snapshot the app pushes, never their own numbers |
 
-The extension and the PWA cannot read each other's storage. Usage stays separate
-until sync exists. This is stated in `extension/README.md` and in the UI.
+The app and the extension still cannot read each other's local storage. They
+share one Firestore space instead: `spaces/{spaceId}` carries the live policy,
+session, settings, profile and schedule; `spaces/{spaceId}/days/{YYYY-MM-DD}`
+carries the day aggregates. Each surface writes only the slices it owns and
+`merge.js` resolves conflicts per key. The extension has no Google account, so
+it reads the space by its id and writes through a token-guarded inbox; the
+signed-in app consumes that mailbox. Polling replaces realtime in the browser
+because MV3 forbids remote code — see `extension/README.md` for the exact
+intervals and limits.
 
 ## Shared core
 
-`app/core/` is dependency-free ES modules with no DOM, storage or network:
+`app/shared/core/` is dependency-free ES modules with no DOM, storage or network:
 
 - `time.js` — date keys, clock formatting, day math, slot helpers.
+- `day.js` — one day's focus, phone, band and browser record; monotonic
+  `growDay`, `addWeb` (seconds are authoritative), `pruneDays`.
+- `space.js` — the shared space shape, policy defaults, `normalizeDays`,
+  migration from the old store.
+- `space-sync.js` — Firestore-shaped values, per-slice stamps, diff, payloads
+  and `adoptSpace` / `adoptFirst`.
+- `merge.js` — per-key merge for policy, session, settings, days, collections.
+- `enforce.js` — the one rule engine: manual block, schedule, session, limit,
+  shorts; `liveSession` keeps a paused or stopwatch session blocking.
+- `rules.js` — turns `shouldBlock()` answers into DNR redirect rules, applies
+  the 1,000-rule budget and the five-minute pass.
 - `goal.js` — daily targets, versioned goal history, target-day streaks.
-- `session.js` — free-exit window, block-session length.
+- `session.js` — free-exit window, block-session length, pause windows.
 - `notify.js` — when the daily check-in fires and what it says.
 - `week.js` — the seven-day summary behind the share card.
 - `schedule.js` — `HH:MM` parsing, spans, occurrences, next occurrence,
   reminder times, alarm events, day labels, input normalization.
-- `limits.js` — daily-allowance math: minutes used, remaining, the reset key.
+- `limits.js` — daily-allowance math: minutes used, remaining, credited
+  seconds, the reset key.
 - `shorts.js` — the pure short-video matcher: YouTube Shorts, Instagram Reels,
   Facebook Reels and Snapchat Spotlight paths plus the runtime filter list.
 - `sync.js` — stable diffing, last-write-wins and append merges, tombstones,
-  pull cursors. No DOM, storage or network; the engine drives it.
+  pull cursors for the private archive.
 - `auth-errors.js` — one calm sentence for every Google sign-in failure code,
   including native `DEVELOPER_ERROR` and cancellations that should stay silent.
 
 `app/assets/js/util.js` re-exports the core so views import one module. The
-extension pack copies `app/core/` into `dist/extension/`; Chrome cannot resolve
-imports outside an extension folder. Android gets the same files through
-Capacitor's `webDir: "app"`.
+extension pack copies `app/shared/core/` into `dist/extension/core/`; Chrome
+cannot resolve imports outside an extension folder. Android gets the same files
+through Capacitor's `webDir: "app"`.
 
 ## Schedule model
 
@@ -114,12 +133,17 @@ the web build's honest limit intact.
 ## Data
 
 One web key: `lockin.store.v1`. Store migrations are additive and run on load.
-Export/import is manual JSON from Settings. The extension uses one key,
-`lockin.ext`, in `chrome.storage.local`.
+Export/import is manual JSON from Settings.
+
+The extension has one key, `lockin.ext.v2`. The first load migrates the 1.28
+keys (`lockin.ext`, `lockin.cloud`) and then leaves them alone;
+`lockin.device.v2` holds the stable device id across a state reset. Details in
+`extension/README.md`.
 
 Sync adds two device-local keys outside the store — `lockin.sync.v1` (shadow
-snapshot + pull cursor) and `lockin.sync.on` (the user asked for the cloud) —
-so the store never contains sync-of-sync bookkeeping.
+snapshot + pull cursor) and `lockin.sync.on` (the user asked for the cloud) — so
+the store never contains sync-of-sync bookkeeping. A paired browser has no
+account, so its credential lives only in the extension state.
 
 Android keeps its device-control state in native `SharedPreferences`
 (`lockin_blocking`): the block switch and package list, push windows, per-app
@@ -128,14 +152,16 @@ That is deliberately outside the synced store and the device's own data is
 never uploaded. Lockin's own package and every installed home screen are
 filtered out of every usage total and row before it reaches the store.
 
-## Sync (opt-in, shipped in 1.6.0)
+## Cloud model
 
-The store stays the source of truth. Sync mirrors six slices to Firestore and
-merges by rules that never lose history:
+Two trees serve different jobs.
+
+**The private archive** (`users/{uid}/…`) is history, mirrored by the sync
+engine and locked to the Google account:
 
 | Path | Merge rule |
 |---|---|
-| `users/{uid}/profile/main`, `settings/main` | Last-write-wins on `updatedAt`; identical content never churns |
+| `users/{uid}/profile/main`, `settings/{ui,focus,pair}` | Last-write-wins per slice on `updatedAt`; identical content never churns |
 | `users/{uid}/schedules/{id}`, `tasks/{id}` | LWW per doc; a delete writes a `{deleted:true}` tombstone and removes the local copy; a newer local edit survives an older tombstone |
 | `users/{uid}/sessions/{id}` | Append-only union by id — history is immutable |
 | `users/{uid}/screenTime/{day}` | LWW per day; usage rows move with the day they measured |
@@ -143,24 +169,53 @@ merges by rules that never lose history:
 The old `users/{uid}/slips` collection is deleted once per account on the first
 v1.14 sync. It is not archived and nothing reads it.
 
-`updatedAt` is client epoch milliseconds; a tie goes to the cloud copy. The
-engine (`app/assets/js/sync.js`) pulls first — full when the cursor is 0, then
-`where('updatedAt', '>', cursor)` paged at 500 — merges under a re-entrancy
-guard, then diffs the store against its shadow and pushes stamped docs in
-chunked `writeBatch` commits. Pulled docs are absorbed into the shadow so they
-are never pushed back; the cursor advances from pulled docs only, never from
-push stamps.
+**The live space** (`spaces/{spaceId}/…`) is the present, shared by the phone
+and the browser. `spaceId` is the uid when signed in, otherwise the pairing
+code:
 
-Triggers: boot, tab focus, `online`, a 1.5 s debounced `lockin:changed`, and
-the manual **Sync now**. No realtime listeners — this is a mirror, not a live
-document. Auth lives in `app/assets/js/account.js`: `signInWithPopup` on the
-web (redirect fallback), the `@capacitor-firebase/authentication` native sheet
-on Android feeding `signInWithCredential`, and a lazy Firebase SDK loaded from
-the pinned CDN in `app/assets/js/firebase.js`. Signed out, no Firebase code
-loads at all. Failures are translated by `core/auth-errors.js`; cancellations
-stay silent, and native sign-in retries the legacy Google flow once when
-Credential Manager cannot complete. Sync failure is always quiet and never
-blocks the app.
+| Path | Contains | Written by |
+|---|---|---|
+| `spaces/{id}` | `v`, `session`, `policy`, `settings{ui,focus}`, `profile` (no email), `schedule`, `updatedAt` | the app; the browser's inbox arrives through the app |
+| `spaces/{id}/days/{YYYY-MM-DD}` | one day's focus, phone, band and browser aggregates | either surface, monotonic per field |
+| `spaces/{id}/devices/{id}` | kind, name, app version, last seen | the owner and the app's inbox consumer |
+| `spaces/{id}/private/pair` | SHA-256 of the extension key | owner only; never readable by the browser |
+| `inbox/{id}/tokens/{sha256(key)}` | the browser's snapshot | the extension, then deleted by the app |
+
+`merge.js` decides conflicts per key, not per document: policy maps merge per
+site with their own stamps, the session is owned by its `by` device and the
+newest heartbeat, days only grow, and a tombstone only wins when it is newer.
+`adoptSpace` stamps local dirty slices before merging, so an unpushed edit is
+never silently discarded; `shadow` always means “what the cloud has”.
+
+The extension never writes `spaces/{id}`. It polls `public/{code}` for the
+summary, reads the space and its days/devices, and posts a snapshot to the
+token-guarded inbox. The signed-in app consumes the mailbox, merges the policy
+and session, folds browser days into the canonical day docs, registers the
+browser as a device, appends an ended browser session to the store as a focus
+row with its exact seconds, and deletes the inbox document. Focus aggregation
+therefore stays in one place.
+
+`updatedAt` at the top level of the space and its settings slices is a Firestore
+server timestamp. Nested maps and arrays cannot carry a server timestamp inside
+an array, so policy entries and schedule rows use client milliseconds floored
+at `max(shadow)+1`. A tie goes to the cloud copy.
+
+The private archive still syncs by polling (boot, tab focus, `online`, a
+debounced `lockin:changed`, and the manual **Sync now**), because it is a
+mirror. The live space uses `onSnapshot` in the app for immediate arrival.
+Auth lives in `app/assets/js/account.js`: `signInWithPopup` on the web (redirect
+fallback), the `@capacitor-firebase/authentication` native sheet on Android
+feeding `signInWithCredential`, and a lazy Firebase SDK loaded from the pinned
+CDN in `app/assets/js/firebase.js`. Signed out, no Firebase code loads at all.
+Failures are translated by `core/auth-errors.js`; cancellations stay silent, and
+native sign-in retries the legacy Google flow once when Credential Manager
+cannot complete. Sync failure is always quiet and never blocks the app.
+
+Firestore rules (`firestore.rules`) make the private tree owner-only, the
+public summary read-any, and the space read-by-id (a code can see numbers, not
+change them). Only a browser whose key hash matches `private/pair.extTokenHash`
+can create or update an inbox document. Deploy with
+`firebase deploy --only firestore:rules`; `.firebaserc` pins the project.
 
 ## Build and check
 

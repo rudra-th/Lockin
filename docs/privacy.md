@@ -1,21 +1,24 @@
 # Privacy
 
 Lockin is a study tool, not an advertising product. This document describes
-what the **shipped 1.15.1 build** does — local-first by default, with optional
-Google sign-in for cloud sync. It is written to be read, not to hide behind.
+what the **shipped 1.32.0 build** does — local-first by default, with optional
+Google sign-in for cloud sync and an optional paired browser. It is written to
+be read, not to hide behind.
 
 ## The short version
 
-- 1.15.1 is local-first. Tasks, schedules, sessions, target history and settings
-  live in one `localStorage` key on your device.
+- Tasks, schedules, sessions, target history and settings live in one
+  `localStorage` key on your device.
 - Sync is opt-in. Signed out there is no account, no analytics and no
   third-party request.
-- Signed in, the synced slices mirror to your own Firestore tree
-  (`users/{uid}/…`), locked to your Google account by Firestore rules. The
-  Firebase SDK loads from Google's CDN for this.
-- The extension keeps its own state in `chrome.storage.local`. It makes one
-  read-only request when you pair a phone code, for that summary document.
-  Extension sync is not shipped.
+- Signed in, the private history mirrors to your own Firestore tree
+  (`users/{uid}/…`) and the live state — session, policy, settings, profile,
+  schedule and one document per day — lives in `spaces/{spaceId}/…`, locked to
+  your Google account by Firestore rules. The Firebase SDK loads from Google's
+  CDN for this.
+- The extension has no account. A pairing code can read the space; a second key,
+  kept only in the browser, lets it post measurements to a token-guarded inbox.
+  It polls (MV3 forbids remote code), so arrival is seconds, not instant.
 - Export is a plain JSON file you control. Treat it like a diary.
 
 ## Web app
@@ -23,8 +26,9 @@ Google sign-in for cloud sync. It is written to be read, not to hide behind.
 | Data | Where | Why |
 |---|---|---|
 | Tasks, schedules, sessions, target history, settings, profile name/exam | `localStorage` key `lockin.store.v1` | The app needs it to work offline and survive a reload |
-| Google account (optional) | Firebase Authentication | Identifies the owner of the cloud mirror |
-| Cloud mirror (optional) | Firestore `users/{uid}/…` | Keeps phone and browser in step |
+| Google account (optional) | Firebase Authentication | Identifies the owner of the cloud trees |
+| Private cloud archive (optional) | Firestore `users/{uid}/…` | Keeps history across devices and survives a reinstall |
+| Live space (optional) | Firestore `spaces/{spaceId}`, `spaces/{spaceId}/days/{day}`, `spaces/{spaceId}/devices/{id}` | The phone and a paired browser see the same session, policy and day |
 | Sync bookkeeping | `localStorage` keys `lockin.sync.v1` (shadow + cursor) and `lockin.sync.on` (signed-in flag) | Knows what the cloud already has |
 | Service worker cache | Browser Cache Storage | Offline shell |
 | Notification permission | Browser permission store | Round notices, schedule alarms and reminders |
@@ -32,23 +36,38 @@ Google sign-in for cloud sync. It is written to be read, not to hide behind.
 
 Signed out, no data leaves the browser: fonts are self-hosted and there is no
 third-party script, pixel or CDN. Signed in, the Firebase SDK loads from
-`www.gstatic.com` and the synced slices are written to your Firestore tree.
+`www.gstatic.com` and the mirrored slices are written to your Firestore trees.
+The live space strips your email; the private archive keeps the profile you
+typed.
 
 ## Extension
 
 | Data | Where | Why |
 |---|---|---|
-| Site list, block deadline, shorts toggle, per-day seconds | `chrome.storage.local` key `lockin.ext` | Blocking, short-video rules and the badge countdown |
+| Site list, block deadline, shorts toggle, schedule, per-day seconds, session snapshot, theme | `chrome.storage.local` key `lockin.ext.v2` | Blocking, short-video rules, the panel and the badge countdown |
+| Stable device id | `chrome.storage.local` key `lockin.device.v2` | Keep the device row stable when the state is reset |
 | Active tab URL | Memory + the same key | Attribute time to a domain, redirect blocked navigations, and match the `/shorts` or `/reels` path |
-| Pairing code and the last fetched summary | `chrome.storage.local` key `lockin.cloud` | Show the phone's week without an account |
+| Pairing code, extension key, last summary | `lockin.ext.v2` → `pair` | Read the space; the key is the inbox credential |
+| Legacy keys | `lockin.ext`, `lockin.cloud` | Migrated once on first load, then left alone |
 
 The extension reads the active tab, not the history database, page content or
-form fields. It injects no content scripts. When you pair a phone code it makes
-one read-only `GET` for that public summary document; the code is the only
-value in the request, and no browsing data is sent.
+form fields. It injects no content scripts.
+
+- **Pairing code only.** It reads `public/{code}` so the panel can show the
+  phone's day. The code is the only value in the request.
+- **Paired.** It polls `spaces/{spaceId}` (about every 30 seconds) and that
+  space's `days` and `devices` (about every 5 minutes).
+- **Writing.** With the key, it posts a snapshot to
+  `inbox/{spaceId}/tokens/{sha256(key)}`: the policy you set, the session, this
+  device's name and version, and the last 14 days of aggregates — per-site
+  seconds, focus and phone minutes, the same split the panel shows. The
+  signed-in app consumes and deletes that document.
+
+So while paired, the time this browser measures per site is uploaded to your
+own space. It sends no page text, form data, history entries or URLs with paths.
 
 The extension cannot read the PWA's `localStorage`, and the PWA cannot read the
-extension's storage. Usage is separate until sync ships.
+extension's storage. They meet in the space, not in each other's storage.
 
 ## Android
 
@@ -92,27 +111,30 @@ written from [`permissions.md`](permissions.md) before any store release.
 
 - Sign in with Google: a popup on the web, the native Google sheet on Android.
   The account exists only for sync.
-- The Firestore project belongs to the app owner; documents are keyed by
+- The Firestore project belongs to the app owner; private documents are keyed by
   `request.auth.uid`, and rules allow only that signed-in uid to read or write
-  their own tree. There is no shared space code — the account is the join.
+  their own tree. The live space has one additional join: a pairing code, which
+  can read the space but not change it.
 - Records are **plaintext** in Firestore by design. Nothing is encrypted
   client-side; the rules are the lock.
-- Synced slices: profile, settings (including target history and skipped
+- Private slices: profile, settings (including target history and skipped
   occurrences), schedules, tasks, sessions and screen time. A live session
   snapshot, onboarding flags, activities and local notification bookkeeping
-  never leave the device.
+  never leave the device as part of that archive.
+- The live space is the same session, policy, settings, profile (without email),
+  schedule and day aggregates the phone shows. Remote changes arrive through
+  `onSnapshot` while the app is open. A paired browser polls, because MV3
+  forbids remote code: about 30 seconds for the space, about 5 minutes for days
+  and devices, and it publishes a change within a minute.
 - The old `slips` collection is deleted from Firestore once per account the
   first time v1.14 syncs. It is not archived.
-- No realtime listeners. Sync runs on boot, on tab focus, when the connection
-  returns, and 1.5 s after a local change.
-- Signing out stops the mirror and keeps every local byte. **Delete cloud
-  data** wipes the Firestore tree, then signs out so nothing re-uploads.
-- The extension does not sync yet; its storage stays separate.
-
-If analytics ships, it will be documented here and in the store Data Safety
-form before release. It will not be used to sell data. The in-app experience
-will not show a data-collection banner; the disclosure lives in the store
-listing and this document.
+- Signing out stops both trees and keeps every local byte. **Delete cloud
+  data** wipes the private archive and the space, then signs out so nothing
+  re-uploads.
+- **Delete everything** in the extension clears this browser and unlinks it.
+  The phone keeps its own copy. Removing the device row on the phone is not a
+  permanent revoke: the browser rejoins on its next sync. Rotate the pairing
+  code to cut it off and rotate the key.
 
 ## Your controls
 
@@ -124,23 +146,27 @@ listing and this document.
 - **Disable alarms** globally in Settings → Schedule, or per block.
 - **Change or clear a daily limit** in Control → Per-app limits; **turn off**
   app blocking or the kiosk there too.
+- **Rotate the pairing code** in Settings → Devices to cut a browser off.
+  **Delete everything** in the extension unlinks that browser and clears it.
 - **Remove device owner** with
   `adb shell dpm remove-active-admin com.lockin.app/.LockinDeviceAdminReceiver`
   (or uninstall the app). The kiosk then falls back to screen pinning.
-- Uninstall the extension to remove `lockin.ext`. Uninstalling the Android app
-  removes its local data.
+- Uninstall the extension to remove `lockin.ext.v2`. Uninstalling the Android
+  app removes its local data.
 
 ## Honest limits
 
 - The web app rings only while a Lockin page is alive. A closed tab cannot ring.
 - The extension sees the active Chrome tab, not other browsers or apps. Its
   shorts rules match URL paths; they do not read the page.
+- Cross-device arrival in the browser is polling, not realtime. Expect up to
+  about half a minute, not two seconds.
 - Android sees a foreground package, not a page inside it. It cannot tell
   Shorts from a normal YouTube video, so the Android preset blocks the whole
   app during focus. The kiosk without device owner is pinning plus an overlay,
   not a system-enforced lock.
 - Android exact alarms can be denied by the OS; the app falls back and says so.
 - No app can block another app on iOS. Lockin does not pretend otherwise.
-- Sync has no realtime listeners, so another device's edit can take a moment to
-  arrive. Merge timestamps are device clocks; a badly skewed clock can win or
-  lose a conflict. Sessions are append-only, so history never disappears.
+- Merge timestamps are device clocks; a badly skewed clock can win or lose a
+  conflict. Sessions are append-only, so history never disappears, and day
+  counters only grow.
