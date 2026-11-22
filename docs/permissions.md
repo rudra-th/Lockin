@@ -12,11 +12,11 @@ The source of truth for every permission Lockin asks for, on every surface. Stor
 | `idle` | Stop the clock when the machine is idle, so an abandoned tab is not counted as study time. | Does not record what you do while idle. |
 | `contextMenus` | The toolbar right-click items: open the panel, block this site for 25 minutes, start a session. | Adds menu items only. |
 | `sidePanel` | Show the main surface in Chrome's side panel (Chrome 114+; 110–113 uses the popup). | Nothing beyond displaying the panel. |
-| `scripting` | Register the Quiet filters you switch on: one CSS file per family, matched to that family's pages. | Registers CSS only. No content script reads the page, and no JavaScript is injected. |
+| `scripting` | Register the Quiet filters you switch on (one CSS file per family) and, while **Study only** is on, one YouTube content script that gates a video by channel and length. | Quiet registers CSS only. The study script is opt-in and reads only the path, a channel link and the player's duration; no other content script reads the page. |
 | `omnibox` | The `lock` keyword in the address bar: `lock yt 25`, `lock off`, `lock focus 45`. | Receives only the text typed after `lock`. |
 | `commands` | Three keyboard shortcuts: open the panel, block the current site, start a focus. | Chrome may leave a shortcut unassigned if another extension owns it. |
 | `declarativeNetRequest` | Redirect top-level navigations to a blocked domain — and YouTube Shorts, Instagram Reels, Facebook Reels or Snapchat Spotlight when the shorts toggle is on — to `blocked/index.html`. | Does not inspect or modify page bodies. |
-| `host_permissions: <all_urls>` | The user chooses which domains to block; the rule set is built at runtime from that list. The same host list lets a Quiet filter run on the family it belongs to. | No content script reads page content. The only content scripts are CSS filters the user turns on, and they hide selectors rather than inspect anything. |
+| `host_permissions: <all_urls>` | The user chooses which domains to block; the rule set is built at runtime from that list. The same host list lets a Quiet filter run on the family it belongs to, and lets the opt-in study script run on YouTube. | No content script reads page content by default. Quiet hides selectors; Study reads a channel link and the player's duration, never text or input. |
 
 ### Network use
 
@@ -57,6 +57,23 @@ the day they were last reviewed are in `shared/core/cosmetics.js`; options
 shows the same date and links to a prefilled issue for a filter that stops
 working. Nothing about what you view is recorded by a filter — the extension
 still only measures the active tab's hostname, as before.
+
+### Study only
+
+Study-only is the one opt-in JavaScript content script. While the switch is on,
+the worker registers `study/youtube.js` for `youtube.com`. It reads three
+values: `location.pathname`, the `href` of a channel link (the owner link on a
+watch page, or the canonical link on a channel page), and `video.duration` as a
+number. It never reads a title, description, comment, search text, form field,
+keystroke or history entry.
+
+The script hides result rows whose channel is not on your list, sends `/shorts`
+back to the home page, and shows its own gate for a watch page from an unknown
+channel or under the length floor. A missing channel link or an unready
+duration fails open. Switching the feature off unregisters the script and
+removes the gate; the setting and the channel list remain in `lockin.ext.v2`.
+The shipped channel list and the day it was last reviewed are in
+`shared/core/study.js`.
 
 ### Unlocking
 

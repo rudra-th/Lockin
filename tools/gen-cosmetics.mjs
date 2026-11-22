@@ -11,7 +11,7 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cosmeticFiles } from './cosmetics.mjs';
+import { cosmeticFiles, studyFiles } from './cosmetics.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'extension', 'cosmetics');
@@ -21,6 +21,14 @@ await mkdir(DIR, { recursive: true });
 for (const [path, css] of Object.entries(files)) {
   const name = path.split('/').pop();
   await writeFile(join(DIR, name), css);
+}
+
+/* Study-only is a generated file too: the selectors are a list, not a secret,
+   and the check fails if the file drifts from the registry. */
+for (const [path, css] of Object.entries(studyFiles())) {
+  const file = join(ROOT, 'extension', path);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, css);
 }
 
 /* A selector that was renamed or dropped must not leave its old file behind:

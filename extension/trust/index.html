@@ -22,8 +22,9 @@
     <section>
       <h2>Sees</h2>
       <div class="facts">
-        <div class="fact"><b>Hostname</b><span>The active tab's domain, never the path or query.</span></div>
+        <div class="fact"><b>Hostname</b><span>The active tab's domain; the path only to match a short-video route or the study gate.</span></div>
         <div class="fact"><b>Time</b><span>How long that tab stays active, paused when the machine is idle.</span></div>
+        <div class="fact"><b>Study only</b><span>While switched on: the YouTube path, a channel link, and the player's duration number.</span></div>
         <div class="fact"><b>The policy</b><span>The sites you list, their allowances, the schedule and the session.</span></div>
         <div class="fact"><b>The space</b><span>If paired: the snapshot your phone publishes, and this browser's day totals.</span></div>
       </div>
@@ -32,7 +33,7 @@
     <section>
       <h2>Never sees</h2>
       <div class="facts">
-        <div class="fact"><b>Page content</b><span>No text, titles, comments, images, forms or passwords.</span></div>
+        <div class="fact"><b>Page content</b><span>No titles, descriptions, comments, images, forms or passwords.</span></div>
         <div class="fact"><b>Input</b><span>No keystrokes, clipboard, camera, microphone or location.</span></div>
         <div class="fact"><b>History</b><span>No history database, no other tabs, no other browsers or apps.</span></div>
       </div>
@@ -41,6 +42,11 @@
     <section>
       <h2>Quiet</h2>
       <p>Quiet adds a stylesheet to the families you switch on. It hides named selectors — a home feed, a Shorts shelf, a recommendations rail — and nothing else. There is no script on the page, no observer, and no page text is read. If a site changes its markup the selector hides nothing, so the page stays whole.</p>
+    </section>
+
+    <section>
+      <h2>Study only</h2>
+      <p>Study-only is the one script that runs on a page, and only while you switch it on. On YouTube it reads the path, the <code>href</code> of a channel link, and the player's duration number. It hides Shorts and the feed, and gates a video whose channel is not on your list or is shorter than the floor. It never reads a title, description, comment, search text or form field. If it cannot read the channel or the length, it leaves the page alone.</p>
     </section>
 
     <section>

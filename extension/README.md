@@ -38,6 +38,8 @@ One `chrome.storage.local` key: `lockin.ext.v2`.
   strict: false,
   quiet: { youtube: false, instagram: false, x: false, reddit: false, facebook: false, tiktok: false },
   quietState: { count, at, error }, // registered CSS filters, never page data
+  study: { youtube: false, floorMin: 4, channels: ['@…'] },
+  studyState: { on, at, error },    // whether study/youtube.js is registered
   days: { '2026-11-22': { focusMin, webMin, webSites, phoneMin, … } },
   usage: { '2026-11-22': { 'youtube.com': 3120 } },   // seconds measured here
   active: { [windowId]: { host, since } },
@@ -94,6 +96,12 @@ writes `focusMin`.
   hide the home feed, the Shorts shelf, the watch rail, the Explore and Reels
   links, the aggregate subreddits or the For You feed while leaving search, a
   profile, one video, DMs and a specific subreddit alone.
+- **Study only.** A switch in options registers one content script for YouTube.
+  Shorts, the home feed, comments and the watch rail are hidden; a watch page
+  opens only when its channel is on the editable list and the video is at least
+  the floor length (four minutes by default). The script reads the path, a
+  channel link and the player duration, never a title, comment or input. An
+  unreadable channel or duration fails open.
 - **Block one site.** The context menu, `Alt+Shift+B` and the blocked page's
   25-minute block stamp `until` on that host only. `lock off` in the address bar
   releases the global block and every per-site block together.
@@ -146,6 +154,11 @@ The stepper in options sets an allowance in minutes (`0` is off, then steps of
   behind them. A feed rendered into a shadow root or an iframe is not covered,
   and a selector that no longer matches hides nothing. The registry says the
   day it was last reviewed; options links to a prefilled issue.
+- Study-only is a list, not a classifier: an unlisted educational channel is
+  gated, and a listed channel's off-topic video is allowed. It runs on YouTube
+  in this browser only; it cannot see the YouTube app or another browser. A
+  channel link or duration that is not ready fails open. YouTube can rename its
+  markup, so the selectors carry a review date.
 - The block deadline is local time. Changing the system clock can move it.
 - "Remove" on the phone drops the device row; the browser rejoins on its next
   sync. Rotating the pairing code is the real cut and also rotates the key.

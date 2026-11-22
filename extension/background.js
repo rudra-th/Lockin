@@ -34,6 +34,9 @@ import {
 import {
   CEREMONY_DEFAULTS, addReason, cleanReason, normalizeCeremony,
 } from './core/ceremony.js';
+import {
+  STUDY_DEFAULTS, STUDY_CHANNELS, normalizeStudy, addStudyChannel, removeStudyChannel,
+} from './core/study.js';
 import { parseOmnibox, omniboxHint } from './core/omnibox.js';
 import {
   listCollection, readDocument, sha256Hex, writeDocument,
@@ -101,6 +104,8 @@ function blankState(now = Date.now()) {
     quietState: { count: 0, at: 0, error: '' },
     ceremony: { ...CEREMONY_DEFAULTS },
     reasons: [],
+    study: normalizeStudy(STUDY_DEFAULTS),
+    studyState: { on: false, at: 0, error: '' },
     days: {},
     usage: {},
     devices: [],
@@ -139,6 +144,14 @@ function normalize(raw) {
     ? { count: Number(out.quietState.count) || 0, at: Number(out.quietState.at) || 0, error: String(out.quietState.error || '') }
     : { count: 0, at: 0, error: '' };
   out.ceremony = normalizeCeremony(out.ceremony);
+  out.study = normalizeStudy(out.study);
+  out.studyState = out.studyState && typeof out.studyState === 'object'
+    ? {
+      on: out.studyState.on === true,
+      at: Number(out.studyState.at) || 0,
+      error: String(out.studyState.error || ''),
+    }
+    : { on: false, at: 0, error: '' };
   out.reasons = Array.isArray(out.reasons)
     ? out.reasons
       .filter((entry) => entry && cleanReason(entry.text))
@@ -550,6 +563,37 @@ function setQuiet(raw, on) {
   return { ok: true };
 }
 
+function setStudy(on, floorMin) {
+  state.study = normalizeStudy({
+    ...state.study,
+    youtube: Boolean(on),
+    floorMin: floorMin === undefined ? state.study.floorMin : floorMin,
+  });
+  return { ok: true };
+}
+
+function studyAllow(raw) {
+  const list = addStudyChannel(state.study.channels, raw);
+  if (!list.length || list.length === state.study.channels.length) {
+    return { error: 'That channel is already on the list.' };
+  }
+  state.study = normalizeStudy({ ...state.study, channels: list });
+  return { ok: true };
+}
+
+function studyRemove(raw) {
+  state.study = normalizeStudy({
+    ...state.study,
+    channels: removeStudyChannel(state.study.channels, raw),
+  });
+  return { ok: true };
+}
+
+function studyReset() {
+  state.study = normalizeStudy({ ...state.study, channels: STUDY_CHANNELS });
+  return { ok: true };
+}
+
 function passHost(host, minutes = 5) {
   const clean = normalizeHost(host);
   const now = Date.now();
@@ -580,6 +624,7 @@ async function compile(now = Date.now()) {
     usage: state.usage,
     now,
     passes: state.passes,
+    study: state.study,
     page: 'blocked/index.html',
   });
   const addRules = result.rules.map(dnrRule);
@@ -638,6 +683,48 @@ async function applyQuiet(force = false) {
     };
   }
   return state.quietState;
+}
+
+/* ---------- study-only ---------- */
+
+let studySig = '';
+
+/**
+ * Register the study content script only while the toggle is on. Unlike Quiet
+ * this one runs JavaScript, because a channel is not in the URL. It reads a
+ * channel link and the player duration, never text; the trust page says so.
+ */
+async function applyStudy(force = false) {
+  const want = state.study.youtube === true;
+  const sig = want ? `on:${state.study.floorMin}:${state.study.channels.length}` : 'off';
+  if (!force && sig === studySig) return state.studyState;
+  try {
+    if (!chrome.scripting?.registerContentScripts) throw new Error('This Chrome cannot register the study filter.');
+    const existing = await chrome.scripting.getRegisteredContentScripts();
+    const stale = existing.map((script) => script.id).filter((id) => id === 'study-youtube');
+    if (stale.length) await chrome.scripting.unregisterContentScripts({ ids: stale });
+    if (want) {
+      await chrome.scripting.registerContentScripts([{
+        id: 'study-youtube',
+        matches: ['*://*.youtube.com/*'],
+        js: ['study/youtube.js'],
+        css: ['study/youtube.css'],
+        runAt: 'document_idle',
+        allFrames: false,
+        persistAcrossSessions: true,
+      }]);
+    }
+    studySig = sig;
+    state.studyState = { on: want, at: Date.now(), error: '' };
+  } catch (err) {
+    studySig = '';
+    state.studyState = {
+      on: want,
+      at: Date.now(),
+      error: String(err?.message || 'Could not install the study filter.').slice(0, 180),
+    };
+  }
+  return state.studyState;
 }
 
 async function enforceTabs(now = Date.now()) {
@@ -897,6 +984,7 @@ async function boot() {
   await syncNow({ force: true });
   await compile();
   await applyQuiet(true);
+  await applyStudy(true);
   await trackAll();
   await publish({ force: true });
   await paintBadge();
@@ -952,6 +1040,8 @@ function publicState() {
     quietState: state.quietState,
     ceremony: state.ceremony,
     reasons: state.reasons,
+    study: state.study,
+    studyState: state.studyState,
     days: state.days,
     usage: state.usage,
     devices: state.devices,
@@ -1031,6 +1121,7 @@ async function mutate(fn, message = '') {
   await compile();
   await enforceTabs();
   await applyQuiet();
+  await applyStudy();
   await paintBadge();
   schedulePublish(result.publish === false ? 0 : 500);
   await save();
@@ -1085,6 +1176,10 @@ async function action(name, payload) {
     case 'endBlock': return mutate(() => endBlock(payload));
     case 'pass': return mutate(() => passHost(payload.host, payload.min));
     case 'setQuiet': return mutate(() => setQuiet(payload.family, payload.on));
+    case 'setStudy': return mutate(() => setStudy(payload.on, payload.floorMin));
+    case 'studyAllow': return mutate(() => studyAllow(payload.channel));
+    case 'studyRemove': return mutate(() => studyRemove(payload.channel));
+    case 'studyReset': return mutate(() => studyReset());
     case 'setCeremony':
       state.ceremony = normalizeCeremony(payload);
       await save();

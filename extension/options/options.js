@@ -9,6 +9,9 @@
 import { dateKey } from '../core/time.js';
 import { DAYS, normalizeSchedule } from '../core/schedule.js';
 import { QUIET_FAMILIES, quietReviewedAt } from '../core/cosmetics.js';
+import {
+  STUDY_FLOOR_MIN, STUDY_FLOOR_MAX, STUDY_REVIEWED_AT, studySummary,
+} from '../core/study.js';
 import { DELAY_STEPS, HOLD_STEPS } from '../core/ceremony.js';
 import { ago, mins, secs, truncateHost } from '../ui/format.js';
 import { announce, captureFocus, h, restoreFocus } from '../ui/dom.js';
@@ -74,8 +77,8 @@ async function act(message, note = '') {
 
 /* ---------- small pieces ---------- */
 
-function row({ title, sub = '', value = '', actions = [] }) {
-  return h('div', { class: 'row' },
+function row({ title, sub = '', value = '', actions = [], stack = false }) {
+  return h('div', { class: `row${stack ? ' is-stack' : ''}` },
     h('div', { class: 'row-main' },
       h('span', { class: 'row-title' }, title),
       sub ? h('span', { class: 'row-sub' }, sub) : null),
@@ -176,6 +179,90 @@ function quietSection() {
       })),
     h('p', { class: 'note' },
       `Selectors reviewed ${quietReviewedAt()}. Autoplay and in-page suggestions inside an allowed feed are not covered.`));
+}
+
+function studySection() {
+  const study = state.study || {};
+  const on = study.youtube === true;
+  const channels = Array.isArray(study.channels) ? study.channels : [];
+  const floor = Number(study.floorMin) || STUDY_FLOOR_MIN;
+
+  const input = h('input', {
+    class: 'input is-host',
+    type: 'text',
+    placeholder: '@channel or a channel link',
+    autocomplete: 'off',
+    spellcheck: false,
+    'data-focus': 'study-input',
+  });
+  const addButton = textButton('Add', {
+    cls: 'btn btn-quiet',
+    focus: 'study-add',
+    onclick: async () => {
+      const value = input.value.trim();
+      if (!value) return;
+      const ok = await act({
+        type: 'action',
+        action: 'studyAllow',
+        payload: { channel: value },
+      }, 'Channel added');
+      if (ok) input.value = '';
+    },
+  });
+
+  const channelRows = channels.map((key) => row({
+    title: key.startsWith('channel:') ? `channel ${key.slice(8, 18)}…` : key,
+    actions: textButton('Remove', {
+      cls: 'btn btn-quiet',
+      focus: `study-remove-${key}`,
+      onclick: () => act({
+        type: 'action',
+        action: 'studyRemove',
+        payload: { channel: key },
+      }, 'Channel removed'),
+    }),
+  }));
+
+  return section('study', 'Study only',
+    'YouTube becomes a library. Shorts, the home feed, comments and the watch-page rail are hidden; a watch page opens only when its channel is on this list. The browser reads the channel link and the video length, never the title, the comments or the page text.',
+    h('div', { class: 'rows' },
+      row({
+        title: 'YouTube',
+        sub: 'The gate, the shelves and the Shorts rule.',
+        actions: toggle(on, 'Study-only YouTube', () => act({
+          type: 'action',
+          action: 'setStudy',
+          payload: { on: !on },
+        }, on ? 'Study only off' : 'Study only on')),
+      }),
+      row({
+        title: 'Long-form floor',
+        sub: 'A video shorter than this is gated even on an allowed channel.',
+        stack: true,
+        actions: h('div', { class: 'theme-row' },
+          [4, 6, 10, 15, 20].filter((value) => value <= STUDY_FLOOR_MAX).map((value) => textButton(`${value}m`, {
+            cls: 'btn btn-quiet',
+            pressed: floor === value,
+            focus: `study-floor-${value}`,
+            onclick: () => act({
+              type: 'action',
+              action: 'setStudy',
+              payload: { on, floorMin: value },
+            }, `${value} minute floor`),
+          }))),
+      })),
+    h('div', { class: 'form-line' }, input, addButton),
+    h('details', { class: 'study-list' },
+      h('summary', {}, `${channels.length} channel${channels.length === 1 ? '' : 's'} · ${studySummary(study)}`),
+      h('div', { class: 'rows' }, channelRows),
+      h('div', { class: 'form-line' },
+        textButton('Restore the shipped list', {
+          cls: 'btn btn-quiet',
+          focus: 'study-reset',
+          onclick: () => act({ type: 'action', action: 'studyReset' }, 'List restored'),
+        }))),
+    h('p', { class: 'note' },
+      `Selectors and the shipped list reviewed ${STUDY_REVIEWED_AT}. A channel link that moves fails open; add the channel again from the gate.`));
 }
 
 function unlockSection() {
@@ -648,6 +735,7 @@ function paint() {
   app.replaceChildren(
     policySection(),
     quietSection(),
+    studySection(),
     unlockSection(),
     scheduleSection(),
     sessionSection(),

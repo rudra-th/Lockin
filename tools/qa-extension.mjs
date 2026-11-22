@@ -328,7 +328,7 @@ async function main() {
     await waitFor(async () => evaluate(options, 'document.querySelectorAll("#app section").length > 2'), 'options render');
     for (const w of WIDTHS.options) await audit(options, w, 900, 'options', '#app');
     const optionIds = await evaluate(options, '[...document.querySelectorAll("#app section")].map((s) => s.id)');
-    for (const id of ['quiet', 'unlock', 'schedule', 'about']) {
+    for (const id of ['quiet', 'study', 'unlock', 'schedule', 'about']) {
       if (!optionIds.includes(id)) fail(`options is missing the ${id} section`);
     }
 
@@ -372,6 +372,22 @@ async function main() {
     const after = (await evaluate(panel, 'chrome.scripting.getRegisteredContentScripts()') || [])
       .filter((script) => String(script.id).startsWith('quiet-'));
     if (after.length) fail(`quiet off left ${after.length} filters registered`);
+
+    /* Study-only registers one JS content script (a channel is not in the URL)
+       and removes it when the switch is off. */
+    const studyOn = await evaluate(panel, `chrome.runtime.sendMessage({ type: 'action', action: 'setStudy', payload: { on: true } })`);
+    if (!studyOn?.ok) fail(`study on: ${studyOn?.error || 'no answer'}`);
+    const studyScripts = (await evaluate(panel, 'chrome.scripting.getRegisteredContentScripts()') || [])
+      .filter((script) => script.id === 'study-youtube');
+    console.log(`\nstudy gate  ${studyScripts.length} registered`);
+    if (studyScripts.length !== 1) fail(`study on registered ${studyScripts.length} scripts, expected 1`);
+    if (studyScripts[0]?.js?.[0] !== 'study/youtube.js') fail('the study script did not load study/youtube.js');
+    if (studyScripts[0]?.css?.[0] !== 'study/youtube.css') fail('the study script did not load study/youtube.css');
+    const studyOff = await evaluate(panel, `chrome.runtime.sendMessage({ type: 'action', action: 'setStudy', payload: { on: false } })`);
+    if (!studyOff?.ok) fail(`study off: ${studyOff?.error || 'no answer'}`);
+    const studyLeft = (await evaluate(panel, 'chrome.scripting.getRegisteredContentScripts()') || [])
+      .filter((script) => script.id === 'study-youtube');
+    if (studyLeft.length) fail(`study off left ${studyLeft.length} scripts registered`);
 
     /* Blocked page, live session and a manual block. */
     for (const [w, reason] of [[420, 'session'], [320, 'manual']]) {

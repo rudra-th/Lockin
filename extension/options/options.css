@@ -74,6 +74,8 @@ body {
 }
 
 .row-main { display: grid; gap: 3px; min-width: 0; }
+.row.is-stack { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.row.is-stack .row-actions { justify-content: flex-start; }
 .row-site { grid-template-columns: var(--tap-min) minmax(0, 1fr) auto; }
 .row-title { font: 400 var(--t-body)/1.25 var(--font-sans); color: var(--tx); overflow-wrap: anywhere; }
 .row-sub { font: 400 var(--t-label)/1.35 var(--font-sans); color: var(--tx-3); }
@@ -119,6 +121,20 @@ body {
 .input.is-host { min-width: 190px; }
 .input.is-time { width: 96px; font-family: var(--font-mono); }
 .input.is-name { min-width: 170px; }
+
+.study-list { margin-top: 14px; border-top: 1px solid var(--line); }
+
+.study-list summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  color: var(--tx-2);
+  font: 500 var(--t-label)/1.4 var(--font-mono);
+  cursor: pointer;
+}
+
+.study-list summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.study-list .rows { border-top: 0; }
 
 .days { display: flex; gap: 2px; }
 
@@ -169,7 +185,7 @@ body {
 
 .storage-line { display: flex; gap: 18px; flex-wrap: wrap; }
 
-.theme-row { display: flex; gap: 8px; margin-top: 8px; }
+.theme-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .theme-row .btn[aria-pressed='true'] { border-color: var(--acc); color: var(--acc); }
 
 @media (max-width: 860px) {

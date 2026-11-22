@@ -9,8 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { versionCodeOf } from './version-code.mjs';
 import { TOKENS, tokensCss } from './tokens.mjs';
-import { cosmeticFiles } from './cosmetics.mjs';
-
+import { cosmeticFiles, studyFiles } from './cosmetics.mjs';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
 
@@ -218,6 +217,14 @@ try {
     if (!extra.length) pass(`${Object.keys(files).length} quiet filters match the registry`);
   }
   if (stale) fail(`${stale} quiet filters stale`);
+
+  const study = studyFiles();
+  for (const [path, want] of Object.entries(study)) {
+    const file = join(ROOT, 'extension', path);
+    const got = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    if (got === want) pass(`${path} matches the study registry`);
+    else fail(`extension/${path} is stale - run npm run cosmetics`);
+  }
 } catch (err) {
   fail(`could not compare quiet filters: ${err.message}`);
 }

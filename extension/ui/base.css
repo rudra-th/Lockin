@@ -633,8 +633,16 @@ a { color: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- manual block band ---------- */
+/* ---------- study line ---------- */
 
+.study-line {
+  margin: 0;
+  color: var(--tx-3);
+  font: 500 var(--t-label)/1.4 var(--font-mono);
+  letter-spacing: 0.02em;
+}
+
+/* ---------- manual block band ---------- */
 .band-block { display: grid; gap: 0; }
 
 .block-time {

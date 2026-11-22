@@ -872,11 +872,17 @@ function updatesCard() {
     if (ready) {
       status.textContent = `${RUNNING || 'This build'} → ${ready.manifest.version}`;
       button.className = 'btn btn-primary btn-block';
-      button.replaceChildren(svg('download', 16), el('span', {}, 'See what’s new'));
+      button.replaceChildren(
+        el('span', { class: 'btn-ico', innerHTML: svg('download', 16) }),
+        el('span', {}, 'See what’s new'),
+      );
     } else {
       status.textContent = RUNNING ? `Version ${RUNNING}` : 'Version unknown';
       button.className = 'btn btn-subtle btn-block';
-      button.replaceChildren(svg('refresh', 16), el('span', {}, 'Check for updates'));
+      button.replaceChildren(
+        el('span', { class: 'btn-ico', innerHTML: svg('refresh', 16) }),
+        el('span', {}, 'Check for updates'),
+      );
     }
   };
 

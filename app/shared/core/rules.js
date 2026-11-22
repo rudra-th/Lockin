@@ -48,11 +48,13 @@ export function compileRules({
   usage = null,
   now = Date.now(),
   passes = {},
+  study = null,
   budget = RULE_BUDGET,
   page = 'blocked/index.html',
 } = {}) {
   const at = Number(now) || Date.now();
   const listed = policySites(policy);
+  const studyShorts = study?.youtube === true;
   const passUntil = (host) => {
     const clean = normalizeHost(host);
     for (const [raw, until] of Object.entries(passes && typeof passes === 'object' ? passes : {})) {
@@ -88,9 +90,10 @@ export function compileRules({
 
   /* Short feeds are path rules. They are evaluated through the same engine,
      so an unchecked site stays unchecked, a session reason outranks `shorts`
-     and a pass covers the feed too. */
+     and a pass covers the feed too. Study-only overrides the general shorts
+     toggle for YouTube: a Short is never study, and a pass does not unlock it. */
   for (const surface of SHORTS_SURFACES) {
-    if (passUntil(surface.host)) continue;
+    if (passUntil(surface.host) && !studyShorts) continue;
     for (const path of surface.paths) {
       const verdict = shouldBlock({
         url: `https://${surface.host}${path}/lockin-probe`,
@@ -100,7 +103,8 @@ export function compileRules({
         schedule,
         usage,
       });
-      if (!verdict.blocked || verdict.reason !== 'shorts') continue;
+      const forced = studyShorts && surface.host === 'youtube.com';
+      if (!forced && (!verdict.blocked || verdict.reason !== 'shorts')) continue;
       push(surface.host, `||${surface.host}${path}`, 'shorts', 0);
     }
   }

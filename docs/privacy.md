@@ -1,7 +1,7 @@
 # Privacy
 
 Lockin is a study tool, not an advertising product. This document describes
-what the **shipped 1.32.0 build** does — local-first by default, with optional
+what the **shipped 1.35.0 build** does — local-first by default, with optional
 Google sign-in for cloud sync and an optional paired browser. It is written to
 be read, not to hide behind.
 
@@ -45,16 +45,27 @@ typed.
 | Data | Where | Why |
 |---|---|---|
 | Site list, block deadline, shorts toggle, schedule, per-day seconds, session snapshot, theme | `chrome.storage.local` key `lockin.ext.v2` | Blocking, short-video rules, the panel and the badge countdown |
+| Study-only setting and channel list | `chrome.storage.local` key `lockin.ext.v2` (`study`) | The YouTube gate, the shelves and the four-minute floor |
+| Study filter registration result | `chrome.storage.local` key `lockin.ext.v2` (`studyState`) | Tells options whether the content script is installed |
 | Stable device id | `chrome.storage.local` key `lockin.device.v2` | Keep the device row stable when the state is reset |
 | Active tab URL | Memory + the same key | Attribute time to a domain, redirect blocked navigations, and match the `/shorts` or `/reels` path |
 | Pairing code, extension key, last summary | `lockin.ext.v2` → `pair` | Read the space; the key is the inbox credential |
 | Legacy keys | `lockin.ext`, `lockin.cloud` | Migrated once on first load, then left alone |
 
 The extension reads the active tab, not the history database, page content or
-form fields. It injects no JavaScript and reads no page text. The one thing it
-adds to a page is the Quiet stylesheet you switch on for that family: a list of
-selectors to hide, applied as CSS. A filter cannot see what you type, what you
-click or what is on the page; if the site changes its markup it hides nothing.
+form fields. It injects no JavaScript unless you switch on **Study only**, and
+it never reads page text. The one thing it adds to a page by default is the
+Quiet stylesheet you switch on for that family: a list of selectors to hide,
+applied as CSS. A filter cannot see what you type, what you click or what is on
+the page; if the site changes its markup it hides nothing.
+
+Study-only is the one opt-in content script. While its switch is on, the worker
+registers `study/youtube.js` for YouTube pages. It reads three values: the
+current path, the `href` of a channel link, and the player's duration number.
+It never reads a title, description, comment, search text, form field or
+history entry. If a channel link or the duration is not ready, the page is left
+alone rather than guessed at. Switching it off unregisters the script; the
+setting and the channel list stay in `lockin.ext.v2`.
 
 - **Pairing code only.** It reads `public/{code}` so the panel can show the
   phone's day. The code is the only value in the request.
@@ -174,6 +185,14 @@ written from [`permissions.md`](permissions.md) before any store release.
   data. A site that renders its feed into a shadow root or an iframe the filter
   cannot reach is simply not covered, and a selector that no longer matches
   hides nothing rather than guessing.
+- Study-only is a channel list, not a classifier. A video from a channel you
+  have not added is gated even if it is educational; a video from a listed
+  channel is allowed even if it is not. A channel link or duration that cannot
+  be read fails open, and YouTube's own markup can change the gate's selectors.
+  The shipped list and the review date are in `shared/core/study.js`.
+- Study-only runs in the browser. Android cannot see inside the YouTube app
+  with a package-name-only service, so during focus the Android preset blocks
+  the whole YouTube app instead of claiming to filter it.
 - Cross-device arrival in the browser is polling, not realtime. Expect up to
   about half a minute, not two seconds.
 - Android sees a foreground package, not a page inside it. It cannot tell

@@ -3,6 +3,26 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.35.0 — 2026-11-22
+
+### Study only
+
+- **YouTube becomes a library.** One switch in options hides Shorts, the home
+  feed, comments and the watch-page rail, and gates a video by its channel.
+  Only long-form from a channel on your list opens; the default floor is four
+  minutes, so a clip cannot become the session.
+- **A list, not a classifier.** The shipped list is a set of channel handles you
+  can edit. An unknown channel is gated with one button to add it; a video
+  whose channel or length cannot be read fails open rather than guessing.
+- **The browser reads three things.** The path, the `href` of a channel link,
+  and the player's duration number. Never a title, description, comment, search
+  text, input or history. The trust page and `docs/permissions.md` say so, and
+  the content script is registered only while the switch is on.
+- **Shorts stay blocked.** Study-only forces the YouTube Shorts rule even when
+  the general shorts toggle is off, and a five-minute pass does not unlock it.
+- **The panel says it.** A single line shows the channel count and the floor,
+  and options has the channel list, the floor stepper and a restore button.
+
 ## 1.34.0 — 2026-11-22
 
 ### Hold

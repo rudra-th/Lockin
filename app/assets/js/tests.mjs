@@ -44,6 +44,11 @@ import {
 import {
   CEREMONY_DEFAULTS, HOLD_STEPS, DELAY_STEPS, normalizeCeremony, cleanReason, addReason, ceremonySteps,
 } from '../../shared/core/ceremony.js';
+import {
+  STUDY_CHANNELS, STUDY_FLOOR_MIN, channelKey, normalizeChannels,
+  normalizeStudy, isStudyChannel, addStudyChannel, removeStudyChannel, studyVerdict,
+  studyCss, studySummary,
+} from '../../shared/core/study.js';
 import { parseOmnibox, omniboxHint } from '../../shared/core/omnibox.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../shared/core/auth-errors.js';
 import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
@@ -2164,6 +2169,76 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(parseOmnibox('nonsense').kind, 'error');
     eq(parseOmnibox('').kind, 'hint');
     eq(omniboxHint({ kind: 'block', host: 'youtube.com', min: 25 }), 'Block youtube.com for 25 minutes');
+  });
+
+  group('Study only');
+
+  test('a channel link becomes one stable key', () => {
+    eq(channelKey('https://www.youtube.com/@KhanAcademy'), '@khanacademy');
+    eq(channelKey('/@KhanAcademy/videos'), '@khanacademy');
+    eq(channelKey('https://www.youtube.com/channel/UC4a-Gbdw7vOacUoFdvKjJTA'), 'channel:uc4a-gbdw7vOacUoFdvKjJTA'.toLowerCase());
+    eq(channelKey('/c/CrashCourse'), 'c:crashcourse');
+    eq(channelKey('/user/Computerphile'), 'user:computerphile');
+    eq(channelKey('/watch?v=abc'), '');
+    eq(channelKey('/shorts/abc'), '');
+    eq(channelKey('/results?search_query=study'), '');
+    eq(channelKey(''), '');
+  });
+
+  test('the list is deduped, lowercased and capped', () => {
+    eq(normalizeChannels(['@A', '@a', 'https://youtube.com/@B', 'nonsense']), ['@a', '@b']);
+    eq(normalizeChannels(['@a', '@b'], 1), ['@a']);
+    const added = addStudyChannel(['@a'], '@B');
+    eq(added, ['@a', '@b']);
+    eq(addStudyChannel(added, '@b'), ['@a', '@b']);
+    eq(removeStudyChannel(added, '@A'), ['@b']);
+  });
+
+  test('the study shape has a floor and a shipped list', () => {
+    eq(normalizeStudy(undefined).youtube, false);
+    eq(normalizeStudy(undefined).channels.length, STUDY_CHANNELS.length);
+    eq(normalizeStudy({ floorMin: 1 }).floorMin, STUDY_FLOOR_MIN);
+    eq(normalizeStudy({ floorMin: 99 }).floorMin, 30);
+    eq(normalizeStudy({ youtube: true, channels: ['@a'] }).channels, ['@a']);
+    eq(isStudyChannel('@a', ['@a']), true);
+    eq(isStudyChannel('@a', ['@b']), false);
+  });
+
+  test('the verdict is a list, not a classifier', () => {
+    const channels = ['@khanacademy'];
+    eq(studyVerdict({ pathname: '/shorts/abc', channels }), { action: 'block', reason: 'shorts' });
+    eq(studyVerdict({ pathname: '/watch', channels }).action, 'allow');
+    eq(studyVerdict({ pathname: '/watch', channel: '@other', channels }).action, 'gate');
+    eq(studyVerdict({ pathname: '/watch', channel: '@khanacademy', channels }).action, 'allow');
+    eq(studyVerdict({
+      pathname: '/watch', channel: '@khanacademy', channels, durationSec: 90,
+    }), { action: 'gate', reason: 'short' });
+    eq(studyVerdict({
+      pathname: '/watch', channel: '@khanacademy', channels, durationSec: 600,
+    }).action, 'allow');
+    eq(studyVerdict({ pathname: '/results', channels }).action, 'filter');
+    eq(studyVerdict({ pathname: '/', channels }).action, 'browse');
+    eq(studyVerdict({ pathname: '/@other', channel: '@other', channels }).action, 'gate');
+    eq(studyVerdict({ pathname: '/@khanacademy', channel: '@khanacademy', channels }).action, 'browse');
+  });
+
+  test('the stylesheet hides shelves, never the document', () => {
+    const css = studyCss();
+    eq(css.includes('html[data-lockin-study="on"] ytd-reel-shelf-renderer'), true);
+    eq(css.includes('display: none !important;'), true);
+    eq(/html\[data-lockin-study="on"\] (?:html|body|:root|main)\b/.test(css), false);
+    eq(studySummary({ youtube: true, channels: ['@a', '@b'], floorMin: 4 }), '2 channels · 4 min floor');
+    eq(studySummary({ youtube: false }), 'off');
+  });
+
+  test('study-only forces the YouTube Shorts rules even with no site armed', () => {
+    const policy = { ...blankPolicy(), shorts: { on: false } };
+    const out = compileRules({ policy, study: { youtube: true }, now: 2000 });
+    eq(out.count, 1);
+    eq(out.rules[0].reason, 'shorts');
+    eq(out.rules[0].host, 'youtube.com');
+    eq(out.rules[0].urlFilter, '||youtube.com/shorts');
+    eq(compileRules({ policy, now: 2000 }).count, 0);
   });
 
   group('Unlock ceremony');

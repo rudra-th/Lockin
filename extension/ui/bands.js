@@ -12,6 +12,7 @@ import { addWeb, blankDay, growDay } from '../core/day.js';
 import { nextOccurrence } from '../core/schedule.js';
 import { remainingSec } from '../core/session.js';
 import { policySites, policyEntry } from '../core/space.js';
+import { studySummary } from '../core/study.js';
 import { h, icon, button } from './dom.js';
 import { holdButton } from './hold.js';
 import { dayline } from './dayline.js';
@@ -359,6 +360,9 @@ export function renderView(root, state, actions, { compact = false } = {}) {
     headerBand(state, now),
     sessionBand(state, now, actions, compact),
     blockBand(state, now, actions),
+    state.study?.youtube
+      ? h('p', { class: 'band study-line' }, `Study only · ${studySummary(state.study)}`)
+      : null,
     todayBand(state, now, compact),
     compact ? null : nextBand(state, now),
     sitesBand(state, now, actions, compact, addOpen),
