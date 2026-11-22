@@ -3,6 +3,27 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 1.34.0 — 2026-11-22
+
+### Hold
+
+- **Friction before a block lifts.** Releasing a manual block is now a short
+  ceremony: an optional one-line reason, a hold (1.5 s by default), a
+  10-second cooling-off with a live countdown, then the release. All three are
+  switchable in options; a strict session skips them entirely and says only the
+  phone can end it.
+- **The reason stays here.** One line, 80 characters, trimmed. The last three
+  are shown back in options and never uploaded. The blocked page and the panel
+  share the same sheet.
+- **A manual block gets a band.** While a block is running the panel shows its
+  countdown and the one way out, instead of hiding the state in a row.
+- **What this sees.** A new trust page lists, in plain words, the hostname and
+  the time the extension reads, the policy it holds, and what it never sees:
+  page text, input, history, other tabs. Options links to it.
+- **Private windows are out of scope.** The manifest is
+  `incognito: not_allowed`. The extension cannot block or measure a private
+  window, so it does not claim to.
+
 ## 1.33.0 — 2026-11-22
 
 ### Quiet

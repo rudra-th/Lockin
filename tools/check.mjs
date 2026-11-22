@@ -357,6 +357,7 @@ try {
     manifest.action?.default_popup,
     manifest.side_panel?.default_path,
     manifest.options_ui?.page,
+    'trust/index.html',
     ...(manifest.web_accessible_resources || []).flatMap((r) => r.resources || []),
   ].filter((entry) => entry && !entry.includes('*'));
   for (const entry of entries) {

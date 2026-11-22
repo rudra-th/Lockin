@@ -31,6 +31,9 @@ import { normalizeSchedule } from './core/schedule.js';
 import {
   normalizeQuiet, quietDefaults, quietScripts, quietFamily,
 } from './core/cosmetics.js';
+import {
+  CEREMONY_DEFAULTS, addReason, cleanReason, normalizeCeremony,
+} from './core/ceremony.js';
 import { parseOmnibox, omniboxHint } from './core/omnibox.js';
 import {
   listCollection, readDocument, sha256Hex, writeDocument,
@@ -96,6 +99,8 @@ function blankState(now = Date.now()) {
     strict: false,
     quiet: quietDefaults(),
     quietState: { count: 0, at: 0, error: '' },
+    ceremony: { ...CEREMONY_DEFAULTS },
+    reasons: [],
     days: {},
     usage: {},
     devices: [],
@@ -133,6 +138,13 @@ function normalize(raw) {
   out.quietState = out.quietState && typeof out.quietState === 'object'
     ? { count: Number(out.quietState.count) || 0, at: Number(out.quietState.at) || 0, error: String(out.quietState.error || '') }
     : { count: 0, at: 0, error: '' };
+  out.ceremony = normalizeCeremony(out.ceremony);
+  out.reasons = Array.isArray(out.reasons)
+    ? out.reasons
+      .filter((entry) => entry && cleanReason(entry.text))
+      .slice(0, 3)
+      .map((entry) => ({ at: Number(entry.at) || 0, text: cleanReason(entry.text) }))
+    : [];
   out.strict = Boolean(out.strict);
   out.theme = out.theme === 'dim' ? 'dim' : 'dark';
   out.rev = Math.max(0, Number(out.rev) || 0);
@@ -496,8 +508,13 @@ function blockFor(minutes) {
   return { ok: true };
 }
 
-function endBlock() {
+function endBlock(payload = {}) {
   const now = Date.now();
+  if (state.strict && liveSession(state.session, now)) {
+    return { error: 'Only the phone can end a strict session.' };
+  }
+  const reason = cleanReason(payload.reason);
+  if (reason) state.reasons = addReason(state.reasons, reason, now);
   state.policy.block = { until: 0, updatedAt: now };
   /* Per-site blocks are manual blocks too; `lock off` releases both. Only the
      hosts that actually carry one are stamped, so the rest of the list is not
@@ -933,6 +950,8 @@ function publicState() {
     strict: state.strict,
     quiet: state.quiet,
     quietState: state.quietState,
+    ceremony: state.ceremony,
+    reasons: state.reasons,
     days: state.days,
     usage: state.usage,
     devices: state.devices,
@@ -972,6 +991,7 @@ function reasonFor(host, hinted = '') {
       until: verdict.until,
       label: reasonLabel(verdict.reason, verdict.until),
       strict: state.strict && liveSession(state.session, now),
+      ceremony: state.ceremony,
       passUntil: Number(state.passes[clean]) || 0,
     };
   }
@@ -1062,9 +1082,13 @@ async function action(name, payload) {
     case 'toggleShorts': return mutate(() => toggleShorts());
     case 'block': return mutate(() => blockFor(payload.min));
     case 'blockSite': return mutate(() => blockSite(payload.host, payload.min));
-    case 'endBlock': return mutate(() => endBlock());
+    case 'endBlock': return mutate(() => endBlock(payload));
     case 'pass': return mutate(() => passHost(payload.host, payload.min));
     case 'setQuiet': return mutate(() => setQuiet(payload.family, payload.on));
+    case 'setCeremony':
+      state.ceremony = normalizeCeremony(payload);
+      await save();
+      return { ok: true, state: publicState() };
     case 'pair': {
       const code = cleanCode(payload.code);
       const key = cleanKey(payload.extKey);

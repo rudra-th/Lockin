@@ -1,0 +1,98 @@
+/* The trust page — one column, no cards, no decoration that carries no
+   meaning. It is a list of facts, so it reads like one. */
+
+.trust {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: 28px 24px 56px;
+}
+
+.trust-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--tap-min);
+  margin-bottom: 40px;
+}
+
+.trust h1 {
+  margin: 0 0 10px;
+  font: 400 38px/1.05 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+
+.trust-lede {
+  margin: 0 0 40px;
+  color: var(--tx-2);
+  font: 400 var(--t-sub)/1.5 var(--font-sans);
+  max-width: 44ch;
+}
+
+.trust section { margin-top: 36px; }
+
+.trust h2 {
+  margin: 0 0 12px;
+  font: 500 var(--t-eyebrow)/1 var(--font-mono);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+
+.trust p {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--tx-2);
+  font: 400 var(--t-sub)/1.6 var(--font-sans);
+}
+
+.trust code {
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--tx);
+}
+
+.facts { border-top: 1px solid var(--line); }
+
+.fact {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fact b {
+  font: 500 var(--t-label)/1.4 var(--font-mono);
+  color: var(--tx);
+}
+
+.fact span {
+  color: var(--tx-2);
+  font: 400 var(--t-label)/1.5 var(--font-sans);
+}
+
+.trust-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.trust-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  color: var(--tx-3);
+  font: 400 var(--t-label)/1 var(--font-sans);
+  text-decoration: none;
+}
+
+.trust-foot a:hover { color: var(--tx); }
+
+@media (max-width: 420px) {
+  .trust { padding: 20px 16px 40px; }
+  .trust h1 { font-size: 30px; }
+  .fact { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

@@ -72,6 +72,13 @@ own space. It sends no page text, form data, history entries or URLs with paths.
 The extension cannot read the PWA's `localStorage`, and the PWA cannot read the
 extension's storage. They meet in the space, not in each other's storage.
 
+Releasing a manual block keeps a little friction locally: the hold, the
+cooling-off and — only if you switch it on — one line saying why. That line is
+trimmed to 80 characters, stored in `lockin.ext.v2`, and shown back as the last
+three. It never leaves the browser. The extension is marked
+`incognito: not_allowed`, so a private window is outside its reach and it does
+not claim otherwise.
+
 ## Android
 
 The Capacitor shell adds capabilities the web cannot have:
@@ -161,7 +168,8 @@ written from [`permissions.md`](permissions.md) before any store release.
 
 - The web app rings only while a Lockin page is alive. A closed tab cannot ring.
 - The extension sees the active Chrome tab, not other browsers or apps. Its
-  shorts rules match URL paths; they do not read the page.
+  shorts rules match URL paths; they do not read the page. Private windows are
+  explicitly out of scope (`incognito: not_allowed`).
 - Quiet filters hide selectors; they do not remove an element from the page's
   data. A site that renders its feed into a shadow root or an iframe the filter
   cannot reach is simply not covered, and a selector that no longer matches

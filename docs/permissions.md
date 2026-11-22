@@ -58,6 +58,19 @@ shows the same date and links to a prefilled issue for a filter that stops
 working. Nothing about what you view is recorded by a filter — the extension
 still only measures the active tab's hostname, as before.
 
+### Unlocking
+
+Releasing a manual block asks for friction, never for data. The hold is a
+pointer or key press on the sheet; the cooling-off is a local countdown; the
+optional reason is one line of text, trimmed to 80 characters and kept in this
+browser's `lockin.ext.v2` record — the last three are shown back in options and
+nothing is uploaded. A strict session cannot be released here at all: the sheet
+says so and points at the phone.
+
+The extension is marked `incognito: not_allowed`. It cannot see or act on
+private windows, so it does not claim to block them. The trust page at
+`extension/trust/index.html` restates this list in plain language.
+
 ## Web app
 
 | Capability | Why | Notes |

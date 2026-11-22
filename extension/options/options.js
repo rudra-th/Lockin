@@ -9,6 +9,7 @@
 import { dateKey } from '../core/time.js';
 import { DAYS, normalizeSchedule } from '../core/schedule.js';
 import { QUIET_FAMILIES, quietReviewedAt } from '../core/cosmetics.js';
+import { DELAY_STEPS, HOLD_STEPS } from '../core/ceremony.js';
 import { ago, mins, secs, truncateHost } from '../ui/format.js';
 import { announce, captureFocus, h, restoreFocus } from '../ui/dom.js';
 
@@ -175,6 +176,56 @@ function quietSection() {
       })),
     h('p', { class: 'note' },
       `Selectors reviewed ${quietReviewedAt()}. Autoplay and in-page suggestions inside an allowed feed are not covered.`));
+}
+
+function unlockSection() {
+  const ceremony = state.ceremony || {};
+  const hold = Number(ceremony.holdMs);
+  const delay = Number(ceremony.delayMs);
+  const reasons = Array.isArray(state.reasons) ? state.reasons : [];
+  const set = (patch, note) => act({
+    type: 'action',
+    action: 'setCeremony',
+    payload: { ...ceremony, ...patch },
+  }, note);
+
+  return section('unlock', 'Unlocking',
+    'A little friction before a block lifts. A strict session ignores all three: only the phone can end one.',
+    h('div', { class: 'rows' },
+      row({
+        title: 'Hold',
+        sub: 'The same hold as ending a session.',
+        actions: h('div', { class: 'theme-row' },
+          HOLD_STEPS.map((value) => textButton(value ? `${value / 1000}s` : 'Off', {
+            cls: 'btn btn-quiet',
+            pressed: hold === value,
+            focus: `hold-${value}`,
+            onclick: () => set({ holdMs: value }, value ? `Hold ${value / 1000}s` : 'Hold off'),
+          }))),
+      }),
+      row({
+        title: 'Cooling-off',
+        sub: 'A countdown before the block lifts.',
+        actions: h('div', { class: 'theme-row' },
+          DELAY_STEPS.map((value) => textButton(value ? `${value / 1000}s` : 'Off', {
+            cls: 'btn btn-quiet',
+            pressed: delay === value,
+            focus: `delay-${value}`,
+            onclick: () => set({ delayMs: value }, value ? `Cooling-off ${value / 1000}s` : 'Cooling-off off'),
+          }))),
+      }),
+      row({
+        title: 'Ask why',
+        sub: 'Optional, kept on this browser. The last three are below.',
+        actions: toggle(ceremony.reason === true, 'Ask why before releasing', () => set(
+          { reason: ceremony.reason !== true },
+          ceremony.reason === true ? 'Reason off' : 'Reason on',
+        )),
+      })),
+    reasons.length
+      ? h('div', { class: 'rows' },
+        reasons.map((entry) => row({ title: entry.text, value: ago(entry.at) })))
+      : h('p', { class: 'note' }, 'No releases recorded on this browser.'));
 }
 
 function reportFilter() {
@@ -556,6 +607,12 @@ function aboutSection() {
         focus: 'theme-dim',
         onclick: () => act({ type: 'action', action: 'theme', payload: { theme: 'dim' } }),
       })),
+    h('div', { class: 'form-line' },
+      textButton('What this sees', {
+        cls: 'btn btn-quiet',
+        focus: 'trust',
+        onclick: () => chrome.tabs.create({ url: chrome.runtime.getURL('trust/index.html') }),
+      })),
     h('div', { class: 'danger-zone' },
       exportButton,
       h('div', { class: 'pair-row' }, confirmInput, confirmButton),
@@ -591,6 +648,7 @@ function paint() {
   app.replaceChildren(
     policySection(),
     quietSection(),
+    unlockSection(),
     scheduleSection(),
     sessionSection(),
     devicesSection(),

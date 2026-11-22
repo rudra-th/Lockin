@@ -42,6 +42,8 @@ One `chrome.storage.local` key: `lockin.ext.v2`.
   usage: { '2026-11-22': { 'youtube.com': 3120 } },   // seconds measured here
   active: { [windowId]: { host, since } },
   passes: { 'youtube.com': 1730000000000 },
+  ceremony: { holdMs: 1500, delayMs: 10000, reason: false },
+  reasons: [{ at, text }],          // last three, this browser only
   rules: { count, total, clipped, byReason, error, at },
   devices: [{ id, kind, name, appVersion, lastSeen }]
 }
@@ -106,6 +108,14 @@ writes `focusMin`.
 - **Passes for five minutes.** The blocked page offers `let me through · 5
   min`; the pass expires itself and is logged in the panel's site row. A
   strict session has no pass.
+- **Friction before release.** Ending a manual block asks for a hold (1.5 s by
+  default), a 10-second cooling-off and — if you switch it on — one line saying
+  why. The last three reasons stay in this browser. A strict session shows the
+  sheet but cannot release: only the phone can end it.
+- **Says what it sees.** `trust/index.html` is the plain-language list: the
+  hostname and the time, never page text, input, history or other tabs. The
+  manifest is `incognito: not_allowed`, so private windows are out of scope
+  rather than silently unblocked.
 - **Shows the day.** Focus, browser and phone on one split bar, plus a
   24-hour day line of schedule blocks and a now tick.
 

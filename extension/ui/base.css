@@ -555,6 +555,118 @@ a { color: inherit; }
   font: 400 var(--t-label)/1.4 var(--font-sans);
 }
 
+/* ---------- the sheet ---------- */
+
+.sheet {
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(80vh, 640px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--tx);
+  overflow: auto;
+}
+
+.sheet::backdrop { background: rgb(0 0 0 / 0.62); }
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sheet-head h2 {
+  margin: 0;
+  font: 400 21px/1.2 var(--font-serif);
+  letter-spacing: -0.01em;
+}
+
+.sheet-close { margin: -8px -8px 0 0; }
+
+.sheet-lede {
+  margin: 10px 0 18px;
+  color: var(--tx-2);
+  font: 400 var(--t-label)/1.45 var(--font-sans);
+}
+
+.sheet-body { display: grid; gap: 14px; }
+
+.sheet-body label {
+  display: grid;
+  gap: 6px;
+  font: 500 var(--t-label)/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+
+.sheet-body input {
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--tx);
+  font: 400 var(--t-sub)/1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sheet-body input:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
+.sheet-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sheet-actions .btn { width: 100%; }
+
+.sheet-count {
+  margin: 0;
+  font: 600 var(--t-display)/1 var(--font-mono);
+  letter-spacing: -0.04em;
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- manual block band ---------- */
+
+.band-block { display: grid; gap: 0; }
+
+.block-time {
+  margin: 0 0 4px;
+  font: 600 30px/1 var(--font-mono);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--tx);
+}
+
+.block-why {
+  margin: 0 0 12px;
+  font: 400 var(--t-label)/1.4 var(--font-sans);
+  color: var(--tx-3);
+}
+
+.handoff {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 10px;
+  color: var(--tx-3);
+  font: 500 var(--t-label)/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+
+.handoff:hover { color: var(--tx-2); }
+.handoff svg { color: var(--tx-3); }
+
 /* ---------- preference motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {

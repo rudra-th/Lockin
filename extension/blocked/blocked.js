@@ -9,6 +9,7 @@ import { countdown, left, truncateHost } from '../ui/format.js';
 import { ring, setRing, ringText } from '../ui/ring.js';
 import { h } from '../ui/dom.js';
 import { announce } from '../ui/dom.js';
+import { openUnlockSheet } from '../ui/ceremony.js';
 
 const params = new URLSearchParams(location.search);
 const hintedHost = params.get('d') || '';
@@ -128,6 +129,29 @@ function render() {
         setTimeout(() => { location.href = `https://${hintedHost}`; }, 350);
       },
     }, 'let me through · 5 min'),
+    info.reason === 'block'
+      ? h('button', {
+        class: 'btn btn-quiet',
+        type: 'button',
+        'data-focus': 'release',
+        onclick: () => openUnlockSheet({
+          ceremony: info.ceremony,
+          onRelease: (reason) => send({
+            type: 'action',
+            action: 'endBlock',
+            payload: { reason },
+          }).then((result) => {
+            if (!result?.ok) {
+              announce(result?.error || 'That block cannot be released.');
+              return false;
+            }
+            announce('Block released.');
+            refresh();
+            return true;
+          }),
+        }),
+      }, 'end this block')
+      : null,
     h('p', { class: 'blocked-pass-note' }, 'this pass is logged in the panel'),
   );
 }

@@ -41,6 +41,9 @@ import {
 import {
   QUIET_FAMILIES, quietDefaults, normalizeQuiet, quietScripts, quietCss, quietFiles, safeSelector,
 } from '../../shared/core/cosmetics.js';
+import {
+  CEREMONY_DEFAULTS, HOLD_STEPS, DELAY_STEPS, normalizeCeremony, cleanReason, addReason, ceremonySteps,
+} from '../../shared/core/ceremony.js';
 import { parseOmnibox, omniboxHint } from '../../shared/core/omnibox.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../shared/core/auth-errors.js';
 import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
@@ -2161,6 +2164,34 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(parseOmnibox('nonsense').kind, 'error');
     eq(parseOmnibox('').kind, 'hint');
     eq(omniboxHint({ kind: 'block', host: 'youtube.com', min: 25 }), 'Block youtube.com for 25 minutes');
+  });
+
+  group('Unlock ceremony');
+  test('the steps are the ones the sheet will ask for', () => {
+    eq(ceremonySteps(CEREMONY_DEFAULTS), ['hold', 'delay', 'release']);
+    eq(ceremonySteps({ ...CEREMONY_DEFAULTS, reason: true }), ['reason', 'hold', 'delay', 'release']);
+    eq(ceremonySteps({ holdMs: 0, delayMs: 0 }), ['release']);
+    eq(ceremonySteps(CEREMONY_DEFAULTS, { strict: true }), ['blocked']);
+    eq(HOLD_STEPS, [0, 1500, 3000]);
+    eq(DELAY_STEPS, [0, 10000]);
+  });
+  test('an unknown setting falls back to the default, not to zero', () => {
+    eq(normalizeCeremony(undefined), { ...CEREMONY_DEFAULTS });
+    eq(normalizeCeremony({ holdMs: 9999, delayMs: -1, reason: 'yes' }), { ...CEREMONY_DEFAULTS });
+    eq(normalizeCeremony({ holdMs: 0, delayMs: 0, reason: true }), { holdMs: 0, delayMs: 0, reason: true });
+    eq(normalizeCeremony({ holdMs: 3000, delayMs: 10000 }).holdMs, 3000);
+  });
+  test('a reason is one clean line and only three are kept', () => {
+    eq(cleanReason('  checking\n messages  '), 'checking messages');
+    eq(cleanReason('x'.repeat(120)).length, 80);
+    eq(cleanReason('   '), '');
+    let list = [];
+    list = addReason(list, 'first', 1);
+    list = addReason(list, 'second', 2);
+    list = addReason(list, 'third', 3);
+    list = addReason(list, 'fourth', 4);
+    eq(list.map((entry) => entry.text), ['fourth', 'third', 'second']);
+    eq(addReason(list, '   ', 5).length, 3);
   });
 
   group('Per-site block');

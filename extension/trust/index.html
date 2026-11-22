@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What Lockin sees</title>
+  <link rel="stylesheet" href="../ui/tokens.css">
+  <link rel="stylesheet" href="../ui/base.css">
+  <link rel="stylesheet" href="trust.css">
+</head>
+<body>
+  <main class="trust">
+    <header class="trust-head">
+      <span class="wordmark">lockin<em>.</em></span>
+      <a class="btn btn-plain" href="../options/index.html">Settings</a>
+    </header>
+
+    <h1>What this sees</h1>
+    <p class="trust-lede">A focus tool has to look at something. This is the whole list.</p>
+
+    <section>
+      <h2>Sees</h2>
+      <div class="facts">
+        <div class="fact"><b>Hostname</b><span>The active tab's domain, never the path or query.</span></div>
+        <div class="fact"><b>Time</b><span>How long that tab stays active, paused when the machine is idle.</span></div>
+        <div class="fact"><b>The policy</b><span>The sites you list, their allowances, the schedule and the session.</span></div>
+        <div class="fact"><b>The space</b><span>If paired: the snapshot your phone publishes, and this browser's day totals.</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Never sees</h2>
+      <div class="facts">
+        <div class="fact"><b>Page content</b><span>No text, titles, comments, images, forms or passwords.</span></div>
+        <div class="fact"><b>Input</b><span>No keystrokes, clipboard, camera, microphone or location.</span></div>
+        <div class="fact"><b>History</b><span>No history database, no other tabs, no other browsers or apps.</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quiet</h2>
+      <p>Quiet adds a stylesheet to the families you switch on. It hides named selectors — a home feed, a Shorts shelf, a recommendations rail — and nothing else. There is no script on the page, no observer, and no page text is read. If a site changes its markup the selector hides nothing, so the page stays whole.</p>
+    </section>
+
+    <section>
+      <h2>What leaves this browser</h2>
+      <p>Only when you pair it. The policy you set, the session, this device's name and version, and the last 14 days of per-site seconds go to your own space through the inbox. No page text, no URLs with paths, no history. Unpaired, nothing leaves except the pairing-code read that shows your phone's day.</p>
+    </section>
+
+    <section>
+      <h2>Removing it</h2>
+      <p>Uninstalling clears <code>lockin.ext.v2</code>. <b>Delete everything</b> in Settings unlinks this browser and clears the same key; the phone keeps its own copy. There is no remote code and no Firebase SDK in the package — sync is a poll.</p>
+    </section>
+
+    <footer class="trust-foot">
+      <a href="https://github.com/rudra-th/Lockin/blob/main/docs/privacy.md">The longer privacy note</a>
+      <a href="https://github.com/rudra-th/Lockin/issues/new">Report a problem</a>
+    </footer>
+  </main>
+</body>
+</html>

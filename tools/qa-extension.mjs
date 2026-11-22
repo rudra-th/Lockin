@@ -327,6 +327,31 @@ async function main() {
     const options = await open(`chrome-extension://${extId}/options/index.html`);
     await waitFor(async () => evaluate(options, 'document.querySelectorAll("#app section").length > 2'), 'options render');
     for (const w of WIDTHS.options) await audit(options, w, 900, 'options', '#app');
+    const optionIds = await evaluate(options, '[...document.querySelectorAll("#app section")].map((s) => s.id)');
+    for (const id of ['quiet', 'unlock', 'schedule', 'about']) {
+      if (!optionIds.includes(id)) fail(`options is missing the ${id} section`);
+    }
+
+    /* The trust page is a list of facts; it has to survive the narrow widths. */
+    const trust = await open(`chrome-extension://${extId}/trust/index.html`);
+    await waitFor(async () => evaluate(trust, 'Boolean(document.querySelector(".trust h1"))'), 'trust render');
+    for (const w of [640, 420, 320]) await audit(trust, w, 900, 'trust', '.trust');
+    const trustText = await evaluate(trust, 'document.querySelector(".trust").innerText');
+    if (!/never sees/i.test(trustText)) fail('the trust page did not list what it never sees');
+
+    /* A manual block owns a band, and releasing it opens the ceremony sheet. */
+    const blocked25 = await evaluate(panel, `chrome.runtime.sendMessage({ type: 'action', action: 'block', payload: { min: 25 } })`);
+    if (!blocked25?.ok) fail(`manual block: ${blocked25?.error || 'no answer'}`);
+    await evaluate(panel, 'window.dispatchEvent(new Event("focus"))');
+    await waitFor(async () => evaluate(panel, 'Boolean(document.querySelector("#app .band-block"))'), 'block band');
+    await audit(panel, 380, 844, 'panel-block', '#app');
+    await evaluate(panel, 'document.querySelector("#app [data-focus=\\"release\\"]").click()');
+    await waitFor(async () => evaluate(panel, 'Boolean(document.querySelector("dialog.sheet"))'), 'ceremony sheet');
+    const sheetSteps = await evaluate(panel, 'document.querySelector("dialog.sheet").innerText');
+    if (!/hold to release/i.test(sheetSteps)) fail('the ceremony sheet did not ask for a hold');
+    await evaluate(panel, 'document.querySelector("dialog.sheet .sheet-close").click()');
+    const released = await evaluate(panel, `chrome.runtime.sendMessage({ type: 'action', action: 'endBlock', payload: { reason: 'qa' } })`);
+    if (!released?.ok) fail(`release block: ${released?.error || 'no answer'}`);
 
     /* Quiet: the switch registers CSS-only filters and turning it off removes
        them. The worker owns registration, so ask it through the same message

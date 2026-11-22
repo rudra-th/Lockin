@@ -147,7 +147,43 @@ function sessionBand(state, now, actions, compact) {
 
   return h('section', { class: `band band-session${live ? ' is-live' : ''}${breakPhase ? ' is-break' : ''}` },
     h('div', { class: 'session-face' }, face),
-    h('div', { class: 'session-under' }, primary));
+    h('div', { class: 'session-under' },
+      primary,
+      h('a', {
+        class: 'handoff',
+        href: live
+          ? 'https://lockin.surge.sh/actions/open?to=focus'
+          : `https://lockin.surge.sh/actions/focus?min=${START_MIN}`,
+        target: '_blank',
+        rel: 'noreferrer',
+        'data-focus': 'handoff',
+      }, 'Open on phone', icon('arrow', 12))));
+}
+
+/* A manual block is a state, not a toast: it gets its own band with the
+   countdown and the one way out. */
+function blockBand(state, now, actions) {
+  const globalUntil = Number(state.policy?.block?.until) || 0;
+  const sites = Object.entries(state.policy?.sites || {})
+    .filter(([, entry]) => entry && !entry.deleted && Number(entry.until) > now)
+    .map(([host, entry]) => ({ host, until: Number(entry.until) }));
+  const until = Math.max(globalUntil, ...sites.map((site) => site.until));
+  if (until <= now) return null;
+
+  const all = globalUntil > now;
+  const label = all
+    ? (sites.length ? `every listed site and ${sites.length} one-off${sites.length === 1 ? '' : 's'}` : 'every listed site')
+    : sites.length === 1 ? sites[0].host : `${sites.length} sites`;
+
+  return h('section', { class: 'band band-block' },
+    h('p', { class: 'eyebrow' }, 'Manual block'),
+    h('p', { class: 'block-time', 'data-tick': 'block-left' }, countdown(until - now)),
+    h('p', { class: 'block-why' }, `${label} · until ${clock(until)}`),
+    button('Let me back in', {
+      cls: 'btn btn-quiet',
+      focus: 'release',
+      onclick: actions.release,
+    }));
 }
 
 function todayBand(state, now, compact) {
@@ -322,6 +358,7 @@ export function renderView(root, state, actions, { compact = false } = {}) {
   root.replaceChildren(h('div', { class: `view${compact ? ' is-compact' : ''}` },
     headerBand(state, now),
     sessionBand(state, now, actions, compact),
+    blockBand(state, now, actions),
     todayBand(state, now, compact),
     compact ? null : nextBand(state, now),
     sitesBand(state, now, actions, compact, addOpen),
@@ -340,10 +377,20 @@ export function renderView(root, state, actions, { compact = false } = {}) {
   const time = root.querySelector('[data-tick="session-time"]');
   const head = root.querySelector('[data-tick="head-left"]');
   const hero = root.querySelector('[data-tick="today-total"]');
+  const blockLeft = root.querySelector('[data-tick="block-left"]');
+  const blockUntil = Math.max(
+    Number(state.policy?.block?.until) || 0,
+    ...Object.values(state.policy?.sites || {}).map((entry) => Number(entry?.until) || 0),
+  );
 
   function update(tickNow = Date.now()) {
     const tickRemain = sessionRemaining(session, tickNow);
     const tickLive = sessionLive(session, tickNow);
+    if (blockLeft && blockUntil > 0) {
+      const ms = blockUntil - tickNow;
+      blockLeft.textContent = countdown(Math.max(0, ms));
+      if (ms <= 0) actions.expire?.();
+    }
     if (face) {
       setRing(face, tickLive || session?.phase === 'break' ? sessionProgress(session, tickNow) : 0,
         tickLive ? tone : 'dim');

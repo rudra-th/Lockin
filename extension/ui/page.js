@@ -7,7 +7,8 @@
  * `compact` only changes the bands (no day line, devices or split line); the
  * data path and every action are identical. */
 
-import { renderView, resetView, setAddOpen } from './bands.js';
+import { renderView, resetView, setAddOpen, sessionLive } from './bands.js';
+import { openUnlockSheet } from './ceremony.js';
 import { announce, captureFocus, restoreFocus } from './dom.js';
 
 const REFETCH_MS = 15000;
@@ -109,6 +110,14 @@ export function mountPanel({ compact = false } = {}) {
         if (chrome.runtime.openOptionsPage) chrome.runtime.openOptionsPage();
         else chrome.tabs.create({ url: chrome.runtime.getURL('options/index.html') });
       },
+      release: () => openUnlockSheet({
+        ceremony: state?.ceremony,
+        strict: Boolean(state?.strict && sessionLive(state.session, Date.now())),
+        onRelease: (reason) => act(
+          { type: 'action', action: 'endBlock', payload: { reason } },
+          'Block released',
+        ),
+      }),
       expire: () => refresh(),
     };
   }
