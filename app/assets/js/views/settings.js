@@ -14,7 +14,7 @@ import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
   openAccessibilitySettings, requestWidgetPin, scheduledAlarms, openStudyYouTube,
-  strictStatus, setKeepInstalled,
+  syncStudy, strictStatus, setKeepInstalled,
 } from '../native.js';
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
@@ -262,6 +262,10 @@ function studyOnlyCard() {
      the shipped defaults. */
   const study = () => normalizeStudy(Store.state.settings.study);
   const channels = el('span', { class: 'tiny' });
+  const autoNote = isNative
+    ? el('p', { class: 'tiny', style: 'margin:8px 0 0' },
+      'With app blocking on, opening the YouTube app opens this study YouTube instead.')
+    : null;
   const open = isNative
     ? el('button', {
       class: 'btn btn-primary btn-block', type: 'button', style: 'margin-top:10px',
@@ -273,6 +277,10 @@ function studyOnlyCard() {
     const n = s.channels.length;
     channels.textContent = `${n} channel${n === 1 ? '' : 's'}`;
     if (open) open.hidden = s.youtube !== true;
+    if (autoNote) autoNote.hidden = s.youtube !== true;
+    /* The accessibility service reads the phone's copy, not the store, so every
+       change lands there before the card repaints. */
+    syncStudy();
   };
 
   const card = el('div', { class: 'card' },
@@ -287,6 +295,7 @@ function studyOnlyCard() {
         });
         paint();
       })),
+    autoNote,
     setrow('Long-form floor',
       'A shorter video is gated even on a listed channel.',
       stepper(

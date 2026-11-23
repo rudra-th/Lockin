@@ -79,8 +79,11 @@ The shipped channel list and the day it was last reviewed are in
 
 The phone has the same rule inside the app's own WebView (`m.youtube.com`),
 with the same four reads. Android cannot inspect the YouTube app, so that
-surface is the one the app can honestly gate; the YouTube app itself is covered
-only as a whole app by the blocking rule.
+surface is the one the app can honestly gate. When the optional accessibility
+service is on and Study only is on, the service reads the foreground package
+name, and seeing `com.google.android.youtube` opens that same WebView instead of
+the YouTube app. It still reads no screen content; if the service is off, the
+YouTube app is only covered as a whole app by the blocking rule.
 
 ### Unlocking
 

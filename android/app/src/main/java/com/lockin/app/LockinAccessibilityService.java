@@ -53,6 +53,9 @@ public class LockinAccessibilityService extends AccessibilityService {
     private static final int REASON_LIMIT = 1;
     private static final int REASON_STRICT = 2;
 
+    /* The one app that is replaced rather than covered while Study only is on. */
+    private static final String YOUTUBE = "com.google.android.youtube";
+
     /* A synthetic package for the full-surface strict overlay. It is not an
        app: it marks "more than one app is visible in strict mode". */
     private static final String STRICT_SURFACE = "\u0000strict";
@@ -75,6 +78,7 @@ public class LockinAccessibilityService extends AccessibilityService {
     private boolean screenOn = true;
 
     private String lastForegroundPackage;
+    private long lastStudyLaunchAt;
     private Set<String> protectedPackages = new HashSet<>();
     private final Map<String, Boolean> activityCache = new HashMap<>();
 
@@ -178,6 +182,11 @@ public class LockinAccessibilityService extends AccessibilityService {
         }
 
         noteForeground(pkg, now);
+
+        /* Study only replaces the YouTube app, it does not cover it: the app's
+           own WebView is the one YouTube the phone can gate. A failed start
+           falls through to the normal blocking decision. */
+        if (routeYouTube(pkg, now)) return;
 
         /* Launchers, Settings and the dialer must stay reachable even if an
            older saved list still contains them. */
@@ -619,6 +628,31 @@ public class LockinAccessibilityService extends AccessibilityService {
             /* fall back to home if the activity cannot be opened */
             performGlobalAction(GLOBAL_ACTION_HOME);
         }
+    }
+
+    /**
+     * Study only, applied to the YouTube app: the moment it comes forward, the
+     * app's own gated YouTube opens instead. The list and the floor were copied
+     * to the device when the switch changed, so this works before Settings has
+     * been opened. A two-second guard stops a close-then-return loop; closing
+     * the surface goes home rather than back into YouTube.
+     */
+    private boolean routeYouTube(String pkg, long now) {
+        if (!YOUTUBE.equals(pkg) || !BlockingStore.studyOn(this)) return false;
+        if (now - lastStudyLaunchAt < 2500L) return false;
+        Intent intent = new Intent(this, StudyYouTubeActivity.class);
+        intent.putExtra("channels", BlockingStore.studyChannels(this));
+        intent.putExtra("floorMin", BlockingStore.studyFloor(this));
+        intent.putExtra("auto", true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        try {
+            startActivity(intent);
+        } catch (RuntimeException err) {
+            return false;
+        }
+        lastStudyLaunchAt = now;
+        hideOverlay();
+        return true;
     }
 
     /** Countdown text: "23:14" under an hour, "1:02:05" above. */

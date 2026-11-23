@@ -103,6 +103,8 @@
     style.textContent = [
       'html[data-lockin-study="on"] ytm-reel-shelf-renderer,',
       'html[data-lockin-study="on"] ytm-reel-item-renderer,',
+      'html[data-lockin-study="on"] ytm-shorts-lockup-view-model,',
+      'html[data-lockin-study="on"] ytm-shorts-shelf-renderer,',
       'html[data-lockin-study="on"] ytm-comments-entry-point-header-renderer,',
       'html[data-lockin-study="on"] ytm-comment-section-renderer,',
       'html[data-lockin-study="on"] ytm-watch-next-secondary-results-renderer,',
@@ -195,24 +197,42 @@
     document.getElementById(GATE)?.remove();
   }
 
-  /* A search row cannot be read for its category before it is opened, so the
-     only row this hides is a Short. The watch page makes the real decision. */
-  function hideRows() {
-    const rows = document.querySelectorAll(
-      'ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-rich-item-renderer',
-    );
-    for (const row of rows) {
-      const short = row.querySelector('a[href^="/shorts/"]');
-      const hide = Boolean(short);
-      if (hide) {
-        if (row.getAttribute(HIDDEN) !== '1') {
-          row.setAttribute(HIDDEN, '1');
-          row.style.display = 'none';
-        }
-      } else if (row.getAttribute(HIDDEN) === '1') {
-        row.removeAttribute(HIDDEN);
-        row.style.display = '';
+  /* Search and channel pages draw a Shorts shelf as a generic grid of
+     `ytm-shorts-lockup-view-model` items. The player redirect catches a tap,
+     but a thumbnail that loads is an invitation, so the shelf goes too. Climb
+     to the shelf so the header and the empty row leave together; fall back to
+     the lockup if YouTube changes the wrapper. */
+  function hideShortsShelves() {
+    const shelves = [
+      'GRID-SHELF-VIEW-MODEL', 'YTM-SHELF-RENDERER',
+      'YTM-REEL-SHELF-RENDERER', 'YTM-SHORTS-SHELF-RENDERER',
+    ];
+    for (const lockup of document.querySelectorAll('ytm-shorts-lockup-view-model')) {
+      let node = lockup;
+      let target = lockup;
+      for (let i = 0; i < 6 && node; i += 1) {
+        if (shelves.includes(node.tagName)) { target = node; break; }
+        node = node.parentElement;
       }
+      if (target.getAttribute(HIDDEN) === '1') continue;
+      target.setAttribute(HIDDEN, '1');
+      target.style.display = 'none';
+    }
+  }
+
+  /* Anything that points at a Short is not study: a result row, a filter chip,
+     a channel tab. Hide the smallest known holder, never the page. */
+  function hideShortsLinks() {
+    const holders = [
+      'ytm-chip-cloud-chip-renderer', 'ytm-pivot-bar-item-renderer',
+      'ytm-shorts-lockup-view-model', 'ytm-video-with-context-renderer',
+      'ytm-compact-video-renderer', 'ytm-rich-item-renderer',
+    ].join(',');
+    for (const link of document.querySelectorAll('a[href*="/shorts"]')) {
+      const holder = link.closest(holders);
+      if (!holder || holder.getAttribute(HIDDEN) === '1') continue;
+      holder.setAttribute(HIDDEN, '1');
+      holder.style.display = 'none';
     }
   }
 
@@ -259,6 +279,8 @@
     ensureStyle();
     document.documentElement.setAttribute(ATTR, 'on');
     hideShortsEntry();
+    hideShortsShelves();
+    hideShortsLinks();
     const path = currentPath();
     if (path === '/' || path === '') showHint();
     else clearHint();
@@ -289,7 +311,6 @@
     }
 
     clearGate();
-    if (/^\/results(?:\/|$)/.test(path)) hideRows();
   }
 
   function schedule() {

@@ -189,30 +189,50 @@
     document.getElementById(GATE)?.remove();
   }
 
-  /* A search row cannot be read for its category before it is opened, so the
-     only row this hides is a Short. The watch page makes the real decision. */
-  function hideRows() {
-    const rows = document.querySelectorAll(
-      'ytd-video-renderer, ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer',
-    );
-    for (const row of rows) {
-      const short = row.querySelector('a[href^="/shorts/"]');
-      const hide = Boolean(short);
-      if (hide) {
-        if (row.getAttribute(HIDDEN) !== '1') {
-          row.setAttribute(HIDDEN, '1');
-          row.style.display = 'none';
-        }
-      } else if (row.getAttribute(HIDDEN) === '1') {
-        row.removeAttribute(HIDDEN);
-        row.style.display = '';
+  /* Search and channel pages draw a Shorts shelf as a generic grid of
+     `ytd-shorts-lockup-view-model` items. The player redirect catches a tap,
+     but a thumbnail that loads is an invitation, so the shelf goes too. Climb
+     to the shelf so its header leaves with the items. */
+  function hideShortsShelves() {
+    const shelves = [
+      'YTD-REEL-SHELF-RENDERER', 'YTD-RICH-SHELF-RENDERER',
+      'YTD-SHELF-RENDERER', 'GRID-SHELF-VIEW-MODEL',
+    ];
+    for (const lockup of document.querySelectorAll('ytd-shorts-lockup-view-model')) {
+      let node = lockup;
+      let target = lockup;
+      for (let i = 0; i < 6 && node; i += 1) {
+        if (shelves.includes(node.tagName)) { target = node; break; }
+        node = node.parentElement;
       }
+      if (target.getAttribute(HIDDEN) === '1') continue;
+      target.setAttribute(HIDDEN, '1');
+      target.style.display = 'none';
+    }
+  }
+
+  /* Anything that points at a Short is not study: a result row, a filter chip,
+     a guide entry. Hide the smallest known holder, never the page. */
+  function hideShortsLinks() {
+    const holders = [
+      'ytd-video-renderer', 'ytd-rich-item-renderer', 'ytd-grid-video-renderer',
+      'ytd-compact-video-renderer', 'ytd-chip-cloud-chip-renderer',
+      'ytd-guide-entry-renderer', 'ytd-mini-guide-entry-renderer',
+      'ytd-shorts-lockup-view-model', 'ytd-reel-item-renderer',
+    ].join(',');
+    for (const link of document.querySelectorAll('a[href*="/shorts"]')) {
+      const holder = link.closest(holders);
+      if (!holder || holder.getAttribute(HIDDEN) === '1') continue;
+      holder.setAttribute(HIDDEN, '1');
+      holder.style.display = 'none';
     }
   }
 
   function apply() {
     if (!config) return;
     const path = currentPath();
+    hideShortsShelves();
+    hideShortsLinks();
 
     if (/^\/shorts(?:\/|$)/.test(path)) {
       location.replace('/');
@@ -240,7 +260,6 @@
     }
 
     clearGate();
-    if (/^\/results(?:\/|$)/.test(path)) hideRows();
   }
 
   function schedule() {

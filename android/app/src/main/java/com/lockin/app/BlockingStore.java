@@ -43,6 +43,9 @@ public final class BlockingStore {
     private static final String KEY_STRICT_PACKAGES = "strict_packages";
     private static final String KEY_STRICT_UNTIL = "strict_until";
     private static final String KEY_KEEP_INSTALLED = "keep_installed";
+    private static final String KEY_STUDY_ON = "study_on";
+    private static final String KEY_STUDY_CHANNELS = "study_channels";
+    private static final String KEY_STUDY_FLOOR = "study_floor";
     private static final String KEY_USAGE_PRUNE = "usage_pruned_day";
     private static final String USAGE_PREFIX = "usage.";
 
@@ -337,6 +340,31 @@ public final class BlockingStore {
 
     public static void writeKeepInstalled(Context context, boolean on) {
         prefs(context).edit().putBoolean(KEY_KEEP_INSTALLED, on).apply();
+    }
+
+    /**
+     * Study only, kept where the accessibility service can read it. The list
+     * lives in the WebView's store; this is a copy so the phone can open the
+     * gated YouTube before the app's settings page has been visited.
+     */
+    public static boolean studyOn(Context context) {
+        return prefs(context).getBoolean(KEY_STUDY_ON, false);
+    }
+
+    public static String studyChannels(Context context) {
+        return prefs(context).getString(KEY_STUDY_CHANNELS, "[]");
+    }
+
+    public static int studyFloor(Context context) {
+        return prefs(context).getInt(KEY_STUDY_FLOOR, 4);
+    }
+
+    public static void writeStudy(Context context, boolean on, String channels, int floorMin) {
+        prefs(context).edit()
+                .putBoolean(KEY_STUDY_ON, on)
+                .putString(KEY_STUDY_CHANNELS, channels == null || channels.isEmpty() ? "[]" : channels)
+                .putInt(KEY_STUDY_FLOOR, Math.max(1, Math.min(30, floorMin)))
+                .apply();
     }
 
     /* ---------- foreground usage, per app per local day ---------- */

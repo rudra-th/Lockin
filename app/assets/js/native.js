@@ -216,6 +216,7 @@ export async function startNative() {
      the app was open are already in the window. */
   await cancelNativeAlarms();
   await pushBlockingWindows(true);
+  await syncStudy();
   await clearStaleStrict();
   return true;
 }
@@ -551,6 +552,26 @@ export async function launchApp(pkg) {
   if (!isNative) return false;
   try {
     await plugin.launchApp({ package: String(pkg || '') });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Keep the phone's copy of Study only. The accessibility service reads it to
+ * open the gated YouTube the moment the YouTube app comes forward, so the list
+ * has to be on the device even if Settings is never opened. Inert on the web.
+ */
+export async function syncStudy() {
+  if (!isNative) return false;
+  const study = normalizeStudy(Store.state?.settings?.study);
+  try {
+    await plugin.setStudy({
+      on: study.youtube === true,
+      channels: Array.isArray(study.channels) ? [...study.channels] : [],
+      floorMin: Number(study.floorMin) || 4,
+    });
     return true;
   } catch (_) {
     return false;

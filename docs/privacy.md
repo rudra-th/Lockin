@@ -196,7 +196,10 @@ written from [`permissions.md`](permissions.md) before any store release.
   are in `shared/core/study.js`.
 - Study-only runs in the browser. Android cannot see inside the YouTube app
   with a package-name-only service, so during focus the Android preset blocks
-  the whole YouTube app instead of claiming to filter it.
+  the whole YouTube app instead of claiming to filter it. Outside focus, when
+  Study only and the accessibility service are both on, the package name
+  `com.google.android.youtube` opens the app's own gated WebView; that
+  replacement stops working the moment the service is switched off.
 - Cross-device arrival in the browser is polling, not realtime. Expect up to
   about half a minute, not two seconds.
 - Android sees a foreground package, not a page inside it. It cannot tell

@@ -1,6 +1,7 @@
 html[data-lockin-study="on"] ytd-reel-shelf-renderer,
 html[data-lockin-study="on"] ytd-rich-shelf-renderer[is-shorts],
 html[data-lockin-study="on"] ytd-reel-item-renderer,
+html[data-lockin-study="on"] ytd-shorts-lockup-view-model,
 html[data-lockin-study="on"] ytm-reel-shelf-renderer,
 html[data-lockin-study="on"] ytd-guide-entry-renderer a[title="Shorts"],
 html[data-lockin-study="on"] ytd-mini-guide-entry-renderer a[title="Shorts"],

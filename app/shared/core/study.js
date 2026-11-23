@@ -14,7 +14,7 @@
  * Pure: no chrome, no DOM. The worker owns the list; the script owns the DOM.
  */
 
-export const STUDY_REVIEWED_AT = '2026-11-22';
+export const STUDY_REVIEWED_AT = '2026-11-23';
 export const STUDY_CHANNEL_LIMIT = 400;
 export const STUDY_FLOOR_MIN = 4;
 export const STUDY_FLOOR_MAX = 30;
@@ -444,6 +444,7 @@ export const STUDY_SELECTORS = Object.freeze([
   'ytd-reel-shelf-renderer',
   'ytd-rich-shelf-renderer[is-shorts]',
   'ytd-reel-item-renderer',
+  'ytd-shorts-lockup-view-model',
   'ytm-reel-shelf-renderer',
   'ytd-guide-entry-renderer a[title="Shorts"]',
   'ytd-mini-guide-entry-renderer a[title="Shorts"]',

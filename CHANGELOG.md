@@ -3,6 +3,23 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 2.0.1 — 2026-11-23
+
+### Study only
+
+- **Shorts shelves are gone, thumbnails too.** Search and channel pages draw a
+  Shorts shelf as a grid of lockups, and 2.0.0 only hid the Shorts tab and the
+  player. The whole shelf now leaves with its header, and any row, chip or tab
+  that points at a Short is hidden in the same pass. The player redirect stays
+  as the second line. The desktop extension gets the same fix.
+- **The YouTube app opens the study surface.** With the accessibility service
+  on, seeing `com.google.android.youtube` come to the front opens the app's own
+  gated YouTube instead — the list and floor travel with it. Closing goes home
+  rather than back into the app that was just replaced, so it cannot loop. The
+  service reads the package name only, as before; with it off, the app is
+  covered as a whole app, and the Settings copy only promises it with app
+  blocking on.
+
 ## 2.0.0 — 2026-11-23
 
 ### Study only

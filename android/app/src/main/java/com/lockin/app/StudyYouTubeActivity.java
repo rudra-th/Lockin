@@ -46,6 +46,10 @@ public class StudyYouTubeActivity extends AppCompatActivity {
     private static final String HOME = "https://m.youtube.com/";
     private WebView web;
     private String script = "";
+    /* Opened by the accessibility service because the YouTube app came
+       forward, not by a button in Settings. Closing then goes home, not back
+       into the app that was just replaced. */
+    private boolean auto;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -62,6 +66,7 @@ public class StudyYouTubeActivity extends AppCompatActivity {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
+        auto = getIntent().getBooleanExtra("auto", false);
         String raw = getIntent().getStringExtra("channels");
         String channels = "[]";
         try {
@@ -104,7 +109,7 @@ public class StudyYouTubeActivity extends AppCompatActivity {
         close.setTextSize(13);
         close.setGravity(Gravity.CENTER);
         close.setPadding(dp(14), 0, dp(14), 0);
-        close.setOnClickListener((v) -> finish());
+        close.setOnClickListener((v) -> leave());
         bar.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
 
         web = new WebView(this);
@@ -207,7 +212,26 @@ public class StudyYouTubeActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        else leave();
+    }
+
+    /**
+     * Closing the auto-opened surface goes to the home screen. Going back would
+     * land in the YouTube app that was just replaced, and the service would
+     * immediately replace it again.
+     */
+    private void leave() {
+        if (auto) {
+            try {
+                Intent home = new Intent(Intent.ACTION_MAIN);
+                home.addCategory(Intent.CATEGORY_HOME);
+                home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(home);
+            } catch (RuntimeException ignored) {
+                /* finish anyway; the launcher is one tap away */
+            }
+        }
+        finish();
     }
 
     @Override
@@ -223,7 +247,7 @@ public class StudyYouTubeActivity extends AppCompatActivity {
     private class Bridge {
         @JavascriptInterface
         public void close() {
-            runOnUiThread(StudyYouTubeActivity.this::finish);
+            runOnUiThread(StudyYouTubeActivity.this::leave);
         }
     }
 }

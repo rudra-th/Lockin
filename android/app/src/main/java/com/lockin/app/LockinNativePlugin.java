@@ -1059,13 +1059,21 @@ public class LockinNativePlugin extends Plugin {
     }
 
     /**
-     * Open the phone's own Study YouTube. The list and floor travel as extras;
-     * the activity reads no app storage, so it cannot see anything else.
+     * Keep the phone's copy of the study setting. The accessibility service
+     * reads it to open the gated YouTube when the YouTube app comes forward,
+     * so the list has to be here before Settings is ever opened.
      */
     @PluginMethod
-    public void openStudyYouTube(PluginCall call) {
+    public void setStudy(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on"));
+        int floor = Math.max(1, Math.min(30, call.getInt("floorMin", 4)));
+        BlockingStore.writeStudy(getContext(), on, studyChannelsJson(call.getArray("channels")), floor);
+        call.resolve();
+    }
+
+    /** A JSON array of channel keys, capped and trimmed. */
+    private String studyChannelsJson(JSArray input) {
         JSONArray channels = new JSONArray();
-        JSArray input = call.getArray("channels");
         if (input != null) {
             try {
                 for (Object raw : input.toList()) {
@@ -1079,9 +1087,20 @@ public class LockinNativePlugin extends Plugin {
                 /* an empty list is safer than an unreadable one */
             }
         }
+        return channels.toString();
+    }
+
+    /**
+     * Open the phone's own Study YouTube. The list and floor travel as extras;
+     * the activity reads no app storage, so it cannot see anything else.
+     */
+    @PluginMethod
+    public void openStudyYouTube(PluginCall call) {
+        String channels = studyChannelsJson(call.getArray("channels"));
         int floor = Math.max(1, Math.min(30, call.getInt("floorMin", 4)));
+        BlockingStore.writeStudy(getContext(), true, channels, floor);
         Intent intent = new Intent(getContext(), StudyYouTubeActivity.class);
-        intent.putExtra("channels", channels.toString());
+        intent.putExtra("channels", channels);
         intent.putExtra("floorMin", floor);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(intent);
