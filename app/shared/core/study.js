@@ -1,53 +1,304 @@
 /* Lockin shared core — study-only YouTube.
  *
- * The rule is a list, not a classifier. A watch page is study when its channel
- * is on the list, the URL is a watch page, and the video is at least the floor
- * long. A Short is never study, even from a channel on the list.
+ * The rule is a list plus YouTube's own label. A watch page is study when its
+ * channel is on the list, or when YouTube labels the video Education, and the
+ * video is at least the floor long. A Short is never study, even from a
+ * channel on the list.
  *
- * The content script reads exactly three things: the path, the href of a
- * channel link, and the player's duration number. It never reads a title, a
- * description, a comment, search text or an input. Every unknown fails open:
- * a page whose channel cannot be read is left alone rather than blanked.
+ * The content script reads exactly four things: the path, the href of a
+ * channel link, the player's duration number, and the `meta[itemprop="genre"]`
+ * label. It never reads a title, a description, a comment, search text or an
+ * input. Every unknown fails open: a page whose channel and category cannot be
+ * read is left alone rather than blanked.
  *
  * Pure: no chrome, no DOM. The worker owns the list; the script owns the DOM.
  */
 
 export const STUDY_REVIEWED_AT = '2026-11-22';
-export const STUDY_CHANNEL_LIMIT = 200;
+export const STUDY_CHANNEL_LIMIT = 400;
 export const STUDY_FLOOR_MIN = 4;
 export const STUDY_FLOOR_MAX = 30;
 
+/* Bumped when the shipped list grows. A stored list older than this is merged
+   with the shipped list once, so an upgrade does not leave the old, short list
+   in place forever. After that the user can remove any entry again. */
+export const STUDY_LIST_VERSION = 2;
+
+/* YouTube's own category label. It is set by the creator, not by us, so it is
+   a second key rather than a classifier: a video is study when its channel is
+   on the list, or when YouTube labels it Education and it clears the floor. */
+export const STUDY_CATEGORY = 'Education';
+
 /* Handles are the stable, human-readable form YouTube puts in a channel link.
    The list is shipped in the package on purpose: a downloaded list is remote
-   code by another name. */
+   code by another name.
+
+   This is a floor, not the whole rule: any video YouTube labels Education is
+   allowed too. The list exists for channels whose uploads are not labelled, so
+   a lecture is never gated just because its creator left the category blank. */
 export const STUDY_CHANNELS = Object.freeze([
+  /* ---- foundations, maths and science ---- */
   '@khanacademy',
   '@mitocw',
   '@crashcourse',
   '@3blue1brown',
   '@teded',
   '@ted',
-  '@freecodecamp',
-  '@cs50',
-  '@veritasium',
-  '@kurzgesagt',
+  '@tedx',
+  '@openstax',
+  '@coursera',
+  '@edx',
+  '@udacity',
+  '@stanfordonline',
+  '@harvard',
+  '@yale',
+  '@princeton',
+  '@cambridgeuniversity',
+  '@oxforduniversity',
+  '@nptelhrd',
+  '@nptel',
+  '@swayam',
+  '@numberphile',
+  '@computerphile',
+  '@mathologer',
+  '@standupmaths',
+  '@blackpenredpen',
+  '@brianmclogan',
+  '@nancypi',
+  '@misterwootube',
+  '@mathantics',
+  '@professordaveexplains',
+  '@drtreforbazett',
+  '@themathsorcerer',
+  '@statquest',
+  '@patrickjmt',
   '@professorleonard',
   '@theorganicchemistrytutor',
   '@organicchemistrytutor',
-  '@patrickjmt',
-  '@numberphile',
-  '@computerphile',
-  '@statquest',
+  '@tylerdewitt',
+  '@chemistnate',
+  '@melissamaribel',
+  '@periodicvideos',
+  '@nilered',
+  '@nileblue',
+  '@waynebreslyn',
+  '@bozemanscience',
+  '@amoebasisters',
+  '@scishow',
+  '@scishowspace',
+  '@scishowpsych',
+  '@minuteearth',
+  '@minutephysics',
+  '@pbsspacetime',
+  '@pbseons',
+  '@fermilab',
+  '@physicsgirl',
+  '@arvinash',
+  '@eugenekhutoryansky',
+  '@thescienceasylum',
+  '@upandatom',
+  '@lookingglassuniverse',
+  '@drphysicsa',
+  '@domainofscience',
+  '@theroyalinstitution',
+  '@itsokaytobesmart',
+  '@veritasium',
+  '@kurzgesagt',
+  '@smartereveryday',
+  '@welchlabs',
+  '@pbsinfiniteseries',
+  '@drbecky',
+  '@nasagoddard',
+  '@nasa',
+  '@geographynow',
+  '@simplehistory',
+
+  /* ---- medicine and health ---- */
+  '@ninjanerd',
+  '@armandohasudungan',
+  '@osmosis',
+  '@medcram',
+  '@strongmed',
+  '@zerotofinals',
+  '@geekymedics',
+  '@drnajeeblectures',
+
+  /* ---- engineering and computer science ---- */
+  '@freecodecamp',
+  '@cs50',
   '@thecodingtrain',
   '@fireship',
   '@networkchuck',
+  '@thenewboston',
+  '@traversymedia',
+  '@programmingwithmosh',
+  '@academind',
+  '@javascriptmastery',
+  '@bradtraversy',
+  '@coreyms',
+  '@sentdex',
+  '@keithgalli',
+  '@techwithtim',
+  '@neetcode',
+  '@takeuforward',
+  '@striver',
+  '@striver_79',
+  '@abdul_bari',
+  '@mycodeschool',
+  '@jennyslectures',
+  '@nesoacademy',
+  '@gatesmashers',
+  '@knowledgegate',
+  '@education4u',
+  '@5minutesengineering',
+  '@lastmomenttuitions',
+  '@lastmomenttutorials',
+  '@tutorialspoint',
+  '@telusko',
+  '@programmingknowledge',
+  '@simplilearn',
+  '@edureka',
+  '@intellipaat',
+  '@greatlearning',
+  '@scaler',
+  '@chaiaurcode',
+  '@hiteshchoudhary',
+  '@hiteshcodelab',
+  '@piyushgargdev',
+  '@akshaymarch7',
+  '@namastedev',
+  '@sheryians',
+  '@codewithharry',
+  '@apnacollege',
+  '@lovebabbar',
+  '@gauravsen',
+  '@allaboutelectronics',
+  '@theengineeringmindset',
+  '@realengineering',
+  '@googledevelopers',
+  '@androiddevelopers',
+  '@googlecloudtech',
+  '@microsoftdeveloper',
+  '@awsdevelopers',
+  '@python',
+  '@nodejs',
+  '@reactjs',
+  '@vuejs',
+  '@flutterdev',
+  '@firebase',
+  '@github',
   '@joshstarmer',
-  '@mathologer',
-  '@welchlabs',
-  '@smartereveryday',
-  '@minutephysics',
-  '@pbsinfiniteseries',
-  '@openstax',
+
+  /* ---- Indian school, JEE, NEET and competitive exams ---- */
+  '@physicswallah',
+  '@pw-jeewallah',
+  '@pw-neetwallah',
+  '@pw-foundation',
+  '@pwskills',
+  '@pwonlyias',
+  '@physicsgalaxy',
+  '@eduniti',
+  '@mohittyagi',
+  '@drgajendrapurohit',
+  '@nehaagrawal',
+  '@apnikaksha',
+  '@esaral',
+  '@mathongo',
+  '@seeppahuja',
+  '@garimagoel',
+  '@anandmani',
+  '@vedantu',
+  '@vedantujee',
+  '@vedantuneet',
+  '@vedantumath',
+  '@vedantuclass910',
+  '@vedantu9_10',
+  '@vedantutelugu',
+  '@vedantutamil',
+  '@vedantumalayalam',
+  '@vedantukannada',
+  '@unacademy',
+  '@unacademyjee',
+  '@unacademyneet',
+  '@unacademyupsc',
+  '@unacademygate',
+  '@unacademyca',
+  '@allencareerinstitute',
+  '@aakashinstitute',
+  '@aakashbyjus',
+  '@byjus',
+  '@byjusclasses',
+  '@toppr',
+  '@doubtnut',
+  '@magnetbrains',
+  '@magnetbrainseducation',
+  '@infinitylearn',
+  '@infinitylearn_neet',
+  '@nexttoppers',
+  '@shobhitnirwan',
+  '@digrajsinghrajput',
+  '@dearsir',
+  '@englishconnection',
+  '@rajatarora',
+
+  /* ---- UPSC, state exams and general studies ---- */
+  '@studyiqeducation',
+  '@drishtiias',
+  '@drishtiiasvideos',
+  '@visionias',
+  '@rauias',
+  '@sleepyclasses',
+  '@vajiramias',
+  '@insightsias',
+  '@iasbaba',
+  '@clearias',
+  '@mrunal',
+  '@sudarshangurjar',
+  '@adda247',
+  '@wifistudy',
+  '@exampur',
+  '@careerwill',
+  '@gaganpratap',
+  '@sscadda',
+  '@rakeshyadav',
+  '@feelfreetolearn',
+  '@careerride',
+
+  /* ---- English and languages ---- */
+  '@bbclearningenglish',
+  '@englishwithlucy',
+  '@linguamarina',
+  '@mmmenglish',
+  '@engvid',
+  '@englishclass101',
+  '@duolingo',
+  '@japanesepod101',
+  '@chineseclass101',
+  '@koreanclass101',
+  '@spanishdict',
+  '@frenchpod101',
+  '@germanpod101',
+  '@italianpod101',
+  '@russianpod101',
+  '@arabicpod101',
+  '@hindipod101',
+
+  /* ---- humanities, economics and law ---- */
+  '@economicsexplained',
+  '@marginalrevolutionuniversity',
+  '@overlysarcasticproductions',
+  '@historiacivilis',
+  '@kingsandgenerals',
+  '@extracredits',
+  '@philosophytube',
+  '@finologylegal',
+  '@lawsikho',
+
+  /* ---- test prep ---- */
+  '@theprincetonreview',
+  '@gmatclub',
+  '@manhattanprep',
+  '@magoosh',
 ]);
 
 export const STUDY_DEFAULTS = Object.freeze({
@@ -100,15 +351,21 @@ export function normalizeChannels(raw, limit = STUDY_CHANNEL_LIMIT) {
 export function normalizeStudy(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const floor = Number(src.floorMin);
-  const channels = normalizeChannels(
-    Array.isArray(src.channels) && src.channels.length ? src.channels : STUDY_CHANNELS,
-  );
+  const stored = Array.isArray(src.channels) ? src.channels : [];
+  const listVersion = Number(src.listVersion) || 0;
+  /* One-time growth: a list saved before this build is merged with the shipped
+     list once. After that the stored version wins and removals stick. */
+  const seed = listVersion >= STUDY_LIST_VERSION
+    ? (stored.length ? stored : STUDY_CHANNELS)
+    : [...STUDY_CHANNELS, ...stored];
+  const channels = normalizeChannels(seed);
   return {
     youtube: src.youtube === true,
     floorMin: Number.isFinite(floor)
       ? Math.max(STUDY_FLOOR_MIN, Math.min(STUDY_FLOOR_MAX, Math.round(floor)))
       : STUDY_FLOOR_MIN,
     channels,
+    listVersion: STUDY_LIST_VERSION,
   };
 }
 
@@ -134,28 +391,41 @@ export function removeStudyChannel(channels, raw) {
  * What to do with a YouTube page.
  *
  *   block  → leave now (a Short)
- *   gate   → cover the player; the channel is not study
- *   filter → keep the page, hide rows that are not study
+ *   gate   → cover the player; the video is not study
+ *   filter → keep the page, hide the shelves a search cannot vouch for
  *   browse → a feed or channel page; hide the shelves
  *   allow  → leave the page alone
  *
- * `durationSec` is 0 when unknown, and unknown always allows.
+ * A watch page is study when its channel is on the list **or** YouTube labels
+ * it `Education`, as long as it clears the floor. Both keys are absent on
+ * purpose: an unknown channel and an unknown category fail open, so a page
+ * that cannot be read is never accused of being a distraction.
+ *
+ * `durationSec` is 0 when unknown, and unknown clears the floor.
  */
-export function studyVerdict({ pathname = '/', channel = '', channels = [], durationSec = 0, floorMin = STUDY_FLOOR_MIN } = {}) {
+export function studyVerdict({
+  pathname = '/',
+  channel = '',
+  channels = [],
+  category = '',
+  durationSec = 0,
+  floorMin = STUDY_FLOOR_MIN,
+} = {}) {
   const path = String(pathname || '/');
   if (/^\/shorts(?:\/|$)/.test(path) || /^\/clip(?:\/|$)/.test(path)) {
     return { action: 'block', reason: 'shorts' };
   }
   const floor = Math.max(STUDY_FLOOR_MIN, Math.min(STUDY_FLOOR_MAX, Number(floorMin) || STUDY_FLOOR_MIN)) * 60;
   const allowed = isStudyChannel(channel, channels);
+  const labelled = String(category || '').trim().toLowerCase() === STUDY_CATEGORY.toLowerCase();
+  const longEnough = !(Number(durationSec) > 0) || Number(durationSec) >= floor;
 
   if (/^\/watch(?:\/|$)/.test(path) || /^\/live(?:\/|$)/.test(path)) {
-    if (!channel) return { action: 'allow', reason: 'unknown-channel' };
-    if (!allowed) return { action: 'gate', reason: 'channel' };
-    if (Number(durationSec) > 0 && Number(durationSec) < floor) {
-      return { action: 'gate', reason: 'short' };
-    }
-    return { action: 'allow', reason: 'study' };
+    if (!longEnough) return { action: 'gate', reason: 'short' };
+    if (allowed) return { action: 'allow', reason: 'study' };
+    if (labelled) return { action: 'allow', reason: 'category' };
+    if (!channel && !category) return { action: 'allow', reason: 'unknown-channel' };
+    return { action: 'gate', reason: channel ? 'channel' : 'category' };
   }
 
   if (/^\/results(?:\/|$)/.test(path)) return { action: 'filter', reason: 'search' };

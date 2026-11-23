@@ -15,9 +15,9 @@ import { closeSheet, openSheet, hint, goalMeter, updateGoalMeter } from '../ui.j
 import { openShareSheet } from '../share.js';
 import {
   isNative, pushBlockingWindows, strictStatus, startStrictMode, stopStrictMode,
-  refreshStrict, launchApp,
+  refreshStrict, launchApp, openStudyYouTube,
 } from '../native.js';
-import { holdRepeat, slideThumb, haptic, reducedMotion } from '../motion.js';
+import { holdRepeat, haptic, reducedMotion } from '../motion.js';
 import { sessionSound } from '../sound.js';
 import { taskAddForm } from '../tasks.js';
 
@@ -43,6 +43,7 @@ let kioskOwner = false;
 const Session = {
   phase: 'idle',                 // idle | armed | running | paused | break | done | aborted
   cfg: null,                     // {min, taskIds, rounds, mode: 'timer'|'stop'}
+  groupId: '',                   // one id across every round of one session
   startedAt: 0,
   plannedEnd: 0,
   roundIdx: 1,
@@ -61,7 +62,8 @@ function snapshot() {
   if (!['armed', 'running', 'paused', 'break'].includes(Session.phase)) return;
   Store.set((s) => {
     s.session = {
-      phase: Session.phase, cfg: Session.cfg, startedAt: Session.startedAt,
+      id: currentSessId, phase: Session.phase, cfg: Session.cfg, groupId: Session.groupId,
+      startedAt: Session.startedAt,
       plannedEnd: Session.plannedEnd, roundIdx: Session.roundIdx, breakKind: Session.breakKind,
       watchStart: Session.watchStart, savedMs: Session.savedMs,
       pauseCount: Session.pauseCount, pausedAt: Session.pausedAt, lastSnapAt: Date.now(),
@@ -80,12 +82,77 @@ function clearSnapshot() {
   pushBlockingWindows();
 }
 
+/* ---------- the room ----------
+   A timed strict session is a room: the phone is pinned to Lockin, there is
+   no pause, and the only door is the finish control. Leaving by any other
+   path — an early finish, a crash, a reboot — costs the whole session, not
+   just the round in progress. A stopwatch is exempt: it has no planned end,
+   so it is never a room. */
+
+const isRoom = () => Boolean(
+  Session.cfg?.strict && Session.cfg?.mode !== 'stop' && Number(Session.cfg?.min) > 0,
+);
+
+/* True once this JS process has looked at what the last one left behind. A
+   reload is a new process, so a room never survives one. */
+let bootChecked = false;
+
+/** Remove every round of this room and leave one honest `voided` row. */
+function voidRoom() {
+  const group = Session.groupId;
+  const id = currentSessId || uid('ss');
+  const start = Number(Session.startedAt) || Number(Session.watchStart) || Date.now();
+  Store.set((s) => {
+    if (group) s.sessions = s.sessions.filter((row) => row.group !== group);
+    s.sessions.push({
+      id,
+      group,
+      day: sessionDay(start),
+      taskIds: Session.cfg?.taskIds || [],
+      start,
+      end: Date.now(),
+      secs: 0,
+      kind: 'focus',
+      completed: false,
+      aborted: true,
+      voided: true,
+    });
+  });
+}
+
+/**
+ * A fresh process that finds a room snapshot did not end it through the
+ * finish control. The app cannot prove who ended it, so the session is
+ * written as voided instead of resumed or awarded.
+ */
+function reconcileRoom() {
+  const snap = Store.state.session;
+  if (!snap || !snap.cfg?.strict || snap.cfg?.mode === 'stop') return false;
+  if (!['running', 'paused', 'break'].includes(snap.phase)) return false;
+
+  Session.cfg = snap.cfg;
+  Session.groupId = snap.groupId || '';
+  Session.startedAt = snap.startedAt;
+  Session.watchStart = snap.watchStart || snap.startedAt;
+  currentSessId = snap.id || '';
+  voidRoom();
+  clearSnapshot();
+  stopStrictMode('void');
+  Session.lastDone = {
+    done: false, voided: true, mins: 0, secs: 0,
+    today: Store.focusMinutesOn(todayKey()), goal: Store.goalToday(),
+  };
+  Session.phase = 'aborted';
+  return true;
+}
+
 export function resumeFromSnapshot() {
   const snap = Store.state.session;
   if (!snap) return;
   if (!['armed', 'running', 'paused', 'break'].includes(snap.phase)) return;
   Session.phase = snap.phase;
   Session.cfg = snap.cfg;
+  Session.groupId = snap.groupId || '';
   Session.startedAt = snap.startedAt;
   Session.plannedEnd = snap.plannedEnd;
   Session.roundIdx = snap.roundIdx || 1;
@@ -138,7 +205,7 @@ async function armKiosk() {
   try {
     const st = await strictStatus();
     const packages = st?.packages || [];
-    const res = await startStrictMode({ packages, until: kioskUntil() });
+    const res = await startStrictMode({ packages, until: kioskUntil(), room: isRoom() });
     if (!res) return;
     kioskArmed = true;
     kioskOwner = Boolean(res.deviceOwner);
@@ -151,12 +218,12 @@ async function armKiosk() {
   }
 }
 
-function releaseKiosk() {
+function releaseKiosk(reason = 'finish') {
   const wasArmed = kioskArmed;
   kioskArmed = false;
   kioskApps = [];
   kioskOwner = false;
-  if (wasArmed) stopStrictMode();
+  if (wasArmed) stopStrictMode(reason);
 }
 
 async function openAllowed(app) {
@@ -271,6 +338,7 @@ document.addEventListener('visibilitychange', () => {
 
 function begin() {
   currentSessId = uid('ss');
+  Session.groupId = currentSessId;
   sessionOwner = true;
   Session.phase = 'running';
   Session.startedAt = Date.now();
@@ -417,6 +485,7 @@ function completeRound() {
   const id = currentSessId;
   Store.set((s) => s.sessions.push({
     id,
+    group: Session.groupId,
     day: sessionDay(Session.startedAt),
     taskIds: Session.cfg.taskIds || [],
     start: Session.startedAt,
@@ -450,6 +519,7 @@ function recordEarlyEnd(taskIds, start) {
   const id = currentSessId;
   Store.set((s) => s.sessions.push({
     id,
+    group: Session.groupId,
     day: sessionDay(start),
     taskIds: taskIds || [],
     start,
@@ -494,6 +564,32 @@ function finish(finished, opts = {}) {
   /* Claim the session before writing its record, so a tab that was mirroring
      does not look like an impostor mid-finish and the owner steps aside. */
   if (['running', 'paused', 'break'].includes(Session.phase)) snapshot();
+
+  /* A room has one door. Every other way out — an early finish, an ended
+     break, a force stop — voids the whole session, not just the round. The
+     free accident window is still a discard: nothing is written either way. */
+  if (isRoom() && !finished) {
+    clearInterval(timer);
+    timer = null;
+    releaseAll();
+    if (!opts.discard) voidRoom();
+    Session.lastDone = {
+      done: false,
+      voided: !opts.discard,
+      discarded: !!opts.discard,
+      mins: 0,
+      secs: 0,
+      today: Store.focusMinutesOn(todayKey()),
+      goal: Store.goalToday(),
+    };
+    Session.phase = 'aborted';
+    Session.pausedAt = 0;
+    clearSnapshot();
+    releaseKiosk('void');
+    renderHost();
+    return;
+  }
+
   const stopMode = Session.cfg?.mode === 'stop';
   const secs = stopMode ? stopSeconds() : null;
   const outcome = sessionEnd({
@@ -509,7 +605,6 @@ function finish(finished, opts = {}) {
     minPerRound: Session.cfg?.min,
     roundIdx: Session.roundIdx,
   });
-  releaseKiosk();
   clearInterval(timer);
   timer = null;
   releaseAll();
@@ -518,6 +613,7 @@ function finish(finished, opts = {}) {
   if (outcome.writeRecord) {
     Store.set((s) => s.sessions.push({
       id: currentSessId,
+      group: Session.groupId,
       day: sessionDay(Session.watchStart),
       taskIds: Session.cfg.taskIds || [],
       start: Session.watchStart,
@@ -541,6 +637,7 @@ function finish(finished, opts = {}) {
   Session.phase = finished ? 'done' : 'aborted';
   Session.pausedAt = 0;
   clearSnapshot();
+  releaseKiosk(finished ? 'finish' : 'void');
   if (!outcome.discarded) sessionSound.end();
   if (finished) notify('Session done. Minutes banked.');
   renderHost();
@@ -861,7 +958,7 @@ function setupScreen() {
   /* ---------- strict ---------- */
 
   const strictNote = el('span', {}, isNative
-    ? 'Blocks every app except the ones you allow.'
+    ? 'A timed strict session is a room: no pause, and leaving early counts 0.'
     : 'Android app only.');
   const strictSwitch = el('button', {
     class: 'switch', type: 'button', role: 'switch',
@@ -874,7 +971,8 @@ function setupScreen() {
       strictSwitch.setAttribute('aria-checked', String(strictOn));
       strictRow.classList.toggle('is-on', strictOn);
       Store.set((s) => { s.settings.strictMode = strictOn; });
-      if (strictOn) hint('Strict: distractions blocked for the session');
+      startLabel.textContent = startText();
+      if (strictOn) hint('Room: no pause, and leaving early counts 0');
     },
   });
   const strictRow = el('div', { class: `strict-row${strictOn ? ' is-on' : ''}` },
@@ -891,19 +989,34 @@ function setupScreen() {
     strictStatus().then((st) => {
       if (!st) return;
       if (st.deviceOwner) {
-        strictNote.textContent = 'Hard lock · no leaving, no uninstalling.';
+        strictNote.textContent = 'Room · hard lock, no leaving, no uninstalling.';
       } else {
-        strictNote.textContent = 'Blocks apps. Set up hard lock in Phone for no escape.';
+        strictNote.textContent = 'Limited room · pinning, not a lock.';
       }
       if (strictOn && !st.deviceOwner) strictNote.classList.add('is-warn');
     }).catch(() => {});
   }
 
+  /* Study-only YouTube is one tap from the session that uses it: the phone's
+     own gated YouTube, not the YouTube app the app cannot inspect. */
+  const studyRow = isNative && Store.state.settings.study?.youtube === true
+    ? el('button', {
+      class: 'study-link', type: 'button',
+      onclick: () => { openStudyYouTube(); },
+    },
+    el('span', { class: 'study-link-icon', innerHTML: svg('book', 17) }),
+    el('span', { class: 'study-link-txt' },
+      el('b', {}, 'Study YouTube'),
+      el('span', {}, 'Allowlisted channels, no Shorts'),
+    ),
+    svg('chevR', 16))
+    : null;
+
   /* ---------- tasks ---------- */
 
-  /* The tasks are the screen's second job, so they are on the screen: a
-     collapsed "Attach" row hid the only content that fills the space under
-     the length control. */
+  /* Tasks are the screen's second job, but they are not the first decision.
+     The quiet row opens them; the session stays one length and one Start. */
+  let tasksOpen = false;
   const taskChips = el('div', { class: 'chips task-pick' }, tasksToday.map((t) => {
     const chip = el('button', {
       class: 'chip', type: 'button', 'aria-pressed': 'false',
@@ -915,7 +1028,7 @@ function setupScreen() {
     return chip;
   }));
 
-  const tasksBlock = el('div', { class: 'focus-tasks' },
+  const tasksBlock = el('div', { class: 'focus-tasks', hidden: true },
     el('p', { class: 'focus-tasks-head' }, tasksToday.length
       ? `${tasksToday.length} task${tasksToday.length === 1 ? '' : 's'} today`
       : 'No tasks today'),
@@ -926,48 +1039,69 @@ function setupScreen() {
     }),
   );
 
-  /* ---------- mode + start ---------- */
+  /* ---------- quiet row + start ---------- */
 
-  const modeBtns = [
-    ['timer', 'Timer'],
-    ['pomo', 'Pomodoro'],
-    ['stop', 'Stopwatch'],
-  ];
-  const modeSeg = el('div', { class: 'mode-seg', role: 'group', 'aria-label': 'Session mode' },
-    modeBtns.map(([id, label]) => el('button', {
-      class: `mode-seg-btn${(mode === 'stop' ? id === 'stop' : id === (pomo ? 'pomo' : 'timer')) ? ' is-on' : ''}`,
-      type: 'button',
-      dataset: { mode: id },
-      'aria-pressed': String(mode === 'stop' ? id === 'stop' : id === (pomo ? 'pomo' : 'timer')),
-      onclick: () => {
-        const wasPomo = pomo;
-        mode = id === 'stop' ? 'stop' : 'timer';
-        pomo = id === 'pomo';
-        /* Each mode keeps its own length: leaving a Pomodoro does not leave its
-           50-minute round behind in the plain timer. */
-        if (pomo !== wasPomo) selectMin(pomo ? pomoMin : timerMin);
-        paintMode();
-        paintProjection();
-      },
-    }, label)));
+  /* One row for the choices that are not the default: Pomodoro, Stopwatch,
+     Strict, Tasks. Each is a toggle, and choosing one reveals only its own
+     control. The default screen is length, presets and Start. */
+  const quiet = (label, on, run) => {
+    const b = el('button', {
+      class: 'focus-quiet-btn', type: 'button',
+      'aria-pressed': String(on()),
+      onclick: () => { run(); paintMode(); paintProjection(); },
+    }, label);
+    return b;
+  };
+
+  const pomoBtn = quiet('Pomodoro', () => pomo && mode !== 'stop', () => {
+    const wasPomo = pomo;
+    mode = 'timer';
+    pomo = !wasPomo;
+    if (pomo !== wasPomo) selectMin(pomo ? pomoMin : timerMin);
+  });
+  const stopBtn = quiet('Stopwatch', () => mode === 'stop', () => {
+    const wasStop = mode === 'stop';
+    mode = wasStop ? 'timer' : 'stop';
+    if (wasStop) selectMin(pomo ? pomoMin : timerMin);
+  });
+  const strictBtn = quiet('Strict', () => strictOn, () => {
+    if (!isNative) { hint('Strict mode runs in the Android app.'); return; }
+    strictOn = !strictOn;
+    strictSwitch.setAttribute('aria-checked', String(strictOn));
+    strictRow.classList.toggle('is-on', strictOn);
+    Store.set((s) => { s.settings.strictMode = strictOn; });
+    startLabel.textContent = startText();
+  });
+  const tasksBtn = quiet('Tasks', () => tasksOpen, () => {
+    tasksOpen = !tasksOpen;
+    tasksBlock.hidden = !tasksOpen;
+  });
+  if (tasksToday.length) {
+    tasksBtn.append(el('span', { class: 'focus-quiet-n' }, String(tasksToday.length)));
+  }
+
+  const quietRow = el('div', { class: 'focus-quiet', role: 'group', 'aria-label': 'Session options' },
+    pomoBtn,
+    el('span', { class: 'focus-quiet-dot', 'aria-hidden': 'true' }, '·'),
+    stopBtn,
+    el('span', { class: 'focus-quiet-dot', 'aria-hidden': 'true' }, '·'),
+    strictBtn,
+    el('span', { class: 'focus-quiet-dot', 'aria-hidden': 'true' }, '·'),
+    tasksBtn,
+  );
 
   function startText() {
     if (mode === 'stop') return 'Start stopwatch';
+    if (strictOn) return pomo ? `Enter room · ${cycles} × ${min} min` : `Enter room · ${min} min`;
     if (pomo) return `Start ${cycles} × ${min} min`;
     return `Start ${min} minute${min === 1 ? '' : 's'}`;
   }
 
-  /* The thumb is a child of the segment, so index the buttons by their own
-     mode instead of by position in `children`. */
-  const activeMode = () => (mode === 'stop' ? 'stop' : (pomo ? 'pomo' : 'timer'));
-
   function paintMode() {
-    const on = activeMode();
-    modeSeg.querySelectorAll('[data-mode]').forEach((b) => {
-      const selected = b.dataset.mode === on;
-      b.classList.toggle('is-on', selected);
-      b.setAttribute('aria-pressed', String(selected));
-    });
+    pomoBtn.setAttribute('aria-pressed', String(pomo && mode !== 'stop'));
+    stopBtn.setAttribute('aria-pressed', String(mode === 'stop'));
+    strictBtn.setAttribute('aria-pressed', String(strictOn));
+    tasksBtn.setAttribute('aria-pressed', String(tasksOpen));
     /* A stopwatch has no length to choose; hide the whole control instead of
        leaving an empty dial. */
     const isPomo = pomo && mode !== 'stop';
@@ -977,7 +1111,6 @@ function setupScreen() {
     pomoLenRow.hidden = !isPomo;
     section.classList.toggle('is-stop', mode === 'stop');
     startLabel.textContent = startText();
-    slideThumb(modeSeg);
   }
 
   function rememberLast() {
@@ -1029,9 +1162,10 @@ function setupScreen() {
   const section = el('section', { class: 'study' },
     head,
     meta,
-    modeSeg,
     lengthCard,
+    quietRow,
     ...(isNative ? [strictRow] : []),
+    ...(studyRow ? [studyRow] : []),
     tasksBlock,
     el('div', { class: 'study-foot' }, startBtn),
   );
@@ -1044,7 +1178,7 @@ function setupScreen() {
      start a second session and the back gesture never lands on a link that
      starts again. Then begin once this screen is actually mounted. */
   if (q.get('auto') === '1') {
-    history.replaceState(null, '', `#/focus?mode=${activeMode()}`);
+    history.replaceState(null, '', `#/focus?mode=${mode === 'stop' ? 'stop' : (pomo ? 'pomo' : 'timer')}`);
     setTimeout(startFromLink, 0);
   }
 
@@ -1294,12 +1428,15 @@ function sessionCore({ label, note, clockClass = '', breathe = false, tasks = tr
 
 function quitButton() {
   const strict = Boolean(Session.cfg?.strict);
+  const room = isRoom();
   const forfeits = strict && Session.cfg?.mode !== 'stop';
   const b = el('button', {
     class: 'btn btn-subtle btn-block btn-quit',
-    'aria-label': forfeits
-      ? 'End session — hold longer to confirm; the round in progress is forfeited'
-      : 'End session — hold to confirm',
+    'aria-label': room
+      ? 'End session — hold to confirm; this voids the whole session'
+      : forfeits
+        ? 'End session — hold longer to confirm; the round in progress is forfeited'
+        : 'End session — hold to confirm',
     onpointerdown: startQuitHold,
     onkeydown: (ev) => {
       if (ev.key !== ' ' && ev.key !== 'Enter') return;
@@ -1312,26 +1449,31 @@ function quitButton() {
     onclick: (ev) => {
       if (ev.detail === 0) endConfirm(forfeits);
     },
-  }, svg('check', 15), el('span', {}, forfeits ? 'End — hold longer' : 'End — hold'));
+  }, svg('check', 15), el('span', {}, room
+    ? 'End — voids session'
+    : forfeits ? 'End — hold longer' : 'End — hold'));
   return b;
 }
 
 function endConfirm(forfeits) {
+  const room = isRoom();
   const breakNow = Session.phase === 'break';
   const free = freeNow();
   const line = free
     ? 'Nothing has been banked yet — ending now writes nothing.'
-    : breakNow
-      ? 'This ends the session. Rounds already finished stay banked.'
-      : forfeits
-        ? 'This forfeits the round in progress. Rounds already finished stay banked.'
-        : 'This ends the session. The minutes you already studied stay yours.';
-  openSheet('End the session?', (close) => [
+    : room
+      ? 'End now and this session counts 0. Every round already finished is voided too.'
+      : breakNow
+        ? 'This ends the session. Rounds already finished stay banked.'
+        : forfeits
+          ? 'This forfeits the round in progress. Rounds already finished stay banked.'
+          : 'This ends the session. The minutes you already studied stay yours.';
+  openSheet(room ? 'End the room?' : 'End the session?', (close) => [
     el('p', { class: 'muted', style: 'margin:0 4px 14px' }, line),
     el('button', {
       class: 'btn btn-primary btn-block', type: 'button',
       onclick: () => { close(); abandon(); },
-    }, svg('check', 17), 'End session'),
+    }, svg('check', 17), room ? 'End and void' : 'End session'),
   ]);
 }
 
@@ -1364,14 +1506,17 @@ function runningScreen() {
   const label = rounds > 1 ? `Focus · round ${Session.roundIdx} of ${rounds}` : 'Focus';
   const endsAt = clockLabel(Session.plannedEnd);
   if (Date.now() - Session.startedAt < 8000) armUndoPill();
+  const room = isRoom();
   const note = Session.cfg.label
     ? `${Session.cfg.label} · ends at ${endsAt}`
     : `Ends at ${endsAt} · the minutes stay yours whenever you stop`;
   return el('div', { class: 'session' },
     sessionChrome(Session.cfg.label ? 'Block' : 'Focus'),
     sessionCore({
-      label,
-      note: Session.cfg.strict ? `${note} · strict: ending forfeits this round` : note,
+      label: room ? `${label} · room` : label,
+      note: room
+        ? `${note} · room: ending early counts 0`
+        : Session.cfg.strict ? `${note} · strict: ending forfeits this round` : note,
     }),
     kioskDock(),
     el('footer', { class: 'sess-foot' },
@@ -1532,18 +1677,21 @@ function doneScreen() {
   const goal = d.goal ?? Store.goalToday();
   const canShare = goal > 0 && today >= goal;
   let line;
-  if (d.breakEnd) line = 'Break ended. Every round you finished stays banked.';
+  if (d.voided) line = 'Left before the finish. The room takes the whole session — 0 minutes.';
+  else if (d.breakEnd) line = 'Break ended. Every round you finished stays banked.';
   else if (d.forfeited) line = 'Current segment forfeited. Rounds you finished stay banked.';
   else if (d.discarded) line = 'Nothing banked. The clock reset clean.';
   else if (good) line = 'Minutes banked. The day got what you gave it.';
   else line = 'Stopped early — the minutes stay yours.';
-  const heading = d.breakEnd
-    ? 'Break ended'
-    : good
-      ? 'Session banked'
-      : d.discarded
-        ? 'Session discarded'
-        : 'Session ended';
+  const heading = d.voided
+    ? 'Session voided'
+    : d.breakEnd
+      ? 'Break ended'
+      : good
+        ? 'Session banked'
+        : d.discarded
+          ? 'Session discarded'
+          : 'Session ended';
   return el('div', { class: 'done-wrap' },
     el('div', { class: 'done-card view-anim' },
       good ? confettiBurst() : null,
@@ -1551,7 +1699,7 @@ function doneScreen() {
         heading,
         good ? ' 🎉' : ''),
       el('div', { class: `done-amount${good ? '' : ' is-warn'}` },
-        d.discarded ? '—' : `+${bankedText}`),
+        d.voided ? '0' : d.discarded ? '—' : `+${bankedText}`),
       el('div', { class: 'done-today' }, `${fmtMin(today)} focused today`),
       el('p', { class: 'done-line' }, line),
       meter,
@@ -1702,6 +1850,15 @@ function mount() {
   if (['done', 'aborted'].includes(Session.phase)) {
     Session.phase = 'idle';
     Session.lastDone = null;
+  }
+  /* The first mount after a process start reconciles a room the last process
+     left behind. A room never resumes; it is voided with its cost shown. */
+  if (!bootChecked) {
+    bootChecked = true;
+    if (reconcileRoom()) {
+      renderHost();
+      return;
+    }
   }
   resumeFromSnapshot();
   adoptForeignSession();

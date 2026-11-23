@@ -42,6 +42,7 @@ public final class BlockingStore {
     private static final String KEY_STRICT = "strict";
     private static final String KEY_STRICT_PACKAGES = "strict_packages";
     private static final String KEY_STRICT_UNTIL = "strict_until";
+    private static final String KEY_KEEP_INSTALLED = "keep_installed";
     private static final String KEY_USAGE_PRUNE = "usage_pruned_day";
     private static final String USAGE_PREFIX = "usage.";
 
@@ -324,6 +325,18 @@ public final class BlockingStore {
                 .putBoolean(KEY_STRICT, false)
                 .putLong(KEY_STRICT_UNTIL, 0L)
                 .apply();
+    }
+
+    /**
+     * The optional "Keep installed" promise. It only means anything while the
+     * app is device owner; the caller is responsible for saying so.
+     */
+    public static boolean keepInstalled(Context context) {
+        return prefs(context).getBoolean(KEY_KEEP_INSTALLED, false);
+    }
+
+    public static void writeKeepInstalled(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_KEEP_INSTALLED, on).apply();
     }
 
     /* ---------- foreground usage, per app per local day ---------- */

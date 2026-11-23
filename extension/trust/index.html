@@ -24,7 +24,7 @@
       <div class="facts">
         <div class="fact"><b>Hostname</b><span>The active tab's domain; the path only to match a short-video route or the study gate.</span></div>
         <div class="fact"><b>Time</b><span>How long that tab stays active, paused when the machine is idle.</span></div>
-        <div class="fact"><b>Study only</b><span>While switched on: the YouTube path, a channel link, and the player's duration number.</span></div>
+        <div class="fact"><b>Study only</b><span>While switched on: the YouTube path, a channel link, the player's duration number, and YouTube's Education label.</span></div>
         <div class="fact"><b>The policy</b><span>The sites you list, their allowances, the schedule and the session.</span></div>
         <div class="fact"><b>The space</b><span>If paired: the snapshot your phone publishes, and this browser's day totals.</span></div>
       </div>
@@ -46,7 +46,7 @@
 
     <section>
       <h2>Study only</h2>
-      <p>Study-only is the one script that runs on a page, and only while you switch it on. On YouTube it reads the path, the <code>href</code> of a channel link, and the player's duration number. It hides Shorts and the feed, and gates a video whose channel is not on your list or is shorter than the floor. It never reads a title, description, comment, search text or form field. If it cannot read the channel or the length, it leaves the page alone.</p>
+      <p>Study-only is the one script that runs on a page, and only while you switch it on. On YouTube it reads the path, the <code>href</code> of a channel link, the player's duration number, and YouTube's own <code>meta</code> category label. It hides Shorts and the feed, and gates a video whose channel is not on your list and that YouTube does not label Education, or that is shorter than the floor. It never reads a title, description, comment, search text or form field. If it cannot read the channel, the category and the length, it leaves the page alone.</p>
     </section>
 
     <section>

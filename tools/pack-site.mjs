@@ -48,7 +48,12 @@ function releaseNotes(markdown, version) {
   for (let i = start + 1; i < lines.length; i += 1) {
     const line = lines[i];
     if (/^##\s/.test(line)) break;
-    if (/^###\s/.test(line)) { title = clean(line.replace(/^###\s*/, '')); continue; }
+    if (/^###\s/.test(line)) {
+      /* The sheet's heading is the lead section, not whichever section happens
+         to be last: 2.0.0 has five, and "Fixed" is not the name of a release. */
+      if (!title) title = clean(line.replace(/^###\s*/, ''));
+      continue;
+    }
     if (/^-\s+/.test(line)) {
       if (current) notes.push(clean(current));
       current = line.replace(/^-\s+/, '');

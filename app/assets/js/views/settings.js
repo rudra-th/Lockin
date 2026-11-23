@@ -13,7 +13,8 @@ import { ensureAlarmPermission } from '../alarms.js';
 import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
-  openAccessibilitySettings, requestWidgetPin, scheduledAlarms,
+  openAccessibilitySettings, requestWidgetPin, scheduledAlarms, openStudyYouTube,
+  strictStatus, setKeepInstalled,
 } from '../native.js';
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
@@ -22,6 +23,10 @@ import { ensureExtKey } from '../pairing.js';
 import { spaceStatus, revokeDevice } from '../space.js';
 import { isTrial, resetTrial } from '../trial.js';
 import { RUNNING, checkForUpdate, lastCheck, showUpdateSheet } from '../update.js';
+import {
+  STUDY_CHANNELS, STUDY_FLOOR_MIN, STUDY_FLOOR_MAX, addStudyChannel, removeStudyChannel,
+  normalizeStudy, studySummary,
+} from '../../../shared/core/study.js';
 
 export function initSettings(Router) {
   Router.register('/settings', { mount, unmount });
@@ -251,6 +256,129 @@ function deviceBasicsCard() {
   );
 }
 
+function studyOnlyCard() {
+  /* Normalised on read: a settings object restored from an older cloud copy
+     may predate the key entirely, and a blank screen is a worse answer than
+     the shipped defaults. */
+  const study = () => normalizeStudy(Store.state.settings.study);
+  const channels = el('span', { class: 'tiny' });
+  const open = isNative
+    ? el('button', {
+      class: 'btn btn-primary btn-block', type: 'button', style: 'margin-top:10px',
+      onclick: () => openStudyYouTube(),
+    }, svg('play', 16), 'Open study YouTube')
+    : null;
+  const paint = () => {
+    const s = study();
+    const n = s.channels.length;
+    channels.textContent = `${n} channel${n === 1 ? '' : 's'}`;
+    if (open) open.hidden = s.youtube !== true;
+  };
+
+  const card = el('div', { class: 'card' },
+    el('h2', {}, 'Study only'),
+    el('p', { class: 'tiny', style: 'margin:0 0 12px' },
+      'YouTube becomes a library. Shorts, the feed and comments are hidden; a video opens when its channel is on the list or YouTube labels it Education, and it is long enough.'),
+    setrow('Study-only YouTube',
+      'Your list, plus YouTube’s Education label.',
+      toggle(() => study().youtube === true, () => {
+        Store.set((st) => {
+          st.settings.study = normalizeStudy({ ...st.settings.study, youtube: study().youtube !== true });
+        });
+        paint();
+      })),
+    setrow('Long-form floor',
+      'A shorter video is gated even on a listed channel.',
+      stepper(
+        () => study().floorMin,
+        (v) => {
+          Store.set((st) => {
+            st.settings.study = normalizeStudy({ ...st.settings.study, floorMin: v });
+          });
+          paint();
+        },
+        { lo: STUDY_FLOOR_MIN, hi: STUDY_FLOOR_MAX, step: 1, suffix: 'm' })),
+    el('button', {
+      class: 'btn btn-subtle btn-block', type: 'button', style: 'margin-top:10px',
+      onclick: () => openStudyListSheet(paint),
+    }, svg('book', 16), channels),
+  );
+  paint();
+  if (open) card.append(open);
+  return card;
+}
+
+function openStudyListSheet(paintCard) {
+  const input = el('input', {
+    class: 'inp', type: 'text', placeholder: '@channel or a channel link',
+    autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Channel to allow',
+  });
+  const list = el('div', { class: 'study-sheet-list' });
+  const count = el('p', { class: 'tiny', style: 'margin:12px 0 4px' });
+
+  const paint = () => {
+    const study = normalizeStudy(Store.state.settings.study);
+    count.textContent = studySummary(study);
+    list.replaceChildren(...study.channels.map((key) => el('div', { class: 'study-sheet-row' },
+      el('span', {}, key),
+      el('button', {
+        class: 'iconbtn', type: 'button', 'aria-label': `Remove ${key}`,
+        onclick: () => {
+          Store.set((st) => {
+            st.settings.study = normalizeStudy({
+              ...st.settings.study,
+              channels: removeStudyChannel(normalizeStudy(st.settings.study).channels, key),
+            });
+          });
+          paint();
+          paintCard();
+        },
+      }, el('span', { class: 'btn-ico', innerHTML: svg('x', 14) })),
+    )));
+  };
+
+  const add = () => {
+    const current = normalizeStudy(Store.state.settings.study).channels;
+    const next = addStudyChannel(current, input.value);
+    if (next.length === current.length) {
+      hint('That channel is already on the list, or is not a channel link.');
+      input.focus();
+      return;
+    }
+    Store.set((st) => {
+      st.settings.study = normalizeStudy({ ...st.settings.study, channels: next });
+    });
+    input.value = '';
+    paint();
+    paintCard();
+  };
+
+  paint();
+  openSheet('Study list', (close) => [
+    el('p', { class: 'sheet-lede' },
+      'A video is study when its channel is on this list or YouTube labels it Education. The label is set by the creator. Search stays, so a lecture can still be found.'),
+    el('div', { class: 'study-sheet-add' }, input, el('button', {
+      class: 'btn btn-quiet', type: 'button', onclick: add,
+    }, 'Add')),
+    count,
+    list,
+    el('button', {
+      class: 'btn btn-subtle btn-block', type: 'button', style: 'margin-top:12px',
+      onclick: () => {
+        Store.set((st) => {
+          st.settings.study = normalizeStudy({ ...st.settings.study, channels: STUDY_CHANNELS });
+        });
+        paint();
+        paintCard();
+      },
+    }, 'Restore the shipped list'),
+    el('button', {
+      class: 'btn btn-primary btn-block', type: 'button', style: 'margin-top:8px',
+      onclick: close,
+    }, 'Done'),
+  ]);
+}
+
 function alarmsCard() {
   const s = Store.state.settings;
 
@@ -446,6 +574,71 @@ function webDeviceCard() {
         onclick: () => Router.go('/control'),
       }, svg('shield', 16), 'See what Control unlocks'),
     ),
+  );
+}
+
+/* The only honest anti-uninstall Android offers an ordinary app: a device
+   owner can block its own removal. Without that role, nothing is blocked and
+   the card says so instead of pretending. */
+function keepInstalledCard() {
+  if (!isNative) return null;
+
+  let on = false;
+  let owner = false;
+  const sw = el('button', {
+    class: 'switch', type: 'button', role: 'switch',
+    'aria-checked': 'false', 'aria-disabled': 'true', 'aria-label': 'Keep installed',
+  });
+  const note = el('p', { class: 'tiny', style: 'margin:8px 0 0' });
+  const setupBtn = el('button', {
+    class: 'btn btn-subtle btn-block', type: 'button', style: 'margin-top:10px',
+    onclick: () => Router.go('/control'),
+  }, svg('shield', 16), 'Set up device owner');
+
+  const paint = () => {
+    sw.setAttribute('aria-checked', String(on));
+    sw.setAttribute('aria-disabled', String(!owner));
+    setupBtn.hidden = owner;
+    note.textContent = owner
+      ? 'Removing Lockin stays blocked until you turn this off.'
+      : 'Android only lets a device owner block uninstall.';
+  };
+
+  const refresh = async () => {
+    const st = await strictStatus();
+    if (!st) return;
+    owner = Boolean(st.deviceOwner);
+    on = Boolean(st.keepInstalled);
+    paint();
+  };
+
+  sw.onclick = async () => {
+    const st = await strictStatus();
+    owner = Boolean(st?.deviceOwner);
+    if (!owner) {
+      hint('Android only lets a device owner block uninstall.');
+      paint();
+      return;
+    }
+    const res = await setKeepInstalled(!on);
+    if (!res || res.refused) {
+      on = false;
+      hint('Android refused the change. Nothing was blocked.');
+    } else {
+      on = Boolean(res.keepInstalled);
+    }
+    paint();
+  };
+
+  setTimeout(refresh, 0);
+
+  return el('div', { class: 'card' },
+    el('h2', {}, 'Keep installed'),
+    setrow('Keep installed',
+      'Stops the uninstall button while Lockin is on this phone.',
+      sw),
+    note,
+    setupBtn,
   );
 }
 
@@ -975,10 +1168,10 @@ function hub() {
 
 function sectionScreen(meta) {
   const cards = {
-    study: [targetCard(), addFocusCard(), pomoCard(), alarmsCard()],
+    study: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), alarmsCard()],
     device: [
       deviceBasicsCard(),
-      ...(isNative ? [nativeCard(), deviceCard()] : [webDeviceCard()]),
+      ...(isNative ? [nativeCard(), deviceCard(), keepInstalledCard()] : [webDeviceCard()]),
     ],
     account: [accountCard()],
     data: [dataCard()],

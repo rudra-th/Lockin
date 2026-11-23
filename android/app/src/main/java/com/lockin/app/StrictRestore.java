@@ -39,6 +39,37 @@ final class StrictRestore {
         return strict && now < until;
     }
 
+    /**
+     * A reboot ended a room before its finish control. Say exactly what that
+     * costs instead of letting the session disappear without a word.
+     */
+    static void notifyVoided(Context ctx) {
+        NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
+        if (!manager.areNotificationsEnabled()) return;
+        createChannel(ctx);
+
+        Intent open = new Intent(ctx, MainActivity.class)
+                .putExtra("openRoute", "/focus")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent tap = PendingIntent.getActivity(
+                ctx, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_lockin)
+                .setColor(0xFFC6F24E)
+                .setContentTitle("Room ended")
+                .setContentText("The phone restarted, so that session counts 0.")
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setContentIntent(tap);
+        try {
+            manager.notify(NOTICE_ID, builder.build());
+        } catch (SecurityException ignored) {
+            /* Notifications are off; the next launch still writes the void. */
+        }
+    }
+
     static void notify(Context ctx, long until) {
         NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
         if (!manager.areNotificationsEnabled()) return;

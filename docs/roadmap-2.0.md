@@ -216,15 +216,19 @@ spaces/{spaceId} = {
 |---|---|---|
 | Extension, off | active tab host, time | page text, input, history |
 | Extension, Quiet | the above | anything in the page |
-| Extension, Study YouTube | path, channel `href`, player duration | titles, comments, search text, input, history |
+| Extension, Study YouTube | path, channel `href`, player duration, category label | titles, comments, search text, input, history |
 | Android | foreground package name | screen text, node trees, keystrokes |
-| Android, Study YouTube WebView | path, channel `href`, player duration | titles, comments, input, other apps |
+| Android, Study YouTube WebView | path, channel `href`, player duration, category label | titles, comments, input, other apps |
 
 The trust page and `docs/privacy.md` must be updated in the same release that
 ships the content script. A feature that changes what is read cannot ship
 behind an unchanged promise.
 
 ## Phases
+
+**Shipped as one release.** 2.0.0 delivered phases 2.0.0, 2.1.0 and 2.2.0
+together: Study YouTube in the browser and on the phone, the Room, Keep
+installed and the quiet pass. 2.3.0 is the next phase.
 
 ### 2.0.0 — Study YouTube (browser + phone)
 

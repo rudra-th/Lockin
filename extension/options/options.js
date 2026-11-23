@@ -224,7 +224,7 @@ function studySection() {
   }));
 
   return section('study', 'Study only',
-    'YouTube becomes a library. Shorts, the home feed, comments and the watch-page rail are hidden; a watch page opens only when its channel is on this list. The browser reads the channel link and the video length, never the title, the comments or the page text.',
+    'YouTube becomes a library. Shorts, the home feed, comments and the watch-page rail are hidden; a watch page opens when its channel is on this list or YouTube labels it Education, and it is long enough. The browser reads the channel link, the video length and the category label, never the title, the comments or the page text.',
     h('div', { class: 'rows' },
       row({
         title: 'YouTube',

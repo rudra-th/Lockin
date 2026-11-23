@@ -1,12 +1,14 @@
 /* Lockin — study-only YouTube (content script).
  *
- * Registered by the worker only while the toggle is on. It reads three things:
- * the path, the href of a channel link, and the player's duration number. It
- * never reads a title, description, comment, search text or input.
+ * Registered by the worker only while the toggle is on. It reads four things:
+ * the path, the href of a channel link, the player's duration number, and
+ * YouTube's `meta[itemprop="genre"]` label. It never reads a title,
+ * description, comment, search text or input.
  *
  * Everything it cannot read fails open: a page whose channel link is missing
- * is left alone, and a duration that is not ready yet allows the video. The
- * gate is our own element; the shelves are hidden by the registered CSS.
+ * and whose category is not ready is left alone, and a duration that is not
+ * ready yet allows the video. The gate is our own element; the shelves are
+ * hidden by the registered CSS.
  *
  * No imports: a registered content script is a classic script. The channel
  * parser is the one small duplicate of shared/core/study.js and is covered by
@@ -75,6 +77,18 @@
     return Number.isFinite(value) && value > 0 ? value : 0;
   }
 
+  /* YouTube's own label, set by the creator. It is a meta element, not a
+     title or a description, so it is the one category read this script makes.
+     Empty means "not read yet", which fails open. */
+  function category() {
+    const meta = document.querySelector('meta[itemprop="genre"]');
+    return String(meta?.content || '').trim();
+  }
+
+  function labelledStudy(value) {
+    return String(value || '').trim().toLowerCase() === 'education';
+  }
+
   function makeButton(label, primary) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -116,13 +130,17 @@
       ? 'Too short to count'
       : reason === 'channel-page'
         ? 'This channel is not on your list'
-        : 'Not on your study list';
+        : reason === 'category'
+          ? 'Not labelled Education'
+          : 'Not on your study list';
     title.style.cssText = 'margin:0 0 12px;font:400 30px/1.1 Georgia,serif;letter-spacing:-.02em;';
 
     const body = document.createElement('p');
     body.textContent = reason === 'short'
       ? `Videos under ${config.floorMin} minutes are gated so a clip cannot become the session.`
-      : 'A video is study when its channel is on your list. Add the channel, or go back to search.';
+      : reason === 'category'
+        ? 'YouTube does not label this video Education, and its channel is not on your list.'
+        : 'A video is study when its channel is on your list or YouTube labels it Education. Add the channel in Settings → Study only, or go back to search.';
     body.style.cssText = 'margin:0 auto 22px;max-width:34ch;color:#a9adb6;';
 
     const actions = document.createElement('div');
@@ -171,17 +189,15 @@
     document.getElementById(GATE)?.remove();
   }
 
+  /* A search row cannot be read for its category before it is opened, so the
+     only row this hides is a Short. The watch page makes the real decision. */
   function hideRows() {
     const rows = document.querySelectorAll(
       'ytd-video-renderer, ytd-rich-item-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer',
     );
     for (const row of rows) {
-      const link = row.querySelector(
-        'a[href^="/@"], a[href^="/channel/"], a[href^="/c/"], a[href^="/user/"]',
-      );
-      const key = channelKey(link?.getAttribute('href'));
-      if (!key) continue;
-      const hide = !allowed(key);
+      const short = row.querySelector('a[href^="/shorts/"]');
+      const hide = Boolean(short);
       if (hide) {
         if (row.getAttribute(HIDDEN) !== '1') {
           row.setAttribute(HIDDEN, '1');
@@ -205,13 +221,14 @@
 
     if (/^\/watch(?:\/|$)/.test(path) || /^\/live(?:\/|$)/.test(path)) {
       const key = channelKey(channelHref());
-      if (!key) { clearGate(); return; }
-      if (!allowed(key)) { gate('channel', key); return; }
+      const cat = category();
+      if (!key && !cat) { clearGate(); return; }
       if (durationSec() && durationSec() < config.floorMin * 60) {
         gate('short', key);
         return;
       }
-      clearGate();
+      if (allowed(key) || labelledStudy(cat)) { clearGate(); return; }
+      gate(key ? 'channel' : 'category', key);
       return;
     }
 

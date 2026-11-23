@@ -60,12 +60,13 @@ applied as CSS. A filter cannot see what you type, what you click or what is on
 the page; if the site changes its markup it hides nothing.
 
 Study-only is the one opt-in content script. While its switch is on, the worker
-registers `study/youtube.js` for YouTube pages. It reads three values: the
-current path, the `href` of a channel link, and the player's duration number.
-It never reads a title, description, comment, search text, form field or
-history entry. If a channel link or the duration is not ready, the page is left
-alone rather than guessed at. Switching it off unregisters the script; the
-setting and the channel list stay in `lockin.ext.v2`.
+registers `study/youtube.js` for YouTube pages. It reads four values: the
+current path, the `href` of a channel link, the player's duration number, and
+YouTube's `meta[itemprop="genre"]` label. It never reads a title, description,
+comment, search text, form field or history entry. If a channel link, the
+category and the duration are all not ready, the page is left alone rather than
+guessed at. Switching it off unregisters the script; the setting and the
+channel list stay in `lockin.ext.v2`.
 
 - **Pairing code only.** It reads `public/{code}` so the panel can show the
   phone's day. The code is the only value in the request.
@@ -185,11 +186,14 @@ written from [`permissions.md`](permissions.md) before any store release.
   data. A site that renders its feed into a shadow root or an iframe the filter
   cannot reach is simply not covered, and a selector that no longer matches
   hides nothing rather than guessing.
-- Study-only is a channel list, not a classifier. A video from a channel you
-  have not added is gated even if it is educational; a video from a listed
-  channel is allowed even if it is not. A channel link or duration that cannot
-  be read fails open, and YouTube's own markup can change the gate's selectors.
-  The shipped list and the review date are in `shared/core/study.js`.
+- Study-only is a list plus YouTube's own label, not a classifier. A video from
+  a channel you have not added is allowed when YouTube labels it `Education`
+  and it clears the floor; a video from a listed channel is allowed even if the
+  label is missing. A category that is present and not `Education` gates the
+  video. The label is set by the creator, so it can be wrong or absent; an
+  unreadable channel, category or duration fails open, and YouTube's markup can
+  change the gate's selectors. The shipped list, the label and the review date
+  are in `shared/core/study.js`.
 - Study-only runs in the browser. Android cannot see inside the YouTube app
   with a package-name-only service, so during focus the Android preset blocks
   the whole YouTube app instead of claiming to filter it.

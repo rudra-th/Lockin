@@ -937,7 +937,7 @@ h1 {
 }
 
 .len {
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
@@ -1022,6 +1022,37 @@ h1 {
 .strict-txt span { display: block; margin-top: 2px; color: var(--tx-3); font-size: 12px; line-height: 1.4; }
 .strict-txt span.is-warn { color: var(--warn); }
 
+.study-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--tx-3);
+  text-align: left;
+  cursor: pointer;
+}
+
+.study-link-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--panel-2);
+  color: var(--tx-2);
+}
+
+.study-link-txt { flex: 1; min-width: 0; }
+.study-link-txt b { display: block; font-size: 14px; font-weight: 500; color: var(--tx); }
+.study-link-txt span { display: block; margin-top: 2px; color: var(--tx-3); font-size: 12px; line-height: 1.4; }
+.study-link svg:last-child { flex: none; color: var(--tx-3); }
+
 .attach-row {
   display: flex;
   align-items: center;
@@ -1086,6 +1117,44 @@ h1 {
 
 .study-foot { margin-top: auto; padding-top: 12px; }
 .study-note { font: 400 12px/1.5 var(--font-sans); color: var(--tx-3); margin: 0 0 10px; }
+
+/* One quiet row for everything that is not the default. */
+.focus-quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 14px 0 0;
+}
+
+.focus-quiet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--tx-3);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.focus-quiet-btn[aria-pressed="true"] { color: var(--acc); }
+.focus-quiet-dot { color: var(--tx-3); font-size: 12px; }
+
+.focus-quiet-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--tx-2);
+  font: 500 12px/1 var(--font-mono);
+}
 
 .mode-seg {
   display: grid;
@@ -1840,6 +1909,26 @@ h1 {
 .sheet .sheet-lede { margin-bottom: 12px; }
 .sheet .sheet-note { margin: 12px 0 0; }
 .sheet .sheet-note.warn { color: var(--warn); }
+
+.study-sheet-add { display: flex; gap: 8px; }
+.study-sheet-add .inp { flex: 1; min-width: 0; }
+.study-sheet-list {
+  display: grid;
+  max-height: 38vh;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.study-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  color: var(--tx-2);
+  font: 500 12px/1.3 var(--font-mono);
+  overflow-wrap: anywhere;
+}
 
 /* ---------- distraction groups ---------- */
 

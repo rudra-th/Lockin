@@ -149,9 +149,12 @@ window.__extAudit = async function (rootSel) {
   const TARGET = 'button, a[href], [role=button], [role=switch], input, select, textarea, label[for]';
   const small = [];
   for (const n of root.querySelectorAll(TARGET)) {
-    if (!visible(n)) continue;
+    if (!n.isConnected || !visible(n)) continue;
     n.scrollIntoView({ block: 'center', behavior: 'instant' });
     await sleep(30);
+    /* A periodic re-render can detach the node between the two reads. A
+       detached node has no box and is not a target the user can miss. */
+    if (!n.isConnected || !visible(n)) continue;
     const r = n.getBoundingClientRect();
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;

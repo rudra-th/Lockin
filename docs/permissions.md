@@ -61,19 +61,26 @@ still only measures the active tab's hostname, as before.
 ### Study only
 
 Study-only is the one opt-in JavaScript content script. While the switch is on,
-the worker registers `study/youtube.js` for `youtube.com`. It reads three
+the worker registers `study/youtube.js` for `youtube.com`. It reads four
 values: `location.pathname`, the `href` of a channel link (the owner link on a
-watch page, or the canonical link on a channel page), and `video.duration` as a
-number. It never reads a title, description, comment, search text, form field,
-keystroke or history entry.
+watch page, or the canonical link on a channel page), `video.duration` as a
+number, and YouTube's `meta[itemprop="genre"]` label. It never reads a title,
+description, comment, search text, form field, keystroke or history entry.
 
 The script hides result rows whose channel is not on your list, sends `/shorts`
 back to the home page, and shows its own gate for a watch page from an unknown
-channel or under the length floor. A missing channel link or an unready
-duration fails open. Switching the feature off unregisters the script and
+channel or under the length floor. A video from a channel you have not added is
+still allowed when YouTube labels it `Education`; the label is the creator's,
+not a Lockin classifier. A missing channel link, category and duration all
+together fails open. Switching the feature off unregisters the script and
 removes the gate; the setting and the channel list remain in `lockin.ext.v2`.
 The shipped channel list and the day it was last reviewed are in
 `shared/core/study.js`.
+
+The phone has the same rule inside the app's own WebView (`m.youtube.com`),
+with the same four reads. Android cannot inspect the YouTube app, so that
+surface is the one the app can honestly gate; the YouTube app itself is covered
+only as a whole app by the blocking rule.
 
 ### Unlocking
 

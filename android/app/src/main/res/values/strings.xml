@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Lockin</string>
     <string name="title_activity_main">Lockin</string>
+    <string name="study_youtube">Study YouTube</string>
     <string name="package_name">com.lockin.app</string>
     <string name="custom_url_scheme">com.lockin.app</string>
 

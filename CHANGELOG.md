@@ -3,6 +3,65 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 2.0.0 — 2026-11-23
+
+### Study only
+
+- **Education counts.** A video now opens when its channel is on your list
+  **or** YouTube labels it `Education`. The label is the creator's own, read
+  from `meta[itemprop="genre"]`; it is still a list plus a label, never a
+  classifier. A category that is present and not `Education` still gates. The
+  label is the fourth read, beside the path, the channel link and the duration;
+  the trust page, `docs/privacy.md` and `docs/permissions.md` say so in the
+  same release.
+- **247 channels ship, and most are Indian.** JEE, NEET, UPSC, board and
+  school channels join the international courses — Physics Wallah, Vedantu,
+  Aakash, Allen, Unacademy, ExamFear, Khan Academy India, NCERT and the rest.
+  `STUDY_LIST_VERSION` merges the new list into a stored one once, after which
+  your removals stick.
+- **Search shows everything.** Result rows are no longer hidden by channel, so
+  a lecture from an unlisted but Education-labelled channel is findable. Only
+  Shorts rows are hidden; the watch page makes the real decision.
+- **The phone has it too.** Study & focus opens an in-app WebView
+  (`m.youtube.com`) with the same rule: Shorts, the home feed and the Shorts
+  tab are gone, the four-minute floor holds, and a blocked video gets a
+  one-screen gate with the reason and a way back. The YouTube app itself
+  cannot be inspected — this is the surface the app can honestly gate.
+
+### The Room
+
+- **A timed strict session is a room.** It pins the phone to Lockin, refuses
+  to pause, and counts **0** for the whole session if you leave early, end it
+  by hand, or force stop the app. A stopwatch is never a room. The end sheet
+  says *End and void*, the running screen says *Room — no leaving*, and the
+  dialer allowlist stays.
+- **The void is visible, not silent.** A process that starts and finds a room
+  it did not finish leaves one `voided` row with the reason; history says
+  "Left before the finish" and the day total does not count it.
+
+### Keep installed
+
+- **One switch, only where Android allows it.** With device owner set, Lockin
+  blocks its own uninstall button. Every other phone sees the truth:
+  *Android only lets a device owner block uninstall*, with a link to the setup
+  guide. No fake badge. The browser cannot prevent its own removal either; the
+  trust page says so in one sentence.
+
+### Focus
+
+- **One primary action, fewer lines.** The default screen is the length, five
+  presets and Start. Pomodoro, stopwatch, strict and tasks moved to one quiet
+  row that remembers your choice. Borders go where spacing already groups;
+  the dark and `dim` themes stay, the 12 px floor stays, lime stays sparse.
+
+### Fixed
+
+- **An old cloud copy can no longer delete a setting.** Cloud sync treated
+  every key missing from an incoming settings slice as a deletion, so an older
+  device could erase `settings.study` and blank the Study & focus screen. A key
+  the incoming slice never mentions is now kept, marked dirty, and pushed on
+  the next cycle.
+
 ## 1.35.0 — 2026-11-22
 
 ### Study only

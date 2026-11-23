@@ -59,6 +59,15 @@
             android:theme="@style/AppTheme.Alarm"
             android:turnScreenOn="true" />
 
+        <!-- The phone's own Study YouTube: the only YouTube the app can gate,
+             because the accessibility service sees package names only. -->
+        <activity
+            android:name=".StudyYouTubeActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:exported="false"
+            android:label="@string/study_youtube"
+            android:theme="@style/AppTheme.Study" />
+
         <!-- The "update ready" notification resolves here so the installer is
              opened from a user tap, not from a background receiver. -->
         <activity

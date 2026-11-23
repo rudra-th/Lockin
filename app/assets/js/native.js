@@ -9,6 +9,7 @@ import { Store } from './store.js';
 import { Router } from './router.js';
 import { eventsBetween, occurrencesBetween, spanLabel, daysLabel, dateKey } from './util.js';
 import { hint } from './ui.js';
+import { normalizeStudy } from '../../shared/core/study.js';
 
 const cap = globalThis.Capacitor;
 const plugin = cap?.Plugins?.LockinNative || null;
@@ -445,6 +446,9 @@ function strictOf(st) {
     armed: Boolean(st?.armed),
     until: Number(st?.until) || 0,
     lockTask: String(st?.lockTask || 'none'),
+    keepInstalled: Boolean(st?.keepInstalled),
+    refused: Boolean(st?.refused),
+    room: roomOf(st?.room),
     packages: Array.isArray(st?.packages) ? st.packages.map(String) : [],
     apps: Array.isArray(st?.apps)
       ? st.apps.map((row) => ({
@@ -452,6 +456,17 @@ function strictOf(st) {
         label: String(row.label || row.package || ''),
       })).filter((row) => row.package)
       : [],
+  };
+}
+
+function roomOf(room) {
+  return {
+    active: Boolean(room?.active),
+    startedAt: Number(room?.startedAt) || 0,
+    deadline: Number(room?.deadline) || 0,
+    deviceOwner: Boolean(room?.deviceOwner),
+    reason: String(room?.reason || ''),
+    releasedAt: Number(room?.releasedAt) || 0,
   };
 }
 
@@ -477,23 +492,45 @@ export async function saveStrictPackages(packages) {
 /**
  * Arm the kiosk for a live session. `until` is the fail-open deadline:
  * if the web app dies, the device releases itself when it passes.
+ * `room: true` writes the device-local evidence a crash cannot erase.
  */
-export async function startStrictMode({ packages = [], until = 0 } = {}) {
+export async function startStrictMode({ packages = [], until = 0, room = false } = {}) {
   if (!isNative) return null;
   try {
     return strictOf(await plugin.startStrictMode({
       packages: [...packages],
       until: Number(until) || 0,
+      room: Boolean(room),
     }));
   } catch (_) {
     return null;
   }
 }
 
-export async function stopStrictMode() {
+export async function stopStrictMode(reason = 'finish') {
   if (!isNative) return null;
   try {
-    return strictOf(await plugin.stopStrictMode());
+    return strictOf(await plugin.stopStrictMode({ reason: String(reason || 'finish') }));
+  } catch (_) {
+    return null;
+  }
+}
+
+/** The device-local room marker, even when no session is live. */
+export async function roomStatus() {
+  if (!isNative) return null;
+  try {
+    return roomOf(await plugin.roomStatus());
+  } catch (_) {
+    return null;
+  }
+}
+
+/** The optional device-owner uninstall block. Refused without owner. */
+export async function setKeepInstalled(on) {
+  if (!isNative) return null;
+  try {
+    return strictOf(await plugin.setKeepInstalled({ on: Boolean(on) }));
   } catch (_) {
     return null;
   }
@@ -514,6 +551,26 @@ export async function launchApp(pkg) {
   if (!isNative) return false;
   try {
     await plugin.launchApp({ package: String(pkg || '') });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Open the app's own Study YouTube surface. Android cannot inspect inside the
+ * YouTube app, so this WebView is the only YouTube the app can honestly gate.
+ */
+export async function openStudyYouTube() {
+  if (!isNative) return false;
+  /* Normalised: a store restored from an older cloud copy may not carry the
+     key, and an empty list would fail closed on every channel. */
+  const study = normalizeStudy(Store.state.settings.study);
+  try {
+    await plugin.openStudyYouTube({
+      channels: Array.isArray(study.channels) ? [...study.channels] : [],
+      floorMin: Number(study.floorMin) || 4,
+    });
     return true;
   } catch (_) {
     return false;

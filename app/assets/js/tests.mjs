@@ -45,7 +45,7 @@ import {
   CEREMONY_DEFAULTS, HOLD_STEPS, DELAY_STEPS, normalizeCeremony, cleanReason, addReason, ceremonySteps,
 } from '../../shared/core/ceremony.js';
 import {
-  STUDY_CHANNELS, STUDY_FLOOR_MIN, channelKey, normalizeChannels,
+  STUDY_CHANNELS, STUDY_FLOOR_MIN, STUDY_LIST_VERSION, channelKey, normalizeChannels,
   normalizeStudy, isStudyChannel, addStudyChannel, removeStudyChannel, studyVerdict,
   studyCss, studySummary,
 } from '../../shared/core/study.js';
@@ -1359,6 +1359,31 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(next.ownerUid, 'u1');
     eq(settings.theme, 'dark'); // pure
   });
+  test('a slice from an older build never deletes a setting it predates', () => {
+    /* A focus document uploaded before Study-only existed carries no `study`
+       key. Reading that absence as a removal wiped the local value on every
+       signed-in device and left the Study screen blank. */
+    const study = { youtube: true, floorMin: 6, channels: ['@a'], listVersion: 2 };
+    const settings = { theme: 'dim', study, updatedAt: 9 };
+    const next = applySlice(settings, 'focus', { kiosk: false, updatedAt: 12 });
+    eq(next.kiosk, false);
+    eq(next.study, study);
+    eq(next.theme, 'dim');
+    eq(next.updatedAt, 12);
+  });
+  test('mergeSettings keeps a local setting an old focus slice does not carry', () => {
+    const study = { youtube: true, floorMin: 4, channels: ['@khanacademy'], listVersion: 2 };
+    const local = { study, kiosk: false, updatedAt: 10 };
+    const out = mergeSettings(local, {
+      slices: { focus: [{ kiosk: true, updatedAt: 900 }] },
+      shadow: null,
+    });
+    eq(out.settings.kiosk, true); // the cloud still wins for what it carries
+    eq(out.settings.study, study); // and cannot erase what it never knew
+    /* The kept value is dirty against the cloud, so the next push teaches it. */
+    eq(sliceOf(out.settings, 'focus').study, study);
+    eq(local.kiosk, false); // pure
+  });
   test('a slice applied back over itself changes nothing', () => {
     const settings = {
       theme: 'dim', kiosk: true, pairCode: 'code', ownerUid: 'u1', updatedAt: 3,
@@ -1383,6 +1408,16 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(out.settings.kiosk, true);
     eq(out.touched, true);
     eq(local.theme, 'dark'); // pure
+  });
+  test('a legacy settings document cannot erase a setting it predates', () => {
+    const study = { youtube: true, floorMin: 4, channels: ['@a'], listVersion: 2 };
+    const out = mergeSettings({ study, theme: 'dark' }, {
+      legacy: { theme: 'dim', updatedAt: 900 },
+      slices: {},
+      shadow: null,
+    });
+    eq(out.settings.theme, 'dim');
+    eq(out.settings.study, study);
   });
   test('once slices exist the legacy document is ignored', () => {
     const local = { theme: 'dim', kiosk: false };
@@ -2199,12 +2234,23 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(normalizeStudy(undefined).channels.length, STUDY_CHANNELS.length);
     eq(normalizeStudy({ floorMin: 1 }).floorMin, STUDY_FLOOR_MIN);
     eq(normalizeStudy({ floorMin: 99 }).floorMin, 30);
-    eq(normalizeStudy({ youtube: true, channels: ['@a'] }).channels, ['@a']);
+    eq(normalizeStudy({ youtube: true, channels: ['@a'], listVersion: STUDY_LIST_VERSION }).channels, ['@a']);
     eq(isStudyChannel('@a', ['@a']), true);
     eq(isStudyChannel('@a', ['@b']), false);
   });
 
-  test('the verdict is a list, not a classifier', () => {
+  test('an old stored list is merged with the shipped list once', () => {
+    const old = normalizeStudy({ channels: ['@mine'] });
+    eq(old.channels.includes('@mine'), true);
+    eq(old.channels.includes('@khanacademy'), true);
+    eq(old.channels.length > 1, true);
+    eq(old.listVersion, STUDY_LIST_VERSION);
+    /* once the version is stored, a removal sticks */
+    const now = normalizeStudy({ channels: ['@mine'], listVersion: STUDY_LIST_VERSION });
+    eq(now.channels, ['@mine']);
+  });
+
+  test('the verdict uses the list and the Education label', () => {
     const channels = ['@khanacademy'];
     eq(studyVerdict({ pathname: '/shorts/abc', channels }), { action: 'block', reason: 'shorts' });
     eq(studyVerdict({ pathname: '/watch', channels }).action, 'allow');
@@ -2216,6 +2262,22 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(studyVerdict({
       pathname: '/watch', channel: '@khanacademy', channels, durationSec: 600,
     }).action, 'allow');
+    /* a channel that is not on the list is allowed when YouTube says Education */
+    eq(studyVerdict({
+      pathname: '/watch', channel: '@other', channels, category: 'Education', durationSec: 600,
+    }), { action: 'allow', reason: 'category' });
+    /* the label does not beat the floor */
+    eq(studyVerdict({
+      pathname: '/watch', channel: '@other', channels, category: 'Education', durationSec: 60,
+    }), { action: 'gate', reason: 'short' });
+    /* a known channel that is not listed and is not Education gates */
+    eq(studyVerdict({
+      pathname: '/watch', channel: '@other', channels, category: 'Music', durationSec: 600,
+    }), { action: 'gate', reason: 'channel' });
+    /* a page with no readable channel and a non-education label gates */
+    eq(studyVerdict({
+      pathname: '/watch', channels, category: 'Music', durationSec: 600,
+    }), { action: 'gate', reason: 'category' });
     eq(studyVerdict({ pathname: '/results', channels }).action, 'filter');
     eq(studyVerdict({ pathname: '/', channels }).action, 'browse');
     eq(studyVerdict({ pathname: '/@other', channel: '@other', channels }).action, 'gate');
@@ -2227,7 +2289,7 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(css.includes('html[data-lockin-study="on"] ytd-reel-shelf-renderer'), true);
     eq(css.includes('display: none !important;'), true);
     eq(/html\[data-lockin-study="on"\] (?:html|body|:root|main)\b/.test(css), false);
-    eq(studySummary({ youtube: true, channels: ['@a', '@b'], floorMin: 4 }), '2 channels · 4 min floor');
+    eq(studySummary({ youtube: true, channels: ['@a', '@b'], listVersion: STUDY_LIST_VERSION, floorMin: 4 }), '2 channels · 4 min floor');
     eq(studySummary({ youtube: false }), 'off');
   });
 

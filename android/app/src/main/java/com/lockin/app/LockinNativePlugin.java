@@ -931,6 +931,9 @@ public class LockinNativePlugin extends Plugin {
 
         BlockingStore.writeStrict(getContext(), true, packages, until);
         StrictSessionService.start(getContext());
+        if (Boolean.TRUE.equals(call.getBoolean("room"))) {
+            RoomStore.start(getContext(), now, until, isDeviceOwner());
+        }
 
         final long deadline = until;
         Activity activity = getActivity();
@@ -966,6 +969,10 @@ public class LockinNativePlugin extends Plugin {
 
     @PluginMethod
     public void stopStrictMode(PluginCall call) {
+        if (RoomStore.read(getContext()).active) {
+            String reason = call.getString("reason", RoomStore.REASON_FINISH);
+            RoomStore.release(getContext(), reason);
+        }
         BlockingStore.clearStrict(getContext());
         StrictSessionService.stop(getContext());
         Activity activity = getActivity();
@@ -994,6 +1001,40 @@ public class LockinNativePlugin extends Plugin {
         });
     }
 
+    /** The evidence a crash leaves behind: active, finished, or abandoned. */
+    @PluginMethod
+    public void roomStatus(PluginCall call) {
+        call.resolve(roomObject(RoomStore.read(getContext())));
+    }
+
+    /**
+     * "Keep installed" is the only honest anti-uninstall: it is a device-owner
+     * call, and without device owner it does nothing at all.
+     */
+    @PluginMethod
+    public void setKeepInstalled(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on"));
+        if (!isDeviceOwner()) {
+            BlockingStore.writeKeepInstalled(getContext(), false);
+            JSObject out = strictStatusObject();
+            out.put("refused", true);
+            call.resolve(out);
+            return;
+        }
+        DevicePolicyManager dpm = devicePolicy();
+        try {
+            dpm.setUninstallBlocked(adminComponent(), getContext().getPackageName(), on);
+            BlockingStore.writeKeepInstalled(getContext(), on);
+        } catch (SecurityException err) {
+            BlockingStore.writeKeepInstalled(getContext(), false);
+            JSObject out = strictStatusObject();
+            out.put("refused", true);
+            call.resolve(out);
+            return;
+        }
+        call.resolve(strictStatusObject());
+    }
+
     /** Open an allowlisted app from inside the session room. */
     @PluginMethod
     public void launchApp(PluginCall call) {
@@ -1015,6 +1056,36 @@ public class LockinNativePlugin extends Plugin {
         } catch (RuntimeException err) {
             call.reject("Could not open that app");
         }
+    }
+
+    /**
+     * Open the phone's own Study YouTube. The list and floor travel as extras;
+     * the activity reads no app storage, so it cannot see anything else.
+     */
+    @PluginMethod
+    public void openStudyYouTube(PluginCall call) {
+        JSONArray channels = new JSONArray();
+        JSArray input = call.getArray("channels");
+        if (input != null) {
+            try {
+                for (Object raw : input.toList()) {
+                    if (!(raw instanceof String)) continue;
+                    String key = ((String) raw).trim();
+                    if (key.isEmpty() || key.length() > 120) continue;
+                    channels.put(key);
+                    if (channels.length() >= 200) break;
+                }
+            } catch (JSONException ignored) {
+                /* an empty list is safer than an unreadable one */
+            }
+        }
+        int floor = Math.max(1, Math.min(30, call.getInt("floorMin", 4)));
+        Intent intent = new Intent(getContext(), StudyYouTubeActivity.class);
+        intent.putExtra("channels", channels.toString());
+        intent.putExtra("floorMin", floor);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
     }
 
     /**
@@ -1135,7 +1206,20 @@ public class LockinNativePlugin extends Plugin {
         }
         result.put("packages", packages);
         result.put("apps", apps);
+        result.put("keepInstalled", BlockingStore.keepInstalled(getContext()));
+        result.put("room", roomObject(RoomStore.read(getContext())));
         return result;
+    }
+
+    private JSObject roomObject(RoomStore.State state) {
+        JSObject out = new JSObject();
+        out.put("active", state.active);
+        out.put("startedAt", state.startedAt);
+        out.put("deadline", state.deadline);
+        out.put("deviceOwner", state.deviceOwner);
+        out.put("reason", state.reason);
+        out.put("releasedAt", state.releasedAt);
+        return out;
     }
 
     private JSObject windowObject(BlockingStore.Window window) {
@@ -1207,7 +1291,12 @@ public class LockinNativePlugin extends Plugin {
     private void scheduleStrictRelease(Activity activity, long until) {
         cancelStrictRelease();
         long delay = Math.max(1000L, until - System.currentTimeMillis());
-        strictRelease = () -> releaseLockTask(activity);
+        strictRelease = () -> {
+            if (RoomStore.read(getContext()).active) {
+                RoomStore.release(getContext(), RoomStore.REASON_DEADLINE);
+            }
+            releaseLockTask(activity);
+        };
         strictTimer.postDelayed(strictRelease, delay);
     }
 
@@ -1231,8 +1320,12 @@ public class LockinNativePlugin extends Plugin {
         DevicePolicyManager dpm = devicePolicy();
         if (dpm != null && isDeviceOwner()) {
             try {
-                dpm.setUninstallBlocked(adminComponent(),
-                        getContext().getPackageName(), false);
+                /* A live room always unblocks on release. "Keep installed" is
+                   the user's standing promise and survives the session. */
+                if (!BlockingStore.keepInstalled(getContext())) {
+                    dpm.setUninstallBlocked(adminComponent(),
+                            getContext().getPackageName(), false);
+                }
             } catch (SecurityException ignored) {
                 /* the device owner was removed; nothing to unblock */
             }

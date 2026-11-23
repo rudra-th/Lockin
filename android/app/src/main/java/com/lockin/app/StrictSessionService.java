@@ -34,6 +34,10 @@ public class StrictSessionService extends Service {
     private final Runnable deadline = () -> {
         BlockingStore.Config config = BlockingStore.read(this);
         if (!config.strictActive(System.currentTimeMillis())) {
+            if (RoomStore.read(this).active) {
+                RoomStore.release(this, RoomStore.REASON_DEADLINE);
+            }
+            BlockingStore.clearStrict(this);
             stopForeground(true);
             stopSelf();
             return;

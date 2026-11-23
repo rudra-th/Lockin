@@ -159,7 +159,7 @@ export const SETTINGS_KEYS = {
   focus: [
     'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
     'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'pomo', 'kiosk',
-    'strictMode', 'lastMode', 'lastMin',
+    'strictMode', 'lastMode', 'lastMin', 'study',
   ],
   pair: ['pairCode', 'ownerUid', 'extKey'],
 };
@@ -175,12 +175,19 @@ export function sliceOf(settings, name) {
   return out;
 }
 
-/** A new settings object with slice `name` replaced by `value`. */
+/**
+ * A new settings object with slice `name` taken from `value`.
+ *
+ * A key the incoming slice does not mention keeps its local value. Absence
+ * means the writer predates the setting, not that the setting was cleared:
+ * a focus document uploaded before Study-only existed has no `study` key, and
+ * deleting it here blanked the Study screen on every signed-in device. The
+ * next push then publishes the kept key, so the cloud learns it too.
+ */
 export function applySlice(settings, name, value) {
   const next = { ...(settings || {}) };
   for (const key of SETTINGS_KEYS[name] || []) {
     if (value && Object.prototype.hasOwnProperty.call(value, key)) next[key] = value[key];
-    else delete next[key];
   }
   if (value && value.updatedAt !== undefined) next.updatedAt = value.updatedAt;
   return next;
@@ -267,7 +274,13 @@ export function mergeSettings(local, { legacy = null, slices = {}, shadow = null
   if (legacy && !hasSlices) {
     const merged = mergePulledScalar(settings, legacy, shadow?.settings);
     if (merged !== settings) {
-      settings = merged;
+      /* One document holds every key, so anything it predates (a setting
+         added since it was uploaded) exists only here. Keep it. */
+      const keep = {};
+      for (const key of Object.keys(settings || {})) {
+        if (!Object.prototype.hasOwnProperty.call(legacy, key)) keep[key] = settings[key];
+      }
+      settings = { ...merged, ...keep };
       touched = true;
     }
   }

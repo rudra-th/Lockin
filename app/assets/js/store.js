@@ -8,6 +8,7 @@ import {
 } from '../../shared/core/goal.js';
 import { DEFAULT_NUDGE_AT } from '../../shared/core/notify.js';
 import { pomoConfig, pruneSessions } from '../../shared/core/session.js';
+import { STUDY_DEFAULTS, normalizeStudy } from '../../shared/core/study.js';
 
 const KEY = isTrial ? TRIAL_KEY : 'lockin.store.v1';
 const VERSION = 1;
@@ -48,6 +49,7 @@ export const SETTINGS_DEFAULTS = {
   remindDefault: 5,
   pomo: { focus: 25, break: 5, cycles: 3 },
   kiosk: false,
+  study: normalizeStudy(STUDY_DEFAULTS),
   screenExclude: [], // packages screen time ignores (calls, banking, …)
   ownerUid: '', // whose cloud this device's data belongs to
 };
@@ -75,6 +77,7 @@ function blankState() {
       /* Nested values are cloned per store: Settings mutates pomo in place,
          and a shared object would leak one reset into the next. */
       pomo: { ...SETTINGS_DEFAULTS.pomo },
+      study: normalizeStudy(STUDY_DEFAULTS),
       screenExclude: [],
       /* A fresh array per store, so two installs cannot share the first day. */
       goalHistory: [{ day: todayKey(), min: DEFAULT_GOAL_MIN }],
@@ -211,6 +214,9 @@ function migrate(raw) {
   /* v1.28: one break and one cycle count replace the short/long pair. An old
      store keeps its short break; a store written since keeps its own numbers. */
   raw.settings.pomo = pomoConfig(raw.settings.pomo);
+
+  /* v2.0: study-only YouTube is a per-device list with a length floor. */
+  raw.settings.study = normalizeStudy(raw.settings.study);
   return raw;
 }
 
