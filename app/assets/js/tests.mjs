@@ -78,6 +78,7 @@ import {
   toMillis, fromFirestore, diffSpace, stampSpace, statePatch, adoptFirst, adoptSpace, maxUpdatedAt,
 } from '../../shared/core/space-sync.js';
 import { sha256Hex } from './pairing.js';
+import { normalizeAppText, searchApps } from './appsearch.js';
 import {
   mins, secs, countdown, left, ago, truncateHost, plural, daySplit, percent,
 } from '../../../extension/ui/format.js';
@@ -1138,6 +1139,57 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(values.includes('||snapchat.com/spotlight'), true);
     eq(filters.find((f) => f.filter === '||instagram.com/reel')?.surface, 'instagram-reels');
     eq(SHORTS_SURFACES.length, 4);
+  });
+
+  group('App search');
+  test('normalizeAppText folds case, accents and punctuation', () => {
+    eq(normalizeAppText('  Café  &  Co. '), 'cafe and co');
+    eq(normalizeAppText('Prime-Video'), 'prime video');
+    eq(normalizeAppText(null), '');
+  });
+  test('a plain word finds the app under another label', () => {
+    const apps = [
+      { package: 'com.google.android.dialer', label: 'Phone' },
+      { package: 'com.android.chrome', label: 'Chrome' },
+    ];
+    eq(searchApps(apps, 'phone').map((a) => a.label), ['Phone']);
+    eq(searchApps(apps, 'dialer').map((a) => a.label), ['Phone']);
+    eq(searchApps(apps, 'call').map((a) => a.label), ['Phone']);
+    eq(searchApps(apps, 'browser').map((a) => a.label), ['Chrome']);
+  });
+  test('the Google Phone label is found from either word', () => {
+    const apps = [
+      { package: 'com.google.android.dialer', label: 'Google Phone' },
+      { package: 'com.google.android.apps.photos', label: 'Photos' },
+    ];
+    eq(searchApps(apps, 'phone')[0].label, 'Google Phone');
+    eq(searchApps(apps, 'google')[0].label, 'Google Phone');
+  });
+  test('every query word must match, directly or through a synonym', () => {
+    const apps = [
+      { package: 'com.google.android.dialer', label: 'Google Phone' },
+      { package: 'com.google.android.apps.photos', label: 'Google Photos' },
+    ];
+    eq(searchApps(apps, 'google ph').map((a) => a.label), ['Google Phone', 'Google Photos']);
+    eq(searchApps(apps, 'google photo').map((a) => a.label), ['Google Photos']);
+    eq(searchApps(apps, 'google calendar').length, 0);
+  });
+  test('ranking puts the label ahead of a package-only hit', () => {
+    const apps = [
+      { package: 'com.example.phonebook', label: 'Contacts' },
+      { package: 'com.example.notes', label: 'Phone' },
+    ];
+    eq(searchApps(apps, 'phone').map((a) => a.label), ['Phone', 'Contacts']);
+  });
+  test('empty query keeps the list and the limit holds', () => {
+    const apps = [
+      { package: 'a.b', label: 'A' },
+      { package: 'a.c', label: 'B' },
+      { package: 'a.d', label: 'C' },
+    ];
+    eq(searchApps(apps, '   ').length, 3);
+    eq(searchApps(apps, '', 2).length, 2);
+    eq(searchApps(null, 'x').length, 0);
   });
 
   group('Sync merge math');

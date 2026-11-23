@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lockin — Block & Track",
   "short_name": "Lockin",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "The browser half of Lockin. Start the same focus session as the phone, block the sites, and see where the day went.",
   "minimum_chrome_version": "110",
   "incognito": "not_allowed",

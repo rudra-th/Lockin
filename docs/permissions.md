@@ -136,6 +136,14 @@ dialer are never covered, even if an older saved list still contains them, so
 the service can always be turned off and help can always be reached. It is a
 focus aid, not a lock: Android lets you turn it off at any time.
 
+**When each one is asked.** The first run ends on one skippable screen with
+three rows — notifications, exact alarms and the accessibility service — each
+showing live status and a link to its system setting; *Skip for now* saves the
+setup and leaves them off. Usage access and full-screen alarms are not on that
+screen: the screen-time and alarm cards in Settings → Android ask for them at
+the moment the feature is opened, and each says what stays off until it is
+granted.
+
 Per-app limits count foreground time only while that service is on, and the
 counters stay in device-local `SharedPreferences`. The kiosk is a separate
 opt-in from Study Mode: device owner is the only mode that can truly hold the

@@ -257,7 +257,9 @@ window.__lockinFilm = async function () {
     if (!primary.length) break;
     primary[primary.length - 1].click();
     await sleep(650);
-    await collect(String(i + 2).padStart(2, '0'));
+    /* The last scene starts a real session, so the film is over when Focus
+       takes the screen; do not record Focus as a seventh film scene. */
+    if (document.body.dataset.view === 'start') await collect(String(i + 2).padStart(2, '0'));
   }
   return scenes;
 };
@@ -360,7 +362,7 @@ async function main() {
     await goto(film.sessionId, `${base}#/start`);
     const scenes = await evaluate(film.sessionId, 'window.__lockinFilm()');
     const finish = await evaluate(film.sessionId, 'document.body.dataset.view');
-    if (finish !== 'home') fail(`film did not finish on Home (ended on ${finish})`);
+    if (finish !== 'focus') fail(`film did not finish on Focus (ended on ${finish})`);
     for (const s of scenes) {
       const name = `film ${s.scene}${s.title ? ` "${s.title.slice(0, 28)}"` : ''}`;
       if (s.overflow > 0) fail(`${name}: ${s.overflow}px horizontal overflow`);

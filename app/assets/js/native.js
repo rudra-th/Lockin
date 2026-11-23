@@ -387,16 +387,21 @@ export async function blockingStatus() {
   }
 }
 
-/** Apps with a launcher icon, own package excluded, sorted by label. */
-export async function listLaunchableApps() {
+/**
+ * Apps with a launcher icon, own package excluded, sorted by label.
+ * `includeProtected` adds the dialer, launcher and Settings, each flagged, so a
+ * blocking picker can show them disabled instead of hiding them.
+ */
+export async function listLaunchableApps({ includeProtected = false } = {}) {
   if (!isNative) return [];
   try {
-    const result = await plugin.listLaunchableApps();
+    const result = await plugin.listLaunchableApps({ includeProtected: Boolean(includeProtected) });
     const rows = Array.isArray(result?.apps) ? result.apps : [];
     return rows
       .map((row) => ({
         package: String(row.package || ''),
         label: String(row.label || row.package || ''),
+        protected: row.protected === true,
       }))
       .filter((row) => row.package);
   } catch (_) {

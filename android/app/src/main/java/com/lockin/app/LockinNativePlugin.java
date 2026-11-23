@@ -776,7 +776,12 @@ public class LockinNativePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Launchable apps only, own package excluded, sorted by label. */
+    /**
+     * Launchable apps only, own package excluded, sorted by label. The picker
+     * that blocks apps asks for `includeProtected`, so the dialer, launcher and
+     * Settings are visible and plainly marked instead of silently missing. The
+     * kiosk allowlist keeps the default and never lists them.
+     */
     @PluginMethod
     public void listLaunchableApps(PluginCall call) {
         PackageManager pm = getContext().getPackageManager();
@@ -784,13 +789,15 @@ public class LockinNativePlugin extends Plugin {
         List<ResolveInfo> resolved = pm.queryIntentActivities(launcher, 0);
         if (resolved == null) resolved = new ArrayList<>();
 
+        boolean includeProtected = Boolean.TRUE.equals(call.getBoolean("includeProtected", false));
         Set<String> protectedPackages = ProtectedApps.of(getContext());
         Map<String, String> labels = new HashMap<>();
         for (ResolveInfo info : resolved) {
             ActivityInfo activity = info.activityInfo;
             if (activity == null || activity.packageName == null) continue;
             String pkg = activity.packageName;
-            if (protectedPackages.contains(pkg) || labels.containsKey(pkg)) continue;
+            if (!includeProtected && protectedPackages.contains(pkg)) continue;
+            if (labels.containsKey(pkg)) continue;
             CharSequence label = info.loadLabel(pm);
             labels.put(pkg, label == null || label.length() == 0 ? pkg : label.toString());
         }
@@ -803,6 +810,7 @@ public class LockinNativePlugin extends Plugin {
             JSObject app = new JSObject();
             app.put("package", row.getKey());
             app.put("label", row.getValue());
+            app.put("protected", protectedPackages.contains(row.getKey()));
             apps.put(app);
         }
 

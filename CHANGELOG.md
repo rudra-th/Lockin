@@ -3,6 +3,39 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 2.1.0 — 2026-11-23
+
+### First run
+
+- **Six scenes instead of eight, and the last one starts a session.** The tour
+  now asks for a name, the exam and its rough month in one scene, the daily
+  bar, the apps that steal the evening, and a recap. The recap carries the
+  hold (Gentle or Room) and the length of the first session; *Start 25 min*
+  opens Focus with that length already chosen. The separate account scene is
+  gone — Google sign-in lives in Settings — and the demo session is gone too.
+- **Permissions come last and can be skipped.** Notifications, exact alarms
+  and app blocking sit on one screen, each with live status and a link to its
+  system setting. *Skip for now* goes home with the setup already saved.
+  Usage access and full-screen alarms moved to Settings → Android, where the
+  feature that needs them asks.
+- **The app picks are a draft until you leave.** Every tap is remembered, so a
+  killed app resumes where it stopped, and a replay that changes nothing
+  cannot wipe the blocklist that is already saved. Picking YouTube offers the
+  study-library switch in the same scene.
+
+### App picker
+
+- **Search by the name people use.** One matcher now serves every picker in
+  Control and the tour. It folds case, accents and punctuation, matches each
+  word against the label and the package, and expands a small set of everyday
+  synonyms — so *phone*, *dialer* and *call* all reach the Google Phone app,
+  and *browser* reaches Chrome. Exact and prefix hits rank above a match
+  buried in a package name.
+- **The dialer, launcher and Settings are visible again.** They were hidden
+  from the blocking picker, which made *phone* return nothing on a phone whose
+  default dialer is protected. They now appear as disabled rows marked
+  *Never blocked*, which is what the service already enforced.
+
 ## 2.0.1 — 2026-11-23
 
 ### Study only

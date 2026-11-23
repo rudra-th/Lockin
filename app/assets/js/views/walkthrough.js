@@ -1,24 +1,29 @@
 /* Lockin — the opening film.
-   First run is one continuous piece: the name, the exam, the rough date, the
-   daily target, then the room. Full-bleed scenes, one idea at a time.
-   Rerunnable from Settings (personalization is skipped when the profile is
-   already known). */
+   First run is five ideas and one permission screen: the promise and the name,
+   the exam, the daily bar, the apps that steal the evening, then a recap that
+   starts a real session. The last screen asks for the permissions those choices
+   need, and every one of them can be skipped.
+
+   Rerunnable from Settings. Personalisation is skipped when the profile is
+   already known, but the app picks and the recap stay. */
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
 import { el, daysUntil } from '../util.js';
 import { svg } from '../icons.js';
-import { hint, accountAvatar } from '../ui.js';
+import { hint, openSheet } from '../ui.js';
 import {
-  isNative, nativeStatus, requestNotifications, openNotificationSettings,
-  openExactAlarmSettings, openUsageAccessSettings, openFullScreenIntentSettings,
-  openAccessibilitySettings,
+  isNative, nativeStatus, blockingStatus, requestNotifications,
+  openNotificationSettings, openExactAlarmSettings, openAccessibilitySettings,
+  listLaunchableApps, appIcons, saveBlocking, syncStudy,
 } from '../native.js';
-import { accountState, signIn } from '../account.js';
 import {
   PRIMARY_EXAMS, MORE_EXAMS, MONTHS, examById, examByName, examDateFor,
   expectedYear, formatExamMonth,
 } from '../exams.js';
+import { normalizeStudy } from '../../../shared/core/study.js';
+import { distractionSections } from '../distractions.js';
+import { searchApps } from '../appsearch.js';
 
 export function initWalkthrough(Router) {
   Router.register('/start', { mount, unmount });
@@ -29,6 +34,12 @@ export function initWalkthrough(Router) {
 const state = {
   name: '', exam: '', examId: '', examDate: '',
   month: 4, year: new Date().getFullYear(), hours: 2,
+  /* The app picks are a draft until the last screen. They are also written to
+     `flags.onboard` after every tap, so a killed app resumes with them. */
+  picks: [], hold: 'gentle', length: 25, study: true,
+  /* `picksLoaded` is true only once the phone's existing blocklist has been
+     read. Saving before that would write an empty draft over a real list. */
+  picksLoaded: false, serviceOn: false, apps: [], appsLoaded: false, icons: {},
 };
 
 let scenes = [];
@@ -52,6 +63,8 @@ function readProfile() {
   state.examDate = p.examDate || '';
   state.month = month;
   state.year = year;
+  state.hold = Store.state.settings?.strictMode ? 'room' : 'gentle';
+  state.study = normalizeStudy(Store.state.settings?.study).youtube === true;
   const goalHours = Math.round((Store.state.settings.goalMin || 120) / 60);
   state.hours = Math.max(1, Math.min(8, goalHours || 2));
 }
@@ -70,18 +83,60 @@ function syncProfile() {
 
 /* ---------- navigation ---------- */
 
+/** Keep the tour resumable: scene id, picks and the two choices. */
+function remember() {
+  Store.set((s) => {
+    s.flags.onboard = {
+      step: scenes[idx] || 'intro',
+      picks: [...state.picks],
+      hold: state.hold,
+      length: state.length,
+      study: state.study === true,
+    };
+  });
+}
+
 function go(n) {
   idx = Math.max(0, Math.min(scenes.length - 1, n));
+  remember();
   render();
   const host = document.getElementById('view');
   if (host) host.scrollTop = 0;
 }
 
-function finish() {
-  Store.set((s) => { s.flags.onboarded = true; });
-  document.body.dataset.mode = '';
+/** Write every choice once, then leave the tour for the chosen destination. */
+async function applySetup() {
+  Store.set((s) => {
+    s.flags.onboarded = true;
+    delete s.flags.onboard;
+    s.settings.strictMode = state.hold === 'room';
+    s.settings.study = normalizeStudy({ ...s.settings.study, youtube: state.study === true });
+  });
+  Store.setProfile(state.name, state.exam, state.examDate || '', state.examId);
+  /* The daily target is written by the hours scene's own Continue. Saving it
+     here would round a 90-minute target to two hours on a replay that never
+     shows that scene. */
+  if (isNative && state.picksLoaded) {
+    await saveBlocking({
+      enabled: state.picks.length > 0,
+      packages: state.picks,
+      always: false,
+    });
+  }
+  await syncStudy();
+}
+
+async function startSession() {
+  await applySetup();
+  Router.go(`/focus?min=${state.length}`);
+}
+
+async function finishHome() {
+  await applySetup();
   Router.go('/home');
-  hint(state.name ? `Locked in, ${state.name}. Add a task, then start the clock.` : 'Locked in. Add a task, then start the clock.');
+  hint(state.name
+    ? `Locked in, ${state.name}. Add a task, then start the clock.`
+    : 'Locked in. Add a task, then start the clock.');
 }
 
 /* ---------- tiny building blocks ---------- */
@@ -113,19 +168,19 @@ function readout(main, sub) {
   );
 }
 
+function appTile(app) {
+  const icon = state.icons[app.package];
+  if (icon) {
+    return el('span', { class: 'film-app-icon' },
+      el('img', { src: icon, alt: '', loading: 'lazy' }));
+  }
+  const letter = String(app.label || app.package || '?').trim().charAt(0).toUpperCase() || '?';
+  return el('span', { class: 'film-app-icon is-tile' }, el('span', {}, letter));
+}
+
 /* ---------- scenes ---------- */
 
 function introScene() {
-  return [
-    kicker('A study clock, built for focus'),
-    title('Study has ', el('em', {}, 'a shape.')),
-    lede('Set a daily target. Then run it in Study Mode — the clock stays awake, the target stays in front of you, and the app remembers when you leave.'),
-    el('div', { class: 'film-meta' },
-      el('span', {}, 'Focus'), el('i'), el('span', {}, 'Daily tasks'), el('i'), el('span', {}, 'Honest stats')),
-  ];
-}
-
-function nameScene() {
   const input = el('input', {
     class: 'film-input', id: 'film-name', value: state.name,
     placeholder: 'Your name', maxlength: 24, autocomplete: 'off', spellcheck: 'false',
@@ -134,115 +189,16 @@ function nameScene() {
     onkeydown: (ev) => { if (ev.key === 'Enter') { syncProfile(); go(idx + 1); } },
   });
 
-  const panel = el('div', { class: 'film-account', hidden: true });
-  const toggle = el('button', {
-    class: 'film-ghost film-account-toggle', type: 'button',
-    'aria-expanded': 'false',
-    onclick: () => {
-      panel.hidden = !panel.hidden;
-      toggle.setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) paintAccount();
-    },
-  }, 'Already have an account?');
-
-  function adoptName(name) {
-    if (!name || state.name.trim()) return;
-    state.name = name;
-    input.value = name;
-  }
-
-  function paintAccount() {
-    const st = accountState();
-    panel.replaceChildren();
-    if (st.user) {
-      adoptName(st.user.name);
-      panel.append(
-        el('div', { class: 'film-signed' },
-          el('span', { class: 'film-signed-check' }, svg('check', 14)),
-          el('span', { class: 'grow' },
-            el('b', {}, st.user.name || 'Signed in'),
-            el('small', {}, st.user.email || 'Google account')),
-        ),
-        el('p', { class: 'tiny', style: 'margin:2px 0 0' },
-          'Your name is filled in. Continue when you are ready.'),
-      );
-      return;
-    }
-    panel.append(
-      el('button', {
-        class: `btn btn-subtle btn-block${st.signingIn ? ' is-busy' : ''}`,
-        type: 'button',
-        disabled: st.signingIn,
-        onclick: () => signIn(),
-      }, svg('google', 16), st.signingIn ? 'Opening Google…' : 'Sign in with Google'),
-      el('p', { class: 'tiny', style: 'margin:8px 0 0' },
-        'New here? Google creates the account on the first sign-in. Everything still works without one.'),
-    );
-    if (st.error) panel.insertBefore(el('p', { class: 'acct-error' }, st.error), panel.children[1]);
-  }
-
-  const onAccount = () => paintAccount();
-  document.addEventListener('lockin:account', onAccount);
-  sceneCleanup = () => document.removeEventListener('lockin:account', onAccount);
-  paintAccount();
-
   return [
-    kicker('First, the name'),
-    title('What should we ', el('em', {}, 'call you?')),
-    lede('It personalizes the greeting, the session screens and your stats. It stays on this device — a Google account is optional.'),
+    kicker('A study clock, built for focus'),
+    title('Study has ', el('em', {}, 'a shape.')),
+    lede('A daily target, a timetable, and a session that stays in front of you. No account needed.'),
+    el('div', { class: 'film-sublabel' }, 'Your name (optional)'),
     el('label', { class: 'film-field' }, input),
-    toggle,
-    panel,
-  ];
-}
-
-function accountScene() {
-  const panel = el('div', { class: 'film-account is-open' });
-
-  function paint() {
-    const st = accountState();
-    panel.replaceChildren();
-    if (st.user) {
-      panel.append(
-        el('div', { class: 'film-signed' },
-          accountAvatar(st.user),
-          el('span', { class: 'grow' },
-            el('b', {}, st.user.name || 'Signed in'),
-            el('small', {}, st.user.email || 'Google account')),
-          el('span', { class: 'film-signed-check' }, svg('check', 14)),
-        ),
-        el('p', { class: 'tiny', style: 'margin:2px 0 0' },
-          'Progress now mirrors to your own private cloud. Finish the walkthrough and it starts syncing.'),
-      );
-      return;
-    }
-    panel.append(
-      el('button', {
-        class: `btn btn-subtle btn-block${st.signingIn ? ' is-busy' : ''}`,
-        type: 'button',
-        disabled: st.signingIn,
-        onclick: () => signIn(),
-      }, svg('google', 16), st.signingIn ? 'Opening Google…' : 'Create account / Sign in with Google'),
-      el('p', { class: 'tiny', style: 'margin:8px 0 0' },
-        'Same button for both: Google creates the account on the first sign-in, and returns you to it on the next phone.'),
-      el('button', {
-        class: 'film-ghost', type: 'button',
-        onclick: () => go(idx + 1),
-      }, 'Not now — keep it on this device'),
-    );
-    if (st.error) panel.insertBefore(el('p', { class: 'acct-error' }, st.error), panel.children[1]);
-  }
-
-  const onAccount = () => paint();
-  document.addEventListener('lockin:account', onAccount);
-  sceneCleanup = () => document.removeEventListener('lockin:account', onAccount);
-  paint();
-
-  return [
-    kicker('Optional cloud'),
-    title('Keep your streak ', el('em', {}, 'on every device.')),
-    lede('Mirror tasks, sessions, stats and settings to your own private cloud. Nothing uploads until you sign in, and signing out never deletes what is on this phone.'),
-    panel,
+    el('div', { class: 'film-meta' },
+      el('span', {}, 'No account'), el('i'),
+      el('span', {}, 'No ads'), el('i'),
+      el('span', {}, 'On this phone')),
   ];
 }
 
@@ -268,22 +224,66 @@ function examScene() {
       state.exam = ev.target.value;
       state.examDate = state.exam ? examDateFor(null, state.month, state.year) : '';
       syncContinue();
+      paintDate();
     },
-    onkeydown: (ev) => { if (ev.key === 'Enter' && state.exam) { syncProfile(); go(idx + 1); } },
+    onkeydown: (ev) => { if (ev.key === 'Enter' && state.exam) continueNext(); },
   });
   const customWrap = el('div', { class: 'exam-custom' }, customInput);
   customWrap.hidden = state.examId !== 'custom';
 
-  const nextBtn = primary('Continue', () => {
-    if (!state.exam.trim()) { hint('Pick an exam, or type your own.'); return; }
-    state.exam = state.exam.trim();
-    syncProfile();
-    go(idx + 1);
-  });
-  nextBtn.disabled = !state.exam;
+  /* The date block belongs to a chosen exam. "Not sure yet" hides it and the
+     tour carries on without a countdown. */
+  const monthRow = el('div', { class: 'month-grid' });
+  const yearRow = el('div', { class: 'year-row' });
+  const approx = el('div', { class: 'film-readout date-readout' });
+  const dateWrap = el('div', { class: 'film-date-wrap' }, monthRow, yearRow, approx);
+  let monthBtns = [];
+  let yearBtns = [];
 
-  function syncContinue() {
-    nextBtn.disabled = !state.exam.trim();
+  function examDay() {
+    const ex = currentExam();
+    return ex ? ex.day : 1;
+  }
+
+  function yearOptions() {
+    const base = expectedYear(state.month, examDay());
+    const set = new Set([base, base + 1, base + 2, base + 3, state.year]);
+    return [...set].sort((a, b) => a - b).slice(0, 5);
+  }
+
+  function paintDate() {
+    dateWrap.hidden = !state.exam.trim();
+    if (dateWrap.hidden) return;
+    monthBtns.forEach((b, m) => {
+      b.classList.toggle('is-on', m === state.month);
+      b.setAttribute('aria-pressed', String(m === state.month));
+    });
+    yearBtns.forEach((b) => {
+      const y = Number(b.dataset.year);
+      b.classList.toggle('is-on', y === state.year);
+      b.setAttribute('aria-pressed', String(y === state.year));
+    });
+    const key = chosenDate();
+    const d = daysUntil(key);
+    approx.textContent = '';
+    approx.append(
+      el('span', { class: 'readout-main' }, formatExamMonth(key)),
+      el('span', { class: 'readout-sub' }, d === 0 ? 'today' : d === 1 ? '1 day away' : `${d} days away`),
+    );
+    state.examDate = key;
+  }
+
+  function rebuildYears() {
+    yearRow.textContent = '';
+    yearBtns = yearOptions().map((y) => {
+      const b = el('button', {
+        class: 'year', 'aria-pressed': 'false', dataset: { year: String(y) },
+        onclick: () => { state.year = y; paintDate(); },
+      }, String(y));
+      yearRow.append(b);
+      return b;
+    });
+    paintDate();
   }
 
   function paint() {
@@ -292,6 +292,19 @@ function examScene() {
       btn.setAttribute('aria-pressed', String(state.examId === id));
     }
     customWrap.hidden = state.examId !== 'custom';
+    paintDate();
+  }
+
+  function syncContinue() {
+    nextBtn.disabled = !state.exam.trim();
+  }
+
+  function continueNext() {
+    if (!state.exam.trim()) { hint('Pick an exam, or type your own.'); return; }
+    state.exam = state.exam.trim();
+    if (!state.examDate) state.examDate = chosenDate();
+    syncProfile();
+    go(idx + 1);
   }
 
   function card(id) {
@@ -331,75 +344,9 @@ function examScene() {
       customWrap.hidden = false;
       customInput.focus({ preventScroll: true });
       syncContinue();
+      paintDate();
     },
   }, el('span', {}, 'Something else'), el('span', { class: 'other-arrow' }, '↗'));
-
-  paint();
-
-  return [
-    kicker('The target'),
-    title('What are you ', el('em', {}, 'aiming at?')),
-    lede('Pick the exam. Home keeps the countdown — no date knowledge beyond the rough month.'),
-    primaryWrap,
-    moreBtn,
-    moreWrap,
-    other,
-    customWrap,
-    el('div', { class: 'film-spacer' }),
-    nextBtn,
-  ];
-}
-
-function dateScene() {
-  const monthRow = el('div', { class: 'month-grid' });
-  const yearRow = el('div', { class: 'year-row' });
-  const approx = el('div', { class: 'film-readout date-readout' });
-  let monthBtns = [];
-  let yearBtns = [];
-
-  function examDay() {
-    const ex = currentExam();
-    return ex ? ex.day : 1;
-  }
-
-  function yearOptions() {
-    const base = expectedYear(state.month, examDay());
-    const set = new Set([base, base + 1, base + 2, base + 3, state.year]);
-    return [...set].sort((a, b) => a - b).slice(0, 5);
-  }
-
-  function paint() {
-    monthBtns.forEach((b, m) => {
-      b.classList.toggle('is-on', m === state.month);
-      b.setAttribute('aria-pressed', String(m === state.month));
-    });
-    yearBtns.forEach((b) => {
-      const y = Number(b.dataset.year);
-      b.classList.toggle('is-on', y === state.year);
-      b.setAttribute('aria-pressed', String(y === state.year));
-    });
-    const key = chosenDate();
-    const d = daysUntil(key);
-    approx.textContent = '';
-    approx.append(
-      el('span', { class: 'readout-main' }, formatExamMonth(key)),
-      el('span', { class: 'readout-sub' }, d === 0 ? 'today' : d === 1 ? '1 day away' : `${d} days away`),
-    );
-    state.examDate = key;
-  }
-
-  function rebuildYears() {
-    yearRow.textContent = '';
-    yearBtns = yearOptions().map((y) => {
-      const b = el('button', {
-        class: 'year', 'aria-pressed': 'false', dataset: { year: String(y) },
-        onclick: () => { state.year = y; paint(); },
-      }, String(y));
-      yearRow.append(b);
-      return b;
-    });
-    paint();
-  }
 
   MONTHS.forEach((name, m) => {
     const b = el('button', {
@@ -416,21 +363,32 @@ function dateScene() {
   });
 
   rebuildYears();
+  paint();
+
+  const nextBtn = primary('Continue', continueNext);
+  syncContinue();
+
+  const unsure = ghost('Not sure yet', () => {
+    state.exam = '';
+    state.examId = '';
+    state.examDate = '';
+    syncProfile();
+    go(idx + 1);
+  });
 
   return [
-    kicker(`The date · ${state.exam || 'your exam'}`),
-    title('When is it, ', el('em', {}, 'roughly?')),
-    lede('An approximate month is enough. Lockin counts whole days — no exact date needed.'),
-    monthRow,
-    el('div', { class: 'film-sublabel' }, 'Target year'),
-    yearRow,
-    approx,
+    kicker('The target'),
+    title('What are you ', el('em', {}, 'aiming at?')),
+    lede('Pick the exam and the rough month. Home keeps the countdown; you can add it later.'),
+    primaryWrap,
+    moreBtn,
+    moreWrap,
+    other,
+    customWrap,
+    dateWrap,
     el('div', { class: 'film-spacer' }),
-    primary('Continue', () => {
-      state.examDate = chosenDate();
-      syncProfile();
-      go(idx + 1);
-    }),
+    nextBtn,
+    unsure,
   ];
 }
 
@@ -477,16 +435,294 @@ function hoursScene() {
   ];
 }
 
-function roomScene() {
+/* ---------- the app picker ---------- */
+
+function appsScene() {
+  const list = el('div', { class: 'film-apps' });
+  const count = el('p', { class: 'film-apps-count', 'aria-live': 'polite' });
+  const moreBtn = el('button', {
+    class: 'btn btn-subtle btn-block', type: 'button',
+    onclick: () => openAppSheet(paint),
+  }, svg('grid', 16), 'Show all apps');
+  /* The picker reads installed packages; the browser has none to show. */
+  moreBtn.hidden = !isNative;
+
+  let serviceRow = null;
+  /* "Not now" is a decision for this visit only; a repaint must not undo it. */
+  let serviceDismissed = false;
+
+  function togglePick(pkg) {
+    const at = state.picks.indexOf(pkg);
+    if (at >= 0) state.picks.splice(at, 1); else state.picks.push(pkg);
+    remember();
+    paint();
+  }
+
+  function appRow(app, on, extra = null) {
+    return el('button', {
+      class: `film-app${on ? ' is-on' : ''}`,
+      type: 'button',
+      'aria-pressed': String(on),
+      title: app.package,
+      onclick: () => togglePick(app.package),
+    },
+      appTile(app),
+      el('span', { class: 'film-app-txt' }, el('b', {}, app.label), extra),
+      el('span', { class: 'film-app-check' }, on ? svg('check', 13) : ''));
+  }
+
+  function serviceNotice() {
+    if (!isNative || state.picks.length === 0 || serviceDismissed) return null;
+    if (state.serviceOn) {
+      return el('p', { class: 'film-fine is-ok' },
+        'App blocking is on. Those apps are covered while a session runs.');
+    }
+    return el('div', { class: 'film-apps-service' },
+      el('p', {}, 'One permission makes those picks real: app blocking needs the accessibility service. It reads package names only.'),
+      el('div', { class: 'film-apps-service-act' },
+        el('button', {
+          class: 'btn btn-subtle btn-sm', type: 'button',
+          onclick: () => openAccessibilitySettings(),
+        }, 'Enable'),
+        el('button', {
+          class: 'film-ghost', type: 'button',
+          onclick: () => { serviceDismissed = true; paint(); },
+        }, 'Not now')));
+  }
+
+  function paint() {
+    list.replaceChildren();
+    const n = state.picks.length;
+    count.textContent = n
+      ? `${n} app${n === 1 ? '' : 's'} will be covered while you study.`
+      : 'Nothing chosen yet. You can add apps later in Control.';
+
+    if (!state.appsLoaded) {
+      list.append(el('p', { class: 'film-apps-empty' }, 'Reading installed apps…'));
+      return;
+    }
+    if (!isNative) {
+      list.append(el('p', { class: 'film-apps-empty' },
+        'App blocking is Android-only. The browser extension covers sites instead.'));
+      return;
+    }
+
+    const sections = distractionSections(state.apps);
+    if (!sections.length) {
+      list.append(el('p', { class: 'film-apps-empty' },
+        'None of the usual distraction apps are installed. Show all apps finds the rest.'));
+      return;
+    }
+    for (const section of sections) {
+      const chosen = section.apps.filter((app) => state.picks.includes(app.pkg)).length;
+      list.append(el('div', { class: 'film-app-group' },
+        el('div', { class: 'film-app-head' },
+          el('span', {}, section.group),
+          el('span', { class: 'film-app-head-n' }, chosen ? `${chosen}/${section.apps.length}` : '')),
+        ...section.apps.map((app) => {
+          const real = state.apps.find((row) => row.package === app.pkg) || app;
+          return appRow({ package: app.pkg, label: app.name || real.label }, state.picks.includes(app.pkg));
+        })));
+    }
+
+    if (state.picks.includes('com.google.android.youtube')) {
+      list.append(el('div', { class: 'film-study' },
+        el('div', { class: 'film-study-txt' },
+          el('b', {}, 'Open YouTube as a study library'),
+          el('span', {}, 'Your channel list, plus Education videos. Shorts, the feed and comments stay gone.')),
+        (() => {
+          const btn = el('button', {
+            class: 'switch', type: 'button', role: 'switch',
+            'aria-checked': String(state.study === true),
+            'aria-label': 'Open YouTube as a study library',
+            onclick: () => {
+              state.study = state.study !== true;
+              btn.setAttribute('aria-checked', String(state.study === true));
+              remember();
+            },
+          });
+          return btn;
+        })()));
+    }
+
+    if (serviceRow) serviceRow.remove();
+    serviceRow = serviceNotice();
+    if (serviceRow) list.append(serviceRow);
+  }
+
+  async function load() {
+    if (state.appsLoaded) { paint(); return; }
+    const [apps, status] = await Promise.all([
+      listLaunchableApps({ includeProtected: true }),
+      isNative ? blockingStatus() : Promise.resolve(null),
+    ]);
+    state.apps = apps;
+    state.appsLoaded = true;
+    state.picksLoaded = true;
+    state.serviceOn = Boolean(status?.service);
+    if (!state.picks.length && Array.isArray(status?.packages)) state.picks = [...status.packages];
+    const wanted = apps.map((app) => app.package).slice(0, 60);
+    if (isNative && wanted.length) state.icons = await appIcons(wanted);
+    paint();
+  }
+
+  const onVisible = () => { if (!document.hidden) refreshService(); };
+  async function refreshService() {
+    if (!isNative) return;
+    const status = await blockingStatus();
+    const next = Boolean(status?.service);
+    if (next !== state.serviceOn) { state.serviceOn = next; paint(); }
+  }
+  addEventListener('visibilitychange', onVisible);
+  sceneCleanup = () => removeEventListener('visibilitychange', onVisible);
+
+  paint();
+  setTimeout(load, 0);
+
   return [
-    kicker('The room'),
-    title('A room, ', el('em', {}, 'not a trap.')),
-    el('div', { class: 'film-facts' },
-      el('div', { class: 'fact' }, el('b', {}, '20s'), el('span', {}, 'to undo a mis-start')),
-      el('div', { class: 'fact' }, el('b', {}, '1.4s'), el('span', {}, 'hold to leave')),
-      el('div', { class: 'fact' }, el('b', {}, '100%'), el('span', {}, 'minutes that stay yours')),
-    ),
-    lede('Every session opens full-screen with the screen awake. Hold the ring to begin, hold the end control to leave. Stop inside the first 20 seconds and nothing is written; after that every minute stays yours. No punishments, no logs.'),
+    kicker('What steals the time'),
+    title('Choose what ', el('em', {}, 'disappears.')),
+    lede('These apps are covered while a session runs. Nothing is pre-selected, and every choice is reversible.'),
+    list,
+    count,
+    moreBtn,
+  ];
+}
+
+function openAppSheet(paintCard) {
+  const search = el('input', {
+    class: 'inp', type: 'search', placeholder: 'Search apps',
+    'aria-label': 'Search every app', autocomplete: 'off', spellcheck: 'false',
+  });
+  const list = el('div', { class: 'app-list film-sheet-list' });
+  let q = '';
+
+  function render() {
+    list.replaceChildren();
+    if (!state.appsLoaded) {
+      list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
+      return;
+    }
+    const matches = searchApps(state.apps, q);
+    if (!matches.length) {
+      list.append(el('p', { class: 'app-empty' }, 'No app matches that.'));
+      return;
+    }
+    for (const app of matches) {
+      if (app.protected) {
+        list.append(el('div', { class: 'app-row is-protected', title: app.package },
+          el('span', { class: 'app-check' }, svg('lock', 12)),
+          el('span', { class: 'app-name' }, app.label),
+          el('span', { class: 'app-keep' }, 'Never blocked')));
+        continue;
+      }
+      const on = state.picks.includes(app.package);
+      const row = el('button', {
+        class: `app-row${on ? ' on' : ''}`, type: 'button',
+        'aria-pressed': String(on), title: app.package,
+        onclick: () => {
+          const at = state.picks.indexOf(app.package);
+          if (at >= 0) state.picks.splice(at, 1); else state.picks.push(app.package);
+          remember();
+          render();
+          paintCard();
+        },
+      },
+        el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
+        appTile(app),
+        el('span', { class: 'app-name' }, app.label),
+        el('span', { class: 'app-pkg' }, app.package.split('.').slice(-2).join('.')));
+      list.append(row);
+    }
+  }
+
+  search.oninput = () => { q = search.value.trim(); render(); };
+  search.onkeydown = (ev) => { if (ev.key === 'Enter') ev.preventDefault(); };
+  render();
+
+  openSheet('Every app', (close) => [
+    el('p', { class: 'sheet-lede' },
+      'Search by the name on the icon or the name in the package. The dialer, launcher and Settings are always allowed.'),
+    search,
+    list,
+    el('button', {
+      class: 'btn btn-primary btn-block', type: 'button', style: 'margin-top:12px',
+      onclick: close,
+    }, 'Done'),
+  ]);
+}
+
+/* ---------- recap ---------- */
+
+function recapScene() {
+  const appsValue = el('span', { class: 'film-recap-value' });
+  const studyValue = el('span', { class: 'film-recap-value' });
+  const studyBtn = el('button', {
+    class: 'film-recap-edit', type: 'button',
+    onclick: () => { state.study = state.study !== true; remember(); paint(); },
+  });
+  const holdRow = el('div', { class: 'film-hold-grid' });
+  const lengthRow = el('div', { class: 'hour-grid film-length' });
+  const lengthRead = readout('', '');
+
+  function paint() {
+    const n = state.picks.length;
+    appsValue.textContent = n ? `${n} app${n === 1 ? '' : 's'}` : 'None yet';
+    studyValue.textContent = state.study === true ? 'Study library' : 'Off';
+    studyBtn.textContent = state.study === true ? 'Turn off' : 'Turn on';
+    [...holdRow.children].forEach((btn) => {
+      const on = btn.dataset.hold === state.hold;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    [...lengthRow.children].forEach((btn) => {
+      const on = Number(btn.dataset.min) === state.length;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    lengthRead.textContent = '';
+    lengthRead.append(
+      el('span', { class: 'readout-main' }, `${state.length} min`),
+      el('span', { class: 'readout-sub' }, state.hold === 'room' ? 'a room, not a timer' : 'you can leave any time'),
+    );
+  }
+
+  for (const [id, name, line] of [
+    ['gentle', 'Gentle', 'Covers the apps while a session runs. Leaving is always allowed.'],
+    ['room', 'Room', 'Timed sessions pin the phone and void on an early exit.'],
+  ]) {
+    holdRow.append(el('button', {
+      class: 'film-hold', type: 'button', 'aria-pressed': 'false', dataset: { hold: id },
+      onclick: () => { state.hold = id; remember(); paint(); },
+    }, el('b', {}, name), el('span', {}, line)));
+  }
+
+  for (const min of [10, 25, 45]) {
+    lengthRow.append(el('button', {
+      class: 'hour', type: 'button', 'aria-pressed': 'false', dataset: { min: String(min) },
+      onclick: () => { state.length = min; remember(); paint(); },
+    }, el('b', {}, String(min)), el('span', {}, 'm')));
+  }
+
+  paint();
+
+  return [
+    kicker('Your setup'),
+    title('Here is what ', el('em', {}, 'you chose.')),
+    el('div', { class: 'film-recap' },
+      el('div', { class: 'film-recap-row' },
+        el('span', {}, 'Apps covered'), appsValue,
+        el('button', {
+          class: 'film-recap-edit', type: 'button',
+          onclick: () => go(scenes.indexOf('apps')),
+        }, 'Change')),
+      el('div', { class: 'film-recap-row' },
+        el('span', {}, 'YouTube'), studyValue, studyBtn)),
+    el('div', { class: 'film-sublabel' }, 'How hard should it hold?'),
+    holdRow,
+    el('div', { class: 'film-sublabel' }, 'First session'),
+    lengthRow,
+    lengthRead,
   ];
 }
 
@@ -518,17 +754,13 @@ function paintPerm(item, { on = false, blocked = false, label = 'Allow', blocked
 
 function permissionsScene() {
   const native = isNative;
-  const notif = permissionRow('bell', 'Notifications', 'Block starts, warnings and end-of-round alerts.');
-  const exact = permissionRow('clock', 'Alarms & reminders', 'Ring at the exact minute, even when closed.');
-  const full = permissionRow('phone', 'Full-screen alarm', 'Take over the lock screen on Android 14+.');
-  const access = permissionRow('shield', 'Accessibility service', 'Know which app is in front, so blocking works.');
-  const usage = permissionRow('grid', 'Usage access', 'A private screen-time card and daily limits.');
+  const notif = permissionRow('bell', 'Notifications', 'Round ends and block starts, while the app is open or closed.');
+  const exact = permissionRow('clock', 'Alarms & reminders', 'Ring at the exact minute instead of a few minutes late.');
+  const access = permissionRow('shield', 'App blocking', 'See which app is in front, so the picks above are covered.');
   const list = el('div', { class: 'film-perms' },
     notif.row,
     native ? exact.row : null,
-    native ? full.row : null,
     native ? access.row : null,
-    native ? usage.row : null,
   );
 
   let notifDenied = false;
@@ -581,8 +813,7 @@ function permissionsScene() {
     if (!status) {
       for (const [item, open] of [
         [notif, openNotificationSettings], [exact, openExactAlarmSettings],
-        [full, openFullScreenIntentSettings], [access, openAccessibilitySettings],
-        [usage, openUsageAccessSettings],
+        [access, openAccessibilitySettings],
       ]) {
         paintPerm(item, {
           blocked: true, blockedLabel: 'Unavailable', action: 'Settings',
@@ -603,15 +834,9 @@ function permissionsScene() {
     }
     if (status.exact) paintPerm(exact, { on: true });
     else paintPerm(exact, { label: 'Open', onClick: () => openExactAlarmSettings() });
-    if (status.fullScreen) paintPerm(full, { on: true });
-    else paintPerm(full, { label: 'Allow', onClick: () => openFullScreenIntentSettings() });
     if (status.accessibility) paintPerm(access, { on: true });
-    else paintPerm(access, {
-      label: 'Enable', action: 'Enable',
-      onClick: () => openAccessibilitySettings(),
-    });
-    if (status.usage) paintPerm(usage, { on: true });
-    else paintPerm(usage, { label: 'Open', onClick: () => openUsageAccessSettings() });
+    else paintPerm(access, { label: 'Enable', onClick: () => openAccessibilitySettings() });
+    state.serviceOn = Boolean(status.accessibility);
   }
 
   const refresh = async () => {
@@ -628,14 +853,14 @@ function permissionsScene() {
   setTimeout(refresh, 0);
 
   return [
-    kicker('Stay on time'),
+    kicker('Last, the permissions'),
     title('Let Lockin ', el('em', {}, 'reach you.')),
     lede(native
-      ? 'Notifications, exact alarms, full-screen alarms, accessibility and usage access. All optional — change any in Settings → Android.'
-      : 'Notifications are optional. They arrive while Lockin is open; a closed tab cannot ring.'),
+      ? 'Optional. The clock still runs without them; alarms may ring late, and app blocking stays off. You can change any of this later in Settings → Android.'
+      : 'Optional. Notifications arrive while Lockin is open; a closed tab cannot ring.'),
     list,
     el('p', { class: 'film-fine' }, native
-      ? 'Nothing here leaves the phone. Strict kiosk is an optional extra: set it up later from Control with one computer command.'
+      ? 'Nothing here leaves the phone. The accessibility service reads package names only — never screen content, text or keystrokes.'
       : 'Android adds exact alarms that ring when the app is closed. On the web, the alarm needs a live Lockin tab.'),
   ];
 }
@@ -643,37 +868,28 @@ function permissionsScene() {
 /* ---------- render ---------- */
 
 const RENDERERS = {
-  intro: introScene, name: nameScene, exam: examScene,
-  date: dateScene, hours: hoursScene, account: accountScene,
-  strict: roomScene, permissions: permissionsScene,
+  intro: introScene,
+  exam: examScene,
+  hours: hoursScene,
+  apps: appsScene,
+  recap: recapScene,
+  permissions: permissionsScene,
 };
 
 function buildScenes(replay) {
   const hasProfile = !!(state.name && state.exam && state.examDate);
-  const full = ['intro', 'name', 'exam', 'date', 'hours', 'account', 'strict', 'permissions'];
-  return replay && hasProfile ? ['intro', 'account', 'strict', 'permissions'] : full;
+  if (replay && hasProfile) return ['intro', 'apps', 'recap', 'permissions'];
+  return ['intro', 'exam', 'hours', 'apps', 'recap', 'permissions'];
 }
 
 function sceneFooter(kind) {
   if (kind === 'intro') {
     return [
-      primary('Begin', () => go(idx + 1)),
-      ghost('Skip the tour', finish),
+      primary('Begin', () => { syncProfile(); go(idx + 1); }),
+      ghost('Skip the tour', () => { finishHome(); }),
     ];
   }
-  if (kind === 'name') {
-    return [
-      primary('Continue', () => { syncProfile(); go(idx + 1); }),
-      ghost('Back', () => go(idx - 1)),
-    ];
-  }
-  if (kind === 'account') {
-    return [
-      primary('Continue', () => go(idx + 1)),
-      ghost('Back', () => go(idx - 1)),
-    ];
-  }
-  if (kind === 'strict') {
+  if (kind === 'apps' || kind === 'recap') {
     return [
       primary('Continue', () => go(idx + 1)),
       ghost('Back', () => go(idx - 1)),
@@ -681,8 +897,8 @@ function sceneFooter(kind) {
   }
   if (kind === 'permissions') {
     return [
-      primary('Start using Lockin', finish),
-      ghost('Back', () => go(idx - 1)),
+      primary(`Start ${state.length} min`, () => { startSession(); }),
+      ghost('Skip for now', () => { finishHome(); }),
     ];
   }
   return [];
@@ -735,6 +951,20 @@ function mount(host, params) {
   readProfile();
   scenes = buildScenes(replay);
   idx = 0;
+
+  /* Resume a tour that was killed. A replay starts clean on purpose. */
+  const saved = Store.state.flags.onboard;
+  if (!replay && saved && typeof saved === 'object') {
+    const at = scenes.indexOf(saved.step);
+    if (at > 0) idx = at;
+    if (Array.isArray(saved.picks)) {
+      state.picks = saved.picks.filter((pkg) => typeof pkg === 'string');
+    }
+    if (saved.hold === 'room' || saved.hold === 'gentle') state.hold = saved.hold;
+    if ([10, 25, 45].includes(saved.length)) state.length = saved.length;
+    if (typeof saved.study === 'boolean') state.study = saved.study;
+  }
+
   render();
 }
 

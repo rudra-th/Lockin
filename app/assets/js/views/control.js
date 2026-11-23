@@ -17,6 +17,8 @@ import {
 import { isTrial, trialScreenTime } from '../trial.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
 import { haptic, slideThumb } from '../motion.js';
+import { searchApps } from '../appsearch.js';
+import { distractionSections } from '../distractions.js';
 
 export function initControl(Router) {
   Router.register('/control', { mount, unmount });
@@ -24,40 +26,7 @@ export function initControl(Router) {
 
 const LIMIT_STEPS = [15, 30, 45, 60, 90, 120, 180];
 
-/* Quick presets: the apps that most often swallow an evening. Only the ones
-   actually installed are shown. The list is intentionally conservative — the
-   full picker still reaches every launchable app. */
-const DISTRACTIONS = [
-  {
-    group: 'Short videos',
-    apps: [
-      { pkg: 'com.google.android.youtube', name: 'YouTube' },
-      { pkg: 'com.instagram.android', name: 'Instagram' },
-      { pkg: 'com.facebook.katana', name: 'Facebook' },
-      { pkg: 'com.snapchat.android', name: 'Snapchat' },
-      { pkg: 'com.zhiliaoapp.musically', name: 'TikTok' },
-      { pkg: 'com.ss.android.ugc.trill', name: 'TikTok' },
-    ],
-  },
-  {
-    group: 'Feeds & chat',
-    apps: [
-      { pkg: 'com.twitter.android', name: 'X' },
-      { pkg: 'com.reddit.frontpage', name: 'Reddit' },
-      { pkg: 'com.discord', name: 'Discord' },
-      { pkg: 'org.telegram.messenger', name: 'Telegram' },
-      { pkg: 'com.whatsapp', name: 'WhatsApp' },
-    ],
-  },
-  {
-    group: 'Streaming',
-    apps: [
-      { pkg: 'com.netflix.mediaclient', name: 'Netflix' },
-      { pkg: 'com.amazon.avod.media.playback', name: 'Prime Video' },
-      { pkg: 'tv.twitch.android.app', name: 'Twitch' },
-    ],
-  },
-];
+/* The kiosk without device owner is pinning plus an overlay, not a lock. */
 const OWNER_CMD = 'adb shell dpm set-device-owner com.lockin.app/.LockinDeviceAdminReceiver';
 const REMOVE_CMD = 'adb shell dpm remove-active-admin com.lockin.app/.LockinDeviceAdminReceiver';
 
@@ -82,7 +51,7 @@ function appLabel(pkg) {
 }
 
 async function loadApps() {
-  appList = await listLaunchableApps();
+  appList = await listLaunchableApps({ includeProtected: true });
   appsLoaded = true;
 }
 
@@ -544,9 +513,7 @@ function blockingCard(opts = {}) {
           list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
           return;
         }
-        const matches = appList.filter((app) => !q
-          || app.label.toLowerCase().includes(q)
-          || app.package.toLowerCase().includes(q));
+        const matches = searchApps(appList, q);
         if (!matches.length) {
           list.append(el('p', { class: 'app-empty' },
             appList.length ? 'No app matches that.' : 'No launchable apps found.'));
@@ -554,7 +521,16 @@ function blockingCard(opts = {}) {
         }
 
         const chosen = new Set(device?.packages || []);
-        matches.slice(0, 60).forEach((app, i) => {
+        matches.forEach((app, i) => {
+          if (app.protected) {
+            list.append(el('div', {
+              class: 'app-row is-protected', title: app.package,
+            },
+              el('span', { class: 'app-check' }, svg('lock', 12)),
+              el('span', { class: 'app-name' }, app.label),
+              el('span', { class: 'app-keep' }, 'Never blocked')));
+            return;
+          }
           const on = chosen.has(app.package);
           const row = el('button', {
             class: `app-row${on ? ' on' : ''}${first ? ' is-in' : ''}`,
@@ -578,10 +554,6 @@ function blockingCard(opts = {}) {
           list.append(row);
         });
 
-        if (matches.length > 60) {
-          list.append(el('p', { class: 'app-empty' },
-            `${matches.length - 60} more — keep typing to narrow the list.`));
-        }
         list.scrollTop = scroll;
         first = false;
       }
@@ -813,14 +785,12 @@ function limitsCard(opts = {}) {
           list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
           return;
         }
-        const matches = appList.filter((app) => !q
-          || app.label.toLowerCase().includes(q)
-          || app.package.toLowerCase().includes(q));
+        const matches = searchApps(appList.filter((app) => !app.protected), q);
         if (!matches.length) {
           list.append(el('p', { class: 'app-empty' }, 'No app matches that.'));
           return;
         }
-        matches.slice(0, 60).forEach((app, i) => {
+        matches.forEach((app, i) => {
           const limit = device?.limits?.[app.package] || 0;
           const row = el('button', {
             class: `app-row${limit ? ' on' : ''}${first ? ' is-in' : ''}`,
@@ -839,10 +809,6 @@ function limitsCard(opts = {}) {
           };
           list.append(row);
         });
-        if (matches.length > 60) {
-          list.append(el('p', { class: 'app-empty' },
-            `${matches.length - 60} more — keep typing to narrow the list.`));
-        }
         list.scrollTop = scroll;
         first = false;
       }
@@ -922,14 +888,7 @@ function limitsCard(opts = {}) {
 /* ---------- distraction presets ---------- */
 
 function installedPresets() {
-  return DISTRACTIONS
-    .map((section) => ({
-      group: section.group,
-      apps: section.apps
-        .filter((app) => appList.some((a) => a.package === app.pkg))
-        .filter((app, i, list) => list.findIndex((x) => x.name === app.name) === i),
-    }))
-    .filter((section) => section.apps.length);
+  return distractionSections(appList);
 }
 
 /* Three rows instead of twelve chips: a group is the unit of intent, and the
@@ -1111,15 +1070,13 @@ function strictCard(opts = {}) {
           list.append(el('p', { class: 'app-empty' }, 'Reading installed apps…'));
           return;
         }
-        const matches = appList.filter((app) => !q
-          || app.label.toLowerCase().includes(q)
-          || app.package.toLowerCase().includes(q));
+        const matches = searchApps(appList.filter((app) => !app.protected), q);
         if (!matches.length) {
           list.append(el('p', { class: 'app-empty' }, 'No app matches that.'));
           return;
         }
         const chosen = new Set(strict?.packages || []);
-        for (const app of matches.slice(0, 60)) {
+        for (const app of matches) {
           const on = chosen.has(app.package);
           list.append(el('button', {
             class: `app-row${on ? ' on' : ''}${first ? ' is-in' : ''}`,
