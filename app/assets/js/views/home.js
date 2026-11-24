@@ -1,15 +1,14 @@
 /* Lockin — Home: today, in one glance.
-   One hero (minutes focused), the next block, and the week. Everything else
-   has a tab. */
+   The greeting and exam, one hero (minutes focused) with the one Start, and
+   the next block. The week and its share card live on Progress. */
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
 import {
-  el, todayKey, prettyDate, fmtMin, daysUntil, dateKey, addDays, clockLabel,
-  nextOccurrence, parseKey, DAYS,
+  el, todayKey, prettyDate, fmtMin, daysUntil, dateKey, clockLabel,
+  nextOccurrence, DAYS,
 } from '../util.js';
 import { svg } from '../icons.js';
-import { openShareSheet } from '../share.js';
 
 export function initHome(Router) {
   Router.register('/home', { mount, unmount });
@@ -70,7 +69,7 @@ function isLive() {
 function topBar() {
   const p = Store.state.profile || {};
   const avatar = el('button', {
-    class: 'home-you', type: 'button', 'aria-label': 'Your profile and settings',
+    class: 'home-you', type: 'button', 'aria-label': 'Your profile and preferences',
     onclick: () => Router.go('/settings'),
   });
   if (p.photo) avatar.append(el('img', { src: p.photo, alt: '' }));
@@ -82,7 +81,7 @@ function topBar() {
     class: `home-exam-line${p.exam || p.examDate ? '' : ' is-empty'}`,
     type: 'button',
     onclick: () => Router.go('/settings?profile=1'),
-    'aria-label': 'Exam countdown — edit in Settings',
+    'aria-label': 'Exam countdown — edit your exam',
   });
 
   if (!p.exam && !p.examDate) {
@@ -125,10 +124,18 @@ function heroCard() {
   const track = el('div', { class: 'hero-track' }, fill);
   const note = el('p', { class: 'hero-note' });
   const live = el('span', { class: 'hero-live', hidden: true }, el('i'), 'Live');
+  /* The record is one tap from the number it belongs to; the week itself
+     stays on Progress, where it has room to be read. */
+  const more = el('button', {
+    class: 'hero-more', type: 'button',
+    onclick: () => Router.go('/progress'),
+    'aria-label': 'Open your focus record',
+  }, 'Progress', el('span', { class: 'hero-more-go', innerHTML: svg('chevR', 14) }));
   const card = el('div', { class: 'hero' },
     el('div', { class: 'hero-top' },
       el('span', { class: 'hero-label' }, 'Focus today'),
       live,
+      more,
     ),
     el('div', { class: 'hero-num' }, num, goalLabel),
     track,
@@ -181,7 +188,7 @@ function nextBlock() {
   const node = el('button', {
     class: 'next', type: 'button',
     onclick: () => Router.go('/schedule'),
-    'aria-label': 'Open the schedule',
+    'aria-label': 'Open the plan',
   },
     time,
     el('span', { class: 'next-body' }, kicker, name, meta),
@@ -231,41 +238,6 @@ function nextBlock() {
   return { node, update };
 }
 
-/* ---------- the week ---------- */
-
-function weekStrip() {
-  const days = [];
-  for (let i = 6; i >= 0; i -= 1) days.push(addDays(todayKey(), -i));
-  const vals = days.map((d) => Store.focusMinutesOn(d));
-  const max = Math.max(1, ...vals);
-  const total = vals.reduce((a, b) => a + b, 0);
-
-  const node = el('button', {
-    class: 'week', type: 'button',
-    onclick: () => Router.go('/progress'),
-    'aria-label': 'Open the full focus record',
-  },
-    el('span', { class: 'week-head' },
-      el('b', {}, 'This week'),
-      el('span', {}, fmtMin(total)),
-    ),
-    el('span', { class: 'week-bars' }, days.map((d, i) => {
-      const today = d === todayKey();
-      const label = DAYS[parseKey(d).getDay()].slice(0, 2);
-      return el('span', {
-        class: `week-day${today ? ' is-today' : ''}${vals[i] >= Store.goalFor(d) && vals[i] > 0 ? ' is-met' : ''}`,
-        title: today ? 'Today' : label,
-        'aria-label': today ? 'Today' : label,
-      },
-        el('i', { class: 'week-fill', style: `height:${Math.max(6, Math.round((vals[i] / max) * 100))}%` }),
-        el('span', { 'aria-hidden': 'true' }, label),
-      );
-    })),
-  );
-
-  return node;
-}
-
 /* ---------- render ---------- */
 
 let tickTimer = null;
@@ -282,12 +254,7 @@ function paint(host, animate = true) {
     topBar(),
     hero.node,
     hero.action,
-    el('button', {
-      class: 'home-share', type: 'button',
-      onclick: () => openShareSheet(),
-    }, svg('share', 15), 'Share today'),
     next.node,
-    weekStrip(),
   ));
 
   tickTimer = setInterval(() => {

@@ -3,6 +3,75 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 2.2.0 — 2026-11-24
+
+### Plan
+
+- **One Add, one empty state, two views of the same list.** Schedule is now
+  Plan: the header carries a single **+**, so adding a block never depends on
+  which segment is showing. With nothing planned, the page is the day ring and
+  one sentence about what a block does; the + appears once there is something
+  to add to.
+- **Today and Blocks, both full width.** The switch is a 44px segmented
+  control under the heading, and the chosen view survives a trip to another tab
+  and back. The next block is one line with a live countdown instead of a
+  hero, and the master switch reads **Plan on · 3/5** — the same words as the
+  screen.
+
+### Focus
+
+- **The clock, and one row for everything else.** The screen is the length, the
+  presets and one Start. Mode, hold and tasks moved into a **Session** row that
+  states the current answer (*Timer · Gentle · 2 tasks*) and opens a sheet with
+  three full-width decisions: Mode (Timer/Pomodoro/Stopwatch), Hold
+  (Gentle/Room) and Tasks. The sheet is the only place that changes them, so
+  there is no toggle strip above the Start button and nothing to read twice.
+- **A stopwatch is a different page, not an empty dial.** Choosing Stopwatch
+  hides the length card entirely; choosing Pomodoro restores the focus/break
+  rows and the two Pomodoro presets. A task added inside the sheet appears in
+  the chip list immediately, so it can be picked in the same breath.
+- **"Strict" is "Room" everywhere.** The running screen, its rules list, the
+  ending note and every hint use the one word the session sheet offers.
+
+### You
+
+- **Six rows, one line each.** You is a profile card and a plain list:
+  Appearance, Focus, Android, Account, Data and About. Each row says what is
+  behind it. The duplicate Progress row is gone — Progress has its own page,
+  and Home links to it.
+- **The daily target moved to Focus.** Target, manual focus time, Pomodoro,
+  plan alarms and the check-in nudge sit under You → Focus beside Screen wake;
+  notifications, permissions and widgets sit under You → Android. Appearance
+  is its own row, and the old device card is gone.
+
+### Phone
+
+- **Screen time is on Phone.** The unused hub is now the phone side in one
+  place: today's screen time at the top, then App blocking, Daily limits, Kiosk
+  and the Screen time widget. Each is a page with a back row, so the hardware
+  back gesture and the row mean the same thing.
+- **Distractions folded into Blocking.** The preset rows live at the bottom of
+  the App blocking page instead of a fifth, near-identical screen; an old
+  `?section=distractions` link lands on Blocking.
+- **Phone, not Control.** The hub, the permission copy, the walkthrough's
+  closing pointer, the screen-time explanation and the Android docs all use the
+  tab's name.
+
+### Home
+
+- **One number, one Start, one next.** Home keeps the greeting and the exam,
+  today's focus minutes with their one Start, and the next block. The share
+  button and the week strip moved to Progress, where the week has room to be
+  read; the hero's label row carries a **Progress ›** link, so the record is
+  still one tap from the number it belongs to.
+
+### One name per thing
+
+- Schedule → **Plan**, Study Mode → **Focus**, Control → **Phone**, Strict →
+  **Room**, Settings → **You**. Every title, empty state, hint, reader label,
+  code comment and doc line was swept for the old words, and the
+  "schedule blocks" copy now reads as "plan blocks".
+
 ## 2.1.0 — 2026-11-23
 
 ### First run
@@ -12,11 +81,11 @@ the Android shell follows once it ships.
   bar, the apps that steal the evening, and a recap. The recap carries the
   hold (Gentle or Room) and the length of the first session; *Start 25 min*
   opens Focus with that length already chosen. The separate account scene is
-  gone — Google sign-in lives in Settings — and the demo session is gone too.
+  gone — Google sign-in lives in You — and the demo session is gone too.
 - **Permissions come last and can be skipped.** Notifications, exact alarms
   and app blocking sit on one screen, each with live status and a link to its
   system setting. *Skip for now* goes home with the setup already saved.
-  Usage access and full-screen alarms moved to Settings → Android, where the
+  Usage access and full-screen alarms moved to You → Android, where the
   feature that needs them asks.
 - **The app picks are a draft until you leave.** Every tap is remembered, so a
   killed app resumes where it stopped, and a replay that changes nothing
@@ -26,7 +95,7 @@ the Android shell follows once it ships.
 ### App picker
 
 - **Search by the name people use.** One matcher now serves every picker in
-  Control and the tour. It folds case, accents and punctuation, matches each
+  Phone and the tour. It folds case, accents and punctuation, matches each
   word against the label and the package, and expands a small set of everyday
   synonyms — so *phone*, *dialer* and *call* all reach the Google Phone app,
   and *browser* reaches Chrome. Exact and prefix hits rank above a match
@@ -50,7 +119,7 @@ the Android shell follows once it ships.
   gated YouTube instead — the list and floor travel with it. Closing goes home
   rather than back into the app that was just replaced, so it cannot loop. The
   service reads the package name only, as before; with it off, the app is
-  covered as a whole app, and the Settings copy only promises it with app
+  covered as a whole app, and the permission copy only promises it with app
   blocking on.
 
 ## 2.0.0 — 2026-11-23

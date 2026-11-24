@@ -4,7 +4,7 @@
    starts a real session. The last screen asks for the permissions those choices
    need, and every one of them can be skipped.
 
-   Rerunnable from Settings. Personalisation is skipped when the profile is
+   Rerunnable from You. Personalisation is skipped when the profile is
    already known, but the app picks and the recap stay. */
 
 import { Store } from '../store.js';
@@ -423,7 +423,7 @@ function hoursScene() {
   return [
     kicker('The daily bar'),
     title('How much is ', el('em', {}, 'a good day?')),
-    lede('Not the perfect day. The one you would actually repeat tomorrow. You can change this any time in Settings.'),
+    lede('Not the perfect day. The one you would actually repeat tomorrow. You can change this any time in You.'),
     row,
     read,
     el('div', { class: 'film-spacer' }),
@@ -495,7 +495,7 @@ function appsScene() {
     const n = state.picks.length;
     count.textContent = n
       ? `${n} app${n === 1 ? '' : 's'} will be covered while you study.`
-      : 'Nothing chosen yet. You can add apps later in Control.';
+      : 'Nothing chosen yet. You can add apps later in Phone.';
 
     if (!state.appsLoaded) {
       list.append(el('p', { class: 'film-apps-empty' }, 'Reading installed apps…'));
@@ -856,7 +856,7 @@ function permissionsScene() {
     kicker('Last, the permissions'),
     title('Let Lockin ', el('em', {}, 'reach you.')),
     lede(native
-      ? 'Optional. The clock still runs without them; alarms may ring late, and app blocking stays off. You can change any of this later in Settings → Android.'
+      ? 'Optional. The clock still runs without them; alarms may ring late, and app blocking stays off. You can change any of this later in You → Android.'
       : 'Optional. Notifications arrive while Lockin is open; a closed tab cannot ring.'),
     list,
     el('p', { class: 'film-fine' }, native

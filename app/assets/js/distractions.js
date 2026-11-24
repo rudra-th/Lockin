@@ -1,6 +1,6 @@
 /* Lockin — the apps that most often swallow an evening.
  *
- * One list, two surfaces: Control's preset rows and the first-run picker. Only
+ * One list, two surfaces: Phone's preset rows and the first-run picker. Only
  * the packages actually installed are shown. It is intentionally conservative;
  * the full picker still reaches every launchable app. */
 

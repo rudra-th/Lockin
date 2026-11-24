@@ -83,7 +83,7 @@ the bundled files directly.
 Outside the shell every export is inert, so the same `app/` still runs on the
 web and in the extension pack.
 
-- On boot it consumes a notification route (cold start lands on Schedule) and
+- On boot it consumes a notification route (cold start lands on Plan) and
   clears stale alarms — the foreground engine owns the app while it is open. A
   route is now generic: a Quick Settings tile asks for `/focus`, and
   `MainActivity` hands any `/path` to the router on cold and warm starts.
@@ -97,13 +97,12 @@ web and in the extension pack.
   app never rings twice.
 - On boot and on every background transition it also pushes the next **14 days**
   of blocking windows: every schedule occurrence that overlaps the horizon
-  (including one already running after midnight) plus a live Study Mode window
+  (including one already running after midnight) plus a live focus session window
   while a session is running or paused. Breaks are not blocked.
-- Settings → Android shows live pills for exact alarms, notifications,
-  full-screen alarms, usage access and the accessibility service, plus a 7-day
-  screen-time card from `UsageStatsManager`. App blocking, per-app limits and
-  the kiosk live in the separate **Control** tab; Settings keeps the permissions
-  and a pointer to it.
+- You → Android shows live pills for exact alarms, notifications, full-screen
+  alarms, usage access and the accessibility service. Phone holds the screen
+  time, app blocking, per-app limits and the kiosk, and each permission pill
+  points at the page that needs it.
 - On every store write, and on a one-minute tick, it mirrors today's numbers to
   the home screen through `syncWidget` (see below). Outside the shell that call
   is inert.
@@ -124,7 +123,7 @@ web and in the extension pack.
   **Skip today** are one tap. Android 14+ can withhold the permission, so the
   receiver checks `NotificationManager.canUseFullScreenIntent()` at runtime. When
   it is denied, the same alarm posts as a loud heads-up notification — never
-  silently. Settings → Android shows the current state and opens the system
+  silently. You → Android shows the current state and opens the system
   toggle.
 - Each alarm payload carries `scheduleId`, `day`, `name`, `start` and `end`. Both
   the notification and `AlarmActivity` write the chosen action to the
@@ -172,14 +171,14 @@ web and in the extension pack.
   is the one that ships. If the properties file is absent, the debug APK falls
   back to the debug keystore; add its SHA-1 in Firebase → Project settings →
   Your apps if you need sign-in on that build.
-- Signing out leaves local data untouched; Settings → **Delete cloud data**
+- Signing out leaves local data untouched; You → **Delete cloud data**
   wipes the Firestore mirror and then signs out.
 
 ### App blocking (opt-in)
 
 This is a direct-APK feature, not a Play Store one. It is off until the user
 turns on the accessibility service in system settings and flips the master
-switch in Control → App blocking.
+switch in Phone → App blocking.
 
 - **What the service sees.** `LockinAccessibilityService` subscribes to exactly
   one event, `TYPE_WINDOW_STATE_CHANGED` — "a window came to the front". The
@@ -187,7 +186,7 @@ switch in Control → App blocking.
   will not hand it node trees, text, page content or keystrokes. It reads the
   foreground package name and nothing else.
 - **What it blocks.** Only packages the user picked, only inside a focus window.
-  The windows are schedule occurrences plus the live Study Mode session
+  The windows are schedule occurrences plus the live focus session
   (running or paused; a break is free time). A stopwatch has no planned end, so
   it covers four hours from the last push, rounded to a quarter hour; the next
   background transition refreshes it.
@@ -220,7 +219,7 @@ switch in Control → App blocking.
 
 ### Per-app daily limits
 
-Each app can carry a daily allowance (15 minutes to 3 hours). The Control tab
+Each app can carry a daily allowance (15 minutes to 3 hours). The Phone tab
 shows a live bar and a stepper; the same overlay used for blocking draws a
 **Daily limit reached** card once the allowance is spent.
 
@@ -230,17 +229,17 @@ shows a live bar and a stepper; the same overlay used for blocking draws a
   the counter resets at midnight without a job to miss.
 - Limits only count while the accessibility service is on. The card says so
   instead of implying device-wide coverage.
-- A spent limit is not a lock: raising the allowance in Control frees the app
+- A spent limit is not a lock: raising the allowance in Phone frees the app
   immediately, and the overlay leaves the usual system escape routes alone.
 
 ### Kiosk (optional)
 
 The kiosk is the one place Lockin can actually hold the phone, and it is a
-separate opt-in in Control — not part of Study Mode. A normal session is a
+separate opt-in in Phone — not part of Focus. A normal session is a
 full-screen room; the kiosk asks Android for lock task with
 `LOCK_TASK_FEATURE_NONE` and an allowlist of the user's chosen apps.
 
-- **Device owner is the real kiosk.** Run the one-time command from Control (or
+- **Device owner is the real kiosk.** Run the one-time command from Phone (or
   `docs/android.md`) on a fresh install:
   `adb shell dpm set-device-owner com.lockin.app/.LockinDeviceAdminReceiver`.
   Only then can lock task keep the user out of launchers and Settings. Remove it
@@ -257,7 +256,7 @@ full-screen room; the kiosk asks Android for lock task with
   allowlist is a convenience for study material, not a way to lock the user out
   of their phone.
 
-The distraction presets in Control add installed short-video, feed and streaming
+The distraction presets in Phone add installed short-video, feed and streaming
 apps to the block list in one tap. Android can only see an app, not a path
 inside it: it cannot tell YouTube Shorts from a normal video without reading
 screen content, which Lockin refuses to do. The extension blocks the `/shorts`
@@ -276,7 +275,7 @@ app stays authoritative and pushes a small snapshot; native only renders it.
   the tile. Nothing here is synced or uploaded.
 - **The widget.** `LockinWidgetProvider` draws today's minutes over the target,
   a progress bar, the streak (or **Target met**) and what comes next. Tapping it
-  opens Lockin. `Settings → Android → Home screen → Pin widget` calls
+  opens Lockin. `You → Android → Home screen → Pin widget` calls
   `requestPinAppWidget` where the launcher supports pinning; otherwise the row
   says how to add it from the launcher's widget picker. It reads no usage stats
   and starts nothing.

@@ -1,7 +1,7 @@
-/* Lockin — Schedule: recurring blocks, alarms, and the day's tasks.
-   The old Plan screen grew a timetable; this is that timetable made real.
+/* Lockin — Plan: recurring blocks, alarms, and the day's tasks.
    A block is a local-time range plus days of the week. The alarm engine
-   lives in alarms.js and reads the same store. */
+   lives in alarms.js and reads the same store. The screen has one Add, one
+   empty state, and one list: today's occurrences or the repeating template. */
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
@@ -111,51 +111,62 @@ function dayRing(occs, now, next) {
   return el('div', { class: 'dayring-wrap', role: 'img', 'aria-label': label }, graph, center);
 }
 
-/* ---------- hero ---------- */
+/* ---------- the plan ---------- */
 
-function heroCard(now) {
-  const schedules = Store.schedules();
-  const occs = occurrencesOn(schedules, now);
-  const next = nextBlock(schedules, now);
-  const text = el('div', { class: 'sched-hero-txt' });
+/* Empty on purpose: the ring is the shape the screen is asking for, and the
+   one Add below it is the only way out. */
+function planEmpty(now) {
+  return el('div', { class: 'card plan-empty' },
+    el('div', { class: 'plan-empty-ring' }, dayRing([], now, null)),
+    el('p', { class: 'plan-empty-kicker' }, 'Your day'),
+    el('h2', { class: 'plan-empty-title' }, 'Give the day a shape.'),
+    el('p', { class: 'plan-empty-copy' },
+      'A block is a time range and the days it repeats. It can ring at the start.'),
+    el('button', {
+      class: 'btn btn-primary btn-block', type: 'button',
+      onclick: () => openEditor(),
+    }, svg('plus', 16), 'Add a block'),
+  );
+}
 
+/* One line for the next block. The timeline below carries the block itself;
+   this is only the countdown the screen is watched for. */
+function nextLine(now) {
+  const next = nextBlock(Store.schedules(), now);
   if (!next) {
-    text.append(
-      el('p', { class: 'sched-kicker' }, schedules.length ? 'Nothing ahead' : 'Your day'),
-      el('h2', { class: 'sched-next-name' }, schedules.length ? 'Every block is off.' : 'Give the day a shape.'),
-      el('p', { class: 'sched-next-meta' }, schedules.length
-        ? 'Turn one back on, or add a new block.'
-        : 'Recurring blocks, an alarm at the start, and a five-minute warning.'),
-      el('button', { class: 'btn btn-primary btn-sm sched-hero-cta', onclick: () => openEditor() },
-        svg('plus', 15), 'Add a block'),
-    );
-  } else {
-    text.append(
-      el('p', { class: 'sched-kicker' }, next.ongoing ? 'Happening now' : 'Next block'),
-      el('h2', { class: 'sched-next-name' }, next.schedule.name),
-      el('p', { class: 'sched-next-meta' }, daysLabel(next.schedule.days)),
-      el('div', { class: 'sched-count' },
-        el('b', { 'data-next-in': '' }, untilText(next, now)),
-        el('span', { 'data-next-sub': '' }, next.ongoing ? `ends ${hhmm(next.end)}` : `at ${hhmm(next.start)}`)),
-      el('button', { class: 'btn btn-subtle btn-sm sched-hero-cta', onclick: () => openEditor(next.schedule) },
-        svg('pencil', 14), 'Edit block'),
-    );
+    return el('div', { class: 'plan-next is-empty' },
+      el('span', { class: 'plan-next-kicker' }, 'Plan'),
+      el('span', { class: 'plan-next-body' },
+        el('b', {}, 'Nothing ahead.'),
+        el('span', { class: 'plan-next-meta' }, 'Every block is off — switch the plan back on below.')));
   }
 
-  return el('div', { class: 'card sched-hero-card' },
-    el('div', { class: 'sched-hero' }, text, dayRing(occs, now, next)));
+  return el('button', {
+    class: 'plan-next', type: 'button',
+    onclick: () => openEditor(next.schedule),
+    'aria-label': `Edit ${next.schedule.name}`,
+  },
+    el('span', { class: 'plan-next-kicker' }, next.ongoing ? 'Now' : 'Next'),
+    el('span', { class: 'plan-next-body' },
+      el('b', {}, next.schedule.name),
+      el('span', { class: 'plan-next-meta' },
+        el('span', { 'data-next-in': '' }, untilText(next, now)),
+        el('span', { class: 'plan-next-dot', 'aria-hidden': 'true' }, '·'),
+        el('span', { 'data-next-sub': '' }, next.ongoing ? `ends ${hhmm(next.end)}` : `at ${hhmm(next.start)}`))),
+    el('span', { class: 'plan-next-go', innerHTML: svg('chevR', 16) }),
+  );
 }
 
 /** The page-level pause switch: it controls every block, so it sits outside
-    the next-block card. */
+    the list. */
 function masterRow() {
   const schedules = Store.schedules();
   if (!schedules.length) return null;
   const enabled = schedules.filter((s) => s.enabled).length;
   return el('div', { class: 'sched-master' },
     el('span', { class: 'sched-master-label' }, enabled
-      ? `Schedule on · ${enabled}/${schedules.length}`
-      : 'Schedule paused'),
+      ? `Plan on · ${enabled}/${schedules.length}`
+      : 'Plan paused'),
     toggle(() => enabled > 0, () => setAllSchedules(!(enabled > 0)), 'Pause or resume every block'));
 }
 
@@ -168,42 +179,36 @@ function setAllSchedules(on) {
 
 /* ---------- today ---------- */
 
-function todaySection(now) {
+/* The visible list is one of two views of the same blocks. The choice is
+   module-level so a toggle or a boundary repaint does not throw it away. */
+let planView = 'today';
+
+function todayList(now) {
   const occs = occurrencesOn(Store.schedules(), now);
-  const total = occs.reduce((n, o) => n + spanMin(o.schedule), 0);
-
-  const head = el('div', { class: 'sched-sec-head' },
-    el('h2', {}, 'Today'),
-    el('span', { class: 'sched-sec-meta' },
-      occs.length ? `${occs.length} block${occs.length === 1 ? '' : 's'} · ${fmtMin(total)}` : 'No blocks'));
-
-  let body;
   if (!occs.length) {
-    body = el('div', { class: 'sched-empty' },
+    return el('div', { class: 'sched-empty' },
       el('div', { class: 'sched-empty-glyph', innerHTML: svg('calendar', 25) }),
       el('div', { class: 'sched-empty-txt' },
-        el('b', {}, 'Nothing scheduled today.'),
-        el('span', {}, 'Add a repeating block and it appears here.')));
-  } else {
-    body = el('div', { class: 'sched-daylist' }, occs.map((occ) => {
-      const skipped = Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start));
-      const state = skipped ? 'skipped' : now >= occ.end ? 'past' : now >= occ.start ? 'now' : 'next';
-      const stateText = skipped ? 'Skipped' : state === 'now' ? 'Now' : state === 'past' ? 'Done' : shortUntil(occ.start - now);
-      return el('button', {
-        class: `sched-slot is-${state}`,
-        onclick: () => openEditor(occ.schedule),
-        'aria-label': `Edit ${occ.schedule.name}, ${spanLabel(occ.schedule)}${skipped ? ', skipped today' : ''}`,
-      },
-        el('span', { class: 'slot-time' }, occ.schedule.start),
-        el('span', { class: 'slot-rail' }, el('i', {})),
-        el('span', { class: 'slot-body' },
-          el('b', {}, occ.schedule.name),
-          el('span', {}, `${occ.schedule.end} · ${fmtMin(spanMin(occ.schedule))}`)),
-        el('span', { class: 'slot-state' }, stateText));
-    }));
+        el('b', {}, 'Nothing today.'),
+        el('span', {}, 'Blocks repeat on their own days. Add one, or open Blocks to see the template.')));
   }
 
-  return el('section', { class: 'sched-sec' }, head, body);
+  return el('div', { class: 'sched-daylist' }, occs.map((occ) => {
+    const skipped = Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start));
+    const state = skipped ? 'skipped' : now >= occ.end ? 'past' : now >= occ.start ? 'now' : 'next';
+    const stateText = skipped ? 'Skipped' : state === 'now' ? 'Now' : state === 'past' ? 'Done' : shortUntil(occ.start - now);
+    return el('button', {
+      class: `sched-slot is-${state}`,
+      onclick: () => openEditor(occ.schedule),
+      'aria-label': `Edit ${occ.schedule.name}, ${spanLabel(occ.schedule)}${skipped ? ', skipped today' : ''}`,
+    },
+      el('span', { class: 'slot-time' }, occ.schedule.start),
+      el('span', { class: 'slot-rail' }, el('i', {})),
+      el('span', { class: 'slot-body' },
+        el('b', {}, occ.schedule.name),
+        el('span', {}, `${occ.schedule.end} · ${fmtMin(spanMin(occ.schedule))}`)),
+      el('span', { class: 'slot-state' }, stateText));
+  }));
 }
 
 /* ---------- repeating blocks ---------- */
@@ -226,22 +231,34 @@ function scheduleRow(sch) {
     el('div', { class: 'sched-row-side' }, sw));
 }
 
-function repeatingSection() {
-  const schedules = Store.schedules();
-  const head = el('div', { class: 'sched-sec-head' },
-    el('h2', {}, 'Repeating'),
-    el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openEditor() }, svg('plus', 14), 'Block'));
+function blocksList() {
+  return el('div', { class: 'sched-rows' }, Store.schedules().map(scheduleRow));
+}
 
-  const body = schedules.length
-    ? el('div', { class: 'sched-rows' }, schedules.map(scheduleRow))
-    : el('div', { class: 'sched-empty' },
-      el('div', { class: 'sched-empty-glyph', innerHTML: svg('repeat', 25) }),
-      el('div', { class: 'sched-empty-txt' },
-        el('b', {}, 'No repeating blocks yet.'),
-        el('span', {}, 'Study, sleep, meals — give the day a shape.')),
-      el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openEditor() }, svg('plus', 14), 'Add the first'));
+/* Today and Blocks are the same data seen two ways, so they share one
+   segment instead of stacking as two sections that both describe the plan. */
+function planList(now) {
+  const todayBtn = el('button', {
+    class: 'seg-btn', type: 'button', 'aria-pressed': String(planView === 'today'),
+    onclick: () => { planView = 'today'; paint(); },
+  }, 'Today');
+  const blocksBtn = el('button', {
+    class: 'seg-btn', type: 'button', 'aria-pressed': String(planView === 'blocks'),
+    onclick: () => { planView = 'blocks'; paint(); },
+  }, 'Blocks');
+  const body = el('div', { class: 'plan-body' });
 
-  return el('section', { class: 'sched-sec' }, head, body);
+  function paint() {
+    todayBtn.setAttribute('aria-pressed', String(planView === 'today'));
+    blocksBtn.setAttribute('aria-pressed', String(planView === 'blocks'));
+    body.replaceChildren(planView === 'today' ? todayList(now) : blocksList());
+  }
+
+  paint();
+  return el('div', { class: 'plan-list' },
+    el('div', { class: 'segmented plan-seg', role: 'group', 'aria-label': 'Plan view' }, todayBtn, blocksBtn),
+    body,
+  );
 }
 
 /* ---------- tasks ---------- */
@@ -414,18 +431,22 @@ function nextKey(now) {
 
 function render(host) {
   const now = new Date();
+  const schedules = Store.schedules();
   host.append(el('section', { class: 'view-anim stagger' },
     el('div', { class: 'app-head' },
-      el('div', { class: 'grow' }, el('h1', {}, 'Schedule')),
-      el('button', {
-        class: 'iconbtn', 'aria-label': 'Add a block', title: 'Add a block',
-        innerHTML: svg('plus', 18), onclick: () => openEditor(),
-      })),
-    heroCard(now),
-    masterRow(),
-    todaySection(now),
+      el('div', { class: 'grow' }, el('h1', {}, 'Plan')),
+      /* One Add. While the plan is empty the card below owns it, so the
+         empty screen never offers the same action twice. */
+      schedules.length
+        ? el('button', {
+          class: 'iconbtn', 'aria-label': 'Add a block', title: 'Add a block',
+          innerHTML: svg('plus', 18), onclick: () => openEditor(),
+        })
+        : null),
+    schedules.length ? nextLine(now) : planEmpty(now),
+    schedules.length ? masterRow() : null,
+    schedules.length ? planList(now) : null,
     tasksSection(),
-    repeatingSection(),
   ));
   liveKey = nextKey(now);
 }

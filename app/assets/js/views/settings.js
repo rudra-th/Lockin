@@ -1,4 +1,4 @@
-/* Lockin — Settings: enforcement, theme, goals, profile, data in/out. */
+/* Lockin — You: profile, appearance, focus, Android, account, data, about. */
 
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
@@ -46,14 +46,16 @@ function onCleanup(fn) {
   if (typeof fn === 'function') cleanups.push(fn);
 }
 
-/* The hub is grouped the way it is used: what a session does, what the phone
-   does, the record, who owns the data. Each row opens one deep screen. */
+/* The hub is grouped the way it is used: how the app looks, what a session
+   does, what the phone does, the record, who owns the data. Each row opens one
+   deep screen. */
 const SECTIONS = [
-  { id: 'study', label: 'Study & focus', icon: 'book' },
-  { id: 'device', label: 'Screen & alerts', icon: 'phone' },
-  { id: 'account', label: 'Account & sync', icon: 'cloud' },
-  { id: 'data', label: 'Data & backup', icon: 'copy' },
-  { id: 'about', label: 'About & updates', icon: 'refresh' },
+  { id: 'appearance', label: 'Appearance', icon: 'moon', sub: 'Dark or dim — there is no white theme' },
+  { id: 'focus', label: 'Focus', icon: 'book', sub: 'Daily target, Pomodoro, alarms' },
+  { id: 'android', label: 'Android', icon: 'phone', sub: 'Permissions and home-screen widgets' },
+  { id: 'account', label: 'Account', icon: 'cloud', sub: 'Sign in and sync across devices' },
+  { id: 'data', label: 'Data', icon: 'copy', sub: 'Back up, import, or wipe' },
+  { id: 'about', label: 'About', icon: 'refresh', sub: 'Version, updates, the small print' },
 ];
 
 /* Monday first, the order the rows read in. */
@@ -426,7 +428,7 @@ function alarmsCard() {
   }
 
   return el('div', { class: 'card' },
-    el('h2', {}, 'Schedule alarms'),
+    el('h2', {}, 'Plan alarms'),
     setrow('Ring at block start',
       'An alarm, notification and chime when a block begins.',
       toggle(() => s.scheduleAlarms, () => {
@@ -456,7 +458,7 @@ function pill(on, onText = 'On', offText = 'Off') {
   return el('span', { class: `native-pill${on ? ' on' : ''}` }, on ? onText : offText);
 }
 
-function nativeCard() {
+function nativeCard(opts = {}) {
   if (!isNative) return null;
 
   const exactPill = pill(false, 'Exact', 'Inexact');
@@ -504,7 +506,7 @@ function nativeCard() {
     { kind: 'today', label: 'Today', sub: 'Minutes against the target' },
     { kind: 'screen', label: 'Screen time', sub: 'Today’s usage, resizable and themed' },
     { kind: 'exam', label: 'Exam countdown', sub: 'Days left until your exam' },
-    { kind: 'next', label: 'Next block', sub: 'The next thing on the schedule' },
+    { kind: 'next', label: 'Next block', sub: 'The next thing on the plan' },
     { kind: 'week', label: 'This week', sub: 'Focus time and days on target' },
   ];
   const widgetBtn = el('button', {
@@ -525,7 +527,7 @@ function nativeCard() {
   }, 'Pin widget');
 
   return el('div', { class: 'card' },
-    el('h2', {}, 'Android'),
+    opts.head !== false ? el('h2', {}, 'Android') : null,
     setrow('Alarms & reminders',
       'Exact alarms ring at the scheduled minute even when Lockin is closed. Without this permission Android may delay them.',
       el('div', { class: 'native-ctrl' }, exactPill, exactBtn)),
@@ -549,39 +551,18 @@ function nativeCard() {
   );
 }
 
-/* ---------- Control pointer ---------- */
-
-function deviceCard() {
-  if (!isNative) return null;
-  return el('div', { class: 'card ctl-pointer' },
-    el('h2', { class: 'blocking-head' }, svg('shield', 14), el('span', {}, 'App blocking & kiosk')),
-    el('p', { class: 'muted ctl-lede' },
-      'Choose which apps are covered during focus, set a daily allowance per app, add short-video and feed presets, and arm the optional kiosk. All of it stays on this phone.'),
-    el('button', {
-      class: 'btn btn-subtle btn-block',
-      onclick: () => Router.go('/control'),
-    }, svg('shield', 16), 'Open Control'),
-    el('p', { class: 'tiny', style: 'margin:10px 0 0' },
-      'Permissions for these features stay one card above, under Android.'),
-  );
-}
-
 /* The browser build has no usage or accessibility access; say that plainly
    instead of showing empty Android controls. */
 function webDeviceCard() {
   return el('div', { class: 'card ctl-pointer' },
     el('h2', { class: 'blocking-head' }, svg('phone', 14), el('span', {}, 'Only available on the Android app')),
     el('p', { class: 'muted ctl-lede' },
-      'Screen time, usage access, per-app limits and the strict kiosk need Android’s own services. A browser cannot read another app’s foreground time or cover it. This tab still runs every focus session, schedule and progress view.'),
+      'Screen time, usage access, per-app limits and the kiosk need Android’s own services. A browser cannot read another app’s foreground time or cover it. This tab still runs every focus session, plan and progress view.'),
     el('div', { class: 'btn-stack' },
       el('a', {
         class: 'btn btn-primary btn-block',
         href: '/downloads/lockin.apk', download: '',
       }, svg('phone', 16), 'Download for Android'),
-      el('button', {
-        class: 'btn btn-subtle btn-block',
-        onclick: () => Router.go('/control'),
-      }, svg('shield', 16), 'See what Control unlocks'),
     ),
   );
 }
@@ -651,7 +632,7 @@ function keepInstalledCard() {
   );
 }
 
-function lookCard() {
+function lookCard(opts = {}) {
   const s = Store.state.settings;
   const theme = s.theme || 'dark';
   const seg = el('div', { class: 'segmented' },
@@ -669,7 +650,7 @@ function lookCard() {
   }
   slideThumb(seg);
   return el('div', { class: 'card' },
-    el('h2', {}, 'Appearance'),
+    opts.head !== false ? el('h2', {}, 'Appearance') : null,
     setrow('Theme', 'Dark, or dim — a warm charcoal. There is no white theme.', seg),
   );
 }
@@ -1153,15 +1134,15 @@ function menuRow(meta, target) {
     onclick: () => Router.go(target),
   },
     el('span', { class: 'menu-icon' }, svg(meta.icon, 18)),
-    el('span', { class: 'menu-txt' }, el('b', {}, meta.label)),
+    el('span', { class: 'menu-txt' },
+      el('b', {}, meta.label),
+      meta.sub ? el('span', {}, meta.sub) : null),
     el('span', { class: 'menu-go', innerHTML: svg('chevR', 16) }),
   );
 }
 
 function hub() {
   const rows = SECTIONS.map((meta) => menuRow(meta, `/settings?section=${meta.id}`));
-  /* Progress is a record, not a lever — a direct link, not a settings screen. */
-  rows.splice(2, 0, menuRow({ label: 'Progress', icon: 'chart' }, '/progress'));
 
   return el('section', { class: 'view-anim' },
     el('header', { class: 'app-head' },
@@ -1169,7 +1150,6 @@ function hub() {
     ),
     profileRow(),
     el('div', { class: 'menu' }, rows),
-    lookCard(),
     el('p', { class: 'tiny', style: 'text-align:center;margin:20px 0 0' },
       'Lockin · focus, strictly.'),
   );
@@ -1177,11 +1157,9 @@ function hub() {
 
 function sectionScreen(meta) {
   const cards = {
-    study: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), alarmsCard()],
-    device: [
-      deviceBasicsCard(),
-      ...(isNative ? [nativeCard(), deviceCard(), keepInstalledCard()] : [webDeviceCard()]),
-    ],
+    appearance: [lookCard({ head: false })],
+    focus: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), alarmsCard(), deviceBasicsCard()],
+    android: isNative ? [nativeCard({ head: false }), keepInstalledCard()] : [webDeviceCard()],
     account: [accountCard()],
     data: [dataCard()],
     about: [updatesCard(), aboutCard()],
@@ -1200,6 +1178,9 @@ function sectionScreen(meta) {
 
 function render(host, params = {}) {
   if (params.section === 'progress') { Router.replace('/progress'); return; }
+  /* The two renamed sections keep their old deep links working. */
+  if (params.section === 'study') { Router.replace('/settings?section=focus'); return; }
+  if (params.section === 'device') { Router.replace('/settings?section=android'); return; }
   const meta = SECTIONS.find((s) => s.id === params.section);
   host.append(meta ? sectionScreen(meta) : hub());
 }

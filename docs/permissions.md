@@ -129,9 +129,9 @@ What the shipped APK declares — nothing more:
 | Home-screen widget and Quick Settings tile | **No permission.** They render a snapshot the app writes to device-local `lockin_widget` preferences: today's minutes, the target, the streak and the next block. The tile opens Focus setup; neither surface reads usage stats or starts a session. |
 
 The accessibility service is optional. Without it Lockin still measures and
-rings; Settings says "Service off — nothing is blocked yet" instead of
-pretending. It only covers apps you pick, only inside a schedule block or a
-running/paused Study Mode session. Lockin, launchers, Settings and the default
+rings; Phone says "Service off — nothing is blocked yet" instead of
+pretending. It only covers apps you pick, only inside a plan block or a
+running/paused focus session. Lockin, launchers, Settings and the default
 dialer are never covered, even if an older saved list still contains them, so
 the service can always be turned off and help can always be reached. It is a
 focus aid, not a lock: Android lets you turn it off at any time.
@@ -140,13 +140,13 @@ focus aid, not a lock: Android lets you turn it off at any time.
 three rows — notifications, exact alarms and the accessibility service — each
 showing live status and a link to its system setting; *Skip for now* saves the
 setup and leaves them off. Usage access and full-screen alarms are not on that
-screen: the screen-time and alarm cards in Settings → Android ask for them at
+screen: the screen-time and alarm cards in You → Android ask for them at
 the moment the feature is opened, and each says what stays off until it is
 granted.
 
 Per-app limits count foreground time only while that service is on, and the
 counters stay in device-local `SharedPreferences`. The kiosk is a separate
-opt-in from Study Mode: device owner is the only mode that can truly hold the
+opt-in from Focus: device owner is the only mode that can truly hold the
 phone, and the UI labels the pinning fallback honestly. A deadline releases
 lock task even if the app dies. See [`android.md`](android.md).
 

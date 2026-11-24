@@ -2,7 +2,7 @@
    The trial is the whole app with a separate store, a local Test Account and a
    believable demo week. It never talks to Firebase: the account is a plain
    object, so nothing here can reach the cloud. Browser-only limits are shown as
-   Android-only in Control and Settings, not hidden. */
+   Android-only in Phone and You, not hidden. */
 
 import { dateKey, parseKey } from './util.js';
 import { examById, examDateFor, expectedYear } from './exams.js';

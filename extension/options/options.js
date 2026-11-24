@@ -505,7 +505,7 @@ function scheduleSection() {
       h('span', {}, label.slice(0, 2)))))),
   textButton('Add block', { cls: 'btn btn-primary', disabled: locked, submit: true }));
 
-  return section('schedule', 'Schedule',
+  return section('schedule', 'Plan',
     'Recurring blocks in local time. An overnight block starts on its chosen day and runs past midnight.',
     rows.length ? h('div', { class: 'rows' }, rows) : h('p', { class: 'note' }, 'No scheduled blocks.'),
     form);

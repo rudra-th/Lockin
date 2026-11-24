@@ -2,7 +2,7 @@
  *
  * The extension cannot borrow a Google session, so the app publishes a small,
  * read-only document under `public/{pairCode}`. The code is a long random
- * bearer token shown in Settings — anyone holding it can read today's screen
+ * bearer token shown in You — anyone holding it can read today's screen
  * time and focus minutes, nothing else. The Google email stays in the private
  * `users/{uid}` tree and never reaches this document.
  */

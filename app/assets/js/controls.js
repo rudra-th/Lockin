@@ -1,4 +1,4 @@
-/* Lockin — small settings controls shared by Settings and Schedule.
+/* Lockin — small settings controls shared by You and Plan.
    One place for the row, toggle and stepper so both screens stay identical. */
 
 import { el } from './util.js';

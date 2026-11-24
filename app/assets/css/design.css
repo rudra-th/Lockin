@@ -653,7 +653,7 @@ h1 {
   background: transparent;
 }
 
-.hero-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hero-label {
   font: 500 12px/1 var(--font-sans);
   letter-spacing: 0;
@@ -711,22 +711,23 @@ h1 {
 /* The page's one primary action, directly under the number it acts on. */
 .home-primary { margin-top: -6px; }
 
-/* Sharing is a quiet second thought, not a second button. */
-.home-share {
+/* The record, one tap from the number it belongs to. */
+.hero-more {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 2px auto 0;
-  padding: 10px 12px;
+  gap: 2px;
+  margin: -12px -6px -12px auto;
+  padding: 12px 6px;
   border: 0;
   background: none;
-  color: var(--tx-3);
+  color: var(--tx-2);
   font: 500 12px/1 var(--font-sans);
   letter-spacing: 0.01em;
   border-radius: var(--r-sm);
+  min-height: 44px;
 }
-.home-share svg { width: 15px; height: 15px; }
-.home-share:active { color: var(--tx); }
+.hero-more:active { color: var(--tx); }
+.hero-more-go { display: flex; color: var(--tx-3); }
 
 /* next block — a hairline row, not a card */
 .next {
@@ -765,60 +766,6 @@ h1 {
 .next-go svg { width: 17px; height: 17px; }
 .next.is-empty .next-name { color: var(--tx-2); font-weight: 400; }
 
-/* week strip — also a row */
-.week {
-  display: grid;
-  gap: 12px;
-  width: 100%;
-  padding: 18px 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-  color: var(--tx);
-  transition: opacity 140ms var(--ease);
-}
-
-.week:active { opacity: 0.6; }
-
-.week-head { display: flex; align-items: center; justify-content: space-between; }
-.week-head b { font: 500 12px/1 var(--font-sans); letter-spacing: 0; color: var(--tx-3); }
-.week-head span { font: 500 12px/1 var(--font-mono); color: var(--tx-2); }
-
-.week-bars {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-  align-items: end;
-  height: 54px;
-}
-
-.week-day {
-  display: grid;
-  /* A definite bar track, same as .day-col: percentage heights on .week-fill
-     resolve against this row instead of collapsing to their 3px minimum. */
-  grid-template-rows: 1fr auto;
-  min-width: 0;
-  align-content: end;
-  gap: 6px;
-  height: 100%;
-}
-.week-fill {
-  width: 100%;
-  min-height: 3px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--tx) 11%, transparent);
-  align-self: end;
-}
-/* Today is the only bar that gets the accent; target state is already stated
-   by the hero, so the other days stay monochrome. */
-.week-day.is-today .week-fill { background: var(--acc); }
-.week-day.is-met .week-fill { background: color-mix(in srgb, var(--tx) 26%, transparent); }
-.week-day.is-today.is-met .week-fill { background: var(--acc); }
-.week-day span { font: 500 11px/1 var(--font-sans); color: var(--tx-3); text-align: center; }
-.week-day.is-today span { color: var(--tx); }
-
 /* ---------- focus ---------- */
 
 .study {
@@ -828,16 +775,6 @@ h1 {
 }
 
 .study-head { margin-bottom: 18px; }
-
-.focus-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin: 0 0 16px;
-  font: 500 12px/1 var(--font-mono);
-  color: var(--tx-3);
-}
-.focus-meta b { color: var(--tx-2); font-weight: 500; }
 
 /* The length is the hero: one number, two steppers, five presets, one card. */
 .focus-length {
@@ -855,27 +792,8 @@ h1 {
   background: var(--panel);
 }
 
-/* Tasks: the second job on this screen, visible instead of hidden behind a
-   disclosure. */
-.focus-tasks {
-  display: grid;
-  gap: 12px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-/* Stopwatch: no length card, so the tasks follow the mode switch directly and
-   the divider that separated them has nothing to separate. */
-.study.is-stop .focus-tasks { padding-top: 0; border-top: 0; }
-
-.focus-tasks-head {
-  margin: 0;
-  color: var(--tx-3);
-  font: 500 12px/1 var(--font-sans);
-}
-
+/* Tasks are a choice inside the session sheet, not a second surface here. */
 .task-pick { flex-wrap: wrap; overflow: visible; }
-.focus-tasks .addtask { margin: 0; }
 
 .focus-length[hidden] { display: none; }
 
@@ -989,23 +907,24 @@ h1 {
   color: var(--tx);
 }
 
-/* The attach row and the strict row are rows, not cards: the length control is
-   the only raised surface on this screen. */
-.strict-row {
+/* The session row is the only place the mode, the hold and the tasks live, so
+   it reads as a row like the attach row, not as a second switch strip. */
+.session-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 0;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 0;
   border: 0;
   border-top: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
-  margin-bottom: 0;
+  color: var(--tx-3);
+  text-align: left;
+  cursor: pointer;
 }
 
-.strict-row.is-on { border-color: color-mix(in srgb, var(--acc) 40%, var(--line)); }
-
-.strict-icon {
+.session-icon {
   width: 36px;
   height: 36px;
   flex: none;
@@ -1016,11 +935,23 @@ h1 {
   color: var(--tx-2);
 }
 
-.strict-row.is-on .strict-icon { background: var(--acc-dim); color: var(--acc); }
-.strict-txt { flex: 1; min-width: 0; }
-.strict-txt b { display: block; font-size: 14px; font-weight: 500; }
-.strict-txt span { display: block; margin-top: 2px; color: var(--tx-3); font-size: 12px; line-height: 1.4; }
-.strict-txt span.is-warn { color: var(--warn); }
+.session-txt { flex: 1; min-width: 0; }
+.session-txt b { display: block; font-size: 14px; font-weight: 500; color: var(--tx); }
+.session-sub {
+  display: block;
+  margin-top: 3px;
+  color: var(--tx-3);
+  font: 400 12px/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.session-go { flex: none; display: flex; color: var(--tx-3); }
+.session-row:active { opacity: 0.55; }
+
+/* The session sheet: three stacked decisions, each full width. */
+.session-sheet .segmented { display: flex; width: 100%; }
+.session-sheet .seg-btn { flex: 1; min-height: 44px; }
+.session-sheet .sheet-note { margin-top: 8px; }
+.session-sheet .field + .field { margin-top: 16px; }
 
 .study-link {
   display: flex;
@@ -1052,25 +983,6 @@ h1 {
 .study-link-txt b { display: block; font-size: 14px; font-weight: 500; color: var(--tx); }
 .study-link-txt span { display: block; margin-top: 2px; color: var(--tx-3); font-size: 12px; line-height: 1.4; }
 .study-link svg:last-child { flex: none; color: var(--tx-3); }
-
-.attach-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 15px 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--tx-2);
-  font: 500 13px/1.2 var(--font-sans);
-}
-
-.attach-row .ar-act { display: inline-flex; align-items: center; gap: 5px; color: var(--tx-3); }
-.attach-panel { padding: 4px 0 12px; }
-.attach-panel .chips { flex-wrap: wrap; overflow: visible; }
 
 .strict-rules {
   margin-top: 14px;
@@ -1116,71 +1028,6 @@ h1 {
 }
 
 .study-foot { margin-top: auto; padding-top: 12px; }
-.study-note { font: 400 12px/1.5 var(--font-sans); color: var(--tx-3); margin: 0 0 10px; }
-
-/* One quiet row for everything that is not the default. */
-.focus-quiet {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 14px 0 0;
-}
-
-.focus-quiet-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  color: var(--tx-3);
-  font: 500 12px/1 var(--font-sans);
-  cursor: pointer;
-}
-
-.focus-quiet-btn[aria-pressed="true"] { color: var(--acc); }
-.focus-quiet-dot { color: var(--tx-3); font-size: 12px; }
-
-.focus-quiet-n {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--tx-2);
-  font: 500 12px/1 var(--font-mono);
-}
-
-.mode-seg {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  padding: 3px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  margin: 0 0 12px;
-}
-
-.mode-seg-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--tx-3);
-  font: 500 12px/1 var(--font-sans);
-}
-
-.mode-seg-btn.is-on { background: var(--panel-3); color: var(--tx); }
 
 /* ---------- phone / screen time ---------- */
 

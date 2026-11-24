@@ -1,4 +1,4 @@
-/* Lockin — schedule alarms.
+/* Lockin — plan alarms.
    A small foreground engine: every fifteen seconds it asks the pure core
    whether a reminder or a block start is due, then rings the in-app alarm,
    a system notification and a chime. It is honest about its limits — the
@@ -123,7 +123,7 @@ function ringStart(ev) {
       svg('bell', 30),
       el('i', { class: 'alarm-wave w1' }),
       el('i', { class: 'alarm-wave w2' })),
-    el('p', { class: 'alarm-kicker' }, 'Schedule · now'),
+    el('p', { class: 'alarm-kicker' }, 'Plan · now'),
     el('h2', { id: 'alarm-title' }, schedule.name),
     el('p', { class: 'alarm-time' }, spanLabel(schedule)),
     el('p', { class: 'alarm-days' }, daysLabel(schedule.days)),

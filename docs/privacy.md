@@ -115,12 +115,12 @@ The Capacitor shell adds capabilities the web cannot have:
   Lockin and the apps you allowlisted in front. The allowlist, active state and
   deadline live in `lockin_blocking`. The device admin receiver is inert until
   you run the one-time `dpm set-device-owner` command, and a deadline releases
-  lock task even if the app dies. It is a separate opt-in from Study Mode: a
+  lock task even if the app dies. It is a separate opt-in from Focus: a
   normal session is a full-screen room, not a lockdown.
 
 The blocked-app list, limits, usage counters and kiosk config stay on this
 phone. The service is off until you enable it in system settings and flip the
-master switch in Control → App blocking. It is a focus aid, not a lock: Android
+master switch in Phone → App blocking. It is a focus aid, not a lock: Android
 lets you turn it off, and Lockin says so plainly. Without it, the app still
 measures and rings.
 
@@ -160,15 +160,15 @@ written from [`permissions.md`](permissions.md) before any store release.
 
 ## Your controls
 
-- **Export** a JSON backup from Settings → Your data.
+- **Export** a JSON backup from You → Data.
 - **Erase all data** is real: it clears the store and re-runs the opening film.
-- **Sign out** in Settings → Account stops the cloud mirror; local data stays.
+- **Sign out** in You → Account stops the cloud mirror; local data stays.
 - **Delete cloud data** wipes the Firestore copy, then signs out.
 - **Delete a schedule** in its editor (two-step).
-- **Disable alarms** globally in Settings → Schedule, or per block.
-- **Change or clear a daily limit** in Control → Per-app limits; **turn off**
+- **Disable alarms** globally in You → Focus, or per block.
+- **Change or clear a daily limit** in Phone → Daily limits; **turn off**
   app blocking or the kiosk there too.
-- **Rotate the pairing code** in Settings → Devices to cut a browser off.
+- **Rotate the pairing code** in You → Account to cut a browser off.
   **Delete everything** in the extension unlinks that browser and clears it.
 - **Remove device owner** with
   `adb shell dpm remove-active-admin com.lockin.app/.LockinDeviceAdminReceiver`

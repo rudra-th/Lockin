@@ -32,7 +32,7 @@ function screenAppsKey(apps) {
    measuring. Its own package never appears in usage rows. */
 const SELF_PACKAGES = new Set(['com.lockin.app']);
 
-/* Settings that ship with every install. Exported so the sync suite can prove
+/* Defaults that ship with every install. Exported so the sync suite can prove
    each one is assigned to a document slice — a setting added here without a
    slice would quietly stop travelling between devices. */
 export const SETTINGS_DEFAULTS = {
@@ -74,7 +74,7 @@ function blankState() {
     profile: { name: '', email: '', exam: '', examId: '', examDate: '' }, // filled by the opening film
     settings: {
       ...SETTINGS_DEFAULTS,
-      /* Nested values are cloned per store: Settings mutates pomo in place,
+      /* Nested values are cloned per store: You mutates pomo in place,
          and a shared object would leak one reset into the next. */
       pomo: { ...SETTINGS_DEFAULTS.pomo },
       study: normalizeStudy(STUDY_DEFAULTS),

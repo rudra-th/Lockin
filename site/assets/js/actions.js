@@ -38,10 +38,10 @@ const pageMin = clamp(Number(new URLSearchParams(location.search).get('min')) ||
 const SCREENS = {
   home: 'Home',
   focus: 'Focus',
-  schedule: 'Schedule',
-  control: 'Control',
+  schedule: 'Plan',
+  control: 'Phone',
   progress: 'Progress',
-  settings: 'Settings',
+  settings: 'You',
 };
 
 /* /actions/open?to=schedule is a tag aimed at one screen; without it the page

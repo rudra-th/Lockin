@@ -110,7 +110,7 @@ export async function checkForUpdate({ manual = false, minGap = LAUNCH_GAP } = {
         manifest,
       };
     }
-    /* Settings repaints its updates row if it is open while this lands. */
+    /* The updates row repaints if it is open while this lands. */
     document.dispatchEvent(new CustomEvent('lockin:update', { detail: lastResult }));
     return lastResult;
   })();
@@ -122,7 +122,7 @@ export async function checkForUpdate({ manual = false, minGap = LAUNCH_GAP } = {
   }
 }
 
-/** The last answer this session got, so Settings can show it without asking. */
+/** The last answer this session got, so You can show it without asking. */
 export function lastCheck() {
   return lastResult;
 }

@@ -838,7 +838,7 @@ body[data-mode='onboard'] #view {
 }
 
 /* ============================================================
-   Study Mode â€” setup
+   Focus â€” setup
    Type and hairlines, not a pile of cards. One decision per row.
    ============================================================ */
 
@@ -1116,7 +1116,7 @@ body[data-mode='onboard'] #view {
 .armed-hold { justify-content: center; flex-direction: column; gap: 12px; margin-top: 20px; }
 
 /* ============================================================
-   Study Mode â€” the room
+   Focus â€” the room
    ============================================================ */
 
 .session {
@@ -1850,33 +1850,6 @@ body[data-mode='onboard'] #view {
   transition: width 500ms var(--ease);
 }
 .tile .tcaption { font: 400 12px/1.3 var(--font-sans); color: var(--tx-2); margin-top: 6px; }
-
-/* streak week: one cell per day â€” tick, minutes, letter */
-.week .ptitle { font: 600 13px var(--font-sans); color: var(--tx); }
-.weekstrip { display: flex; gap: 8px; }
-.wday { flex: 1; text-align: center; min-width: 0; }
-.wday .tick {
-  display: block;
-  width: 12px; height: 12px;
-  margin: 0 auto;
-  border-radius: 4px;
-  background: var(--panel-2);
-  border: 1.5px solid var(--line-2);
-}
-.wday.cleaned .tick { background: var(--good); border-color: var(--good); }
-.wday.broken .tick { background: transparent; border-color: var(--warn); }
-.wday.today .tick { border-color: var(--acc); }
-.wday.flat .tick { border-style: dashed; }
-.wday .m {
-  display: block;
-  font: 500 12px var(--font-mono);
-  color: var(--tx-2);
-  margin-top: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.wday .d { font: 500 12px var(--font-mono); color: var(--tx-3); margin-top: 3px; }
-.wday.today .d { color: var(--acc); }
-.wday.today .m { color: var(--tx); }
 
 /* ============================================================
    The opening film
@@ -2614,56 +2587,74 @@ body[data-mode='onboard'] #view {
   .hero .hbig { font-size: 46px; line-height: 1.02; }
 }
 
-/* ---------- Schedule ---------- */
+/* ---------- Plan ---------- */
 
-.sched-hero-card {
-  padding: 20px 18px;
-  background: var(--panel);
-  overflow: hidden;
-}
-
-.sched-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px;
+/* One countdown line. The timeline below carries the block itself. */
+.plan-next {
+  display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin: 4px 0 0;
+  padding: 12px 16px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: inherit;
+  cursor: pointer;
 }
-
-.sched-hero-txt { min-width: 0; }
-
-.sched-kicker {
-  font: 600 12px/1.2 var(--font-sans);
-  letter-spacing: 0;
-  text-transform: none;
+.plan-next:active { background: var(--panel-2); }
+.plan-next-kicker {
+  flex: 0 0 auto;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--acc);
+}
+.plan-next-body { flex: 1; min-width: 0; }
+.plan-next-body b { display: block; font: 600 15px/1.2 var(--font-sans); overflow-wrap: anywhere; }
+.plan-next-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 3px;
+  font: 400 12px/1.3 var(--font-sans);
   color: var(--tx-3);
-  margin: 0 0 8px;
 }
+.plan-next-meta span { white-space: nowrap; }
+.plan-next-go { flex: 0 0 auto; color: var(--tx-3); display: flex; }
+.plan-next.is-empty { cursor: default; }
+.plan-next.is-empty .plan-next-kicker { color: var(--tx-3); }
 
-.sched-hero-card .sched-next-name {
-  font: 600 clamp(25px, 6.6vw, 30px)/1.08 var(--font-sans);
-  letter-spacing: -0.02em;
+/* One list, two views of the same blocks. */
+.plan-seg { display: flex; width: 100%; margin: 18px 0 10px; }
+.plan-seg .seg-btn { flex: 1; min-height: 44px; }
+
+/* The empty screen asks for one thing. */
+.plan-empty { padding: 26px 20px 20px; text-align: center; }
+.plan-empty-ring { width: 132px; margin: 0 auto 16px; }
+.plan-empty-kicker {
+  margin: 0 0 6px;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+.plan-empty-title {
+  margin: 0;
+  font: 600 24px/1.15 var(--font-sans);
   letter-spacing: -0.02em;
   text-transform: none;
   color: var(--tx);
-  margin: 0 0 7px;
-  overflow-wrap: anywhere;
 }
-
-.sched-next-meta {
-  font: 400 12px/1.45 var(--font-sans);
-  color: var(--tx-3);
-  margin: 4px 0 0;
+.plan-empty-copy {
+  max-width: 32ch;
+  margin: 8px auto 18px;
+  font: 400 13px/1.5 var(--font-sans);
+  color: var(--tx-2);
 }
-
-.sched-count { display: flex; align-items: baseline; gap: 8px; margin-top: 15px; flex-wrap: wrap; }
-.sched-count b {
-  font: 600 15px/1 var(--font-mono);
-  letter-spacing: -0.02em;
-  color: var(--acc);
-}
-.sched-count span { font: 400 12px/1.2 var(--font-sans); color: var(--tx-3); }
-
-.sched-hero-cta { margin-top: 15px; }
 
 /* the 24-hour ring: ticks, today's blocks, a live hand */
 .dayring-wrap {
@@ -3309,24 +3300,9 @@ body[data-mode='onboard'] #view {
 }
 
 @media (max-width: 430px) {
-  /* Keep the hero copy readable on a phone: a smaller ring buys the text
-     column enough room for the serif headline to breathe. */
-  .sched-hero { grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; }
-  .sched-hero-card .sched-next-name { font-size: 26px; }
   /* Four setting chips in one row leave no room for the caption on a phone. */
   .setnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .setnav-btn { padding: 10px 11px; }
-}
-@media (max-width: 360px) {
-  /* Below 360 the two columns fight; stack the ring under the copy. */
-  .sched-hero { grid-template-columns: minmax(0, 1fr); }
-  .dayring-wrap { order: 2; justify-self: center; max-width: 128px; margin-top: 12px; }
-  .sched-hero-cta { white-space: nowrap; }
-}
-
-@media (min-width: 760px) {
-  .sched-hero { grid-template-columns: minmax(0, 1fr) 198px; }
-  .dayring-wrap { max-width: 198px; }
 }
 
 /* ============================================================
@@ -3928,8 +3904,7 @@ body[data-mode='onboard'] #view {
 .ctl-pointer .ctl-lede { margin: -2px 0 16px; }
 .ctl-pointer .btn { min-height: 48px; }
 
-/* schedule: one pause switch under the next-block card */
-.sched-hero-card { margin-bottom: 0; }
+/* plan: one pause switch above the list */
 .sched-master {
   display: flex;
   align-items: center;

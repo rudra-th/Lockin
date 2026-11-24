@@ -59,7 +59,7 @@ export function examDateFor(exam, month, year) {
   return dateKey(new Date(year, month, Math.min(day, daysInMonth(year, month))));
 }
 
-/** "≈ May 2027" — the one line Home and Settings show */
+/** "≈ May 2027" — the one line Home and You show */
 export function formatExamMonth(key, { short = false } = {}) {
   if (!key) return '';
   const d = parseKey(key);

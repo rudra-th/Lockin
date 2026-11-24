@@ -2,7 +2,7 @@
    The web app is the same code inside the Capacitor shell. This module is the
    only place that talks to LockinNative: it seeds exact alarms while Lockin is
    in the background, reads the notification tap route, and exposes the
-   permission, blocking, limit, screen-time and strict-mode calls Control uses.
+   permission, blocking, limit, screen-time and strict-mode calls Phone uses.
    Outside the shell every export is inert. */
 
 import { Store } from './store.js';
@@ -76,7 +76,7 @@ export async function cancelNativeAlarms() {
 
 /**
  * The alarms the shell actually holds, with the exactness each was set with.
- * Settings shows this per block, because a grant made after an alarm was
+ * You shows this per block, because a grant made after an alarm was
  * queued does not retroactively make that one exact until it is rescheduled.
  */
 export async function scheduledAlarms() {
@@ -302,11 +302,11 @@ function liveSessionWindow() {
   const planned = Number(snap.plannedEnd);
 
   if (Number.isFinite(planned) && planned > now) {
-    return { start, end: planned, label: 'Study Mode' };
+    return { start, end: planned, label: 'Focus' };
   }
   if (snap.cfg?.mode === 'stop') {
     const end = Math.ceil((now + 4 * 3600000) / (15 * 60000)) * 15 * 60000;
-    return { start, end, label: 'Study Mode' };
+    return { start, end, label: 'Focus' };
   }
   return null;
 }
@@ -443,7 +443,7 @@ export async function saveAppLimits(limits) {
   }
 }
 
-/* ---------- strict study mode ---------- */
+/* ---------- the room ---------- */
 
 function strictOf(st) {
   return {

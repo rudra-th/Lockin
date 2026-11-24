@@ -17,7 +17,7 @@
  * engine floors its next numeric stamp above every stamp it has seen, so a
  * phone with a wrong clock cannot make the next edit lose.
  *
- * Quiet on failure by design: the app works offline, and Settings is where a
+ * Quiet on failure by design: the app works offline, and You is where a
  * broken space becomes visible. */
 
 import { Store } from './store.js';
@@ -111,7 +111,7 @@ function emit() {
   }));
 }
 
-/** What Settings shows without waiting for an event. */
+/** What You shows without waiting for an event. */
 export function spaceStatus() {
   return { status, spaceId, deviceId: spaceId ? deviceId() : '', devices: devices.slice(), lastPublishAt };
 }
@@ -625,7 +625,7 @@ function onOnline() {
   schedulePublish(0);
 }
 
-/** Settings' "Sync now". */
+/** You's "Sync now". */
 export function syncSpaceNow() {
   return publishNow('manual');
 }

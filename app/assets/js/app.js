@@ -62,7 +62,7 @@ function applyTheme() {
   $$('meta[name="theme-color"]').forEach((m) => { m.content = color; });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-document.addEventListener('lockin:changed', applyTheme); // Settings theme switches apply live
+document.addEventListener('lockin:changed', applyTheme); // Theme switches apply live
 
 /* Storage quota blew up: the app still works from memory, but nothing is
    being saved. A hint disappears before the user can act on it, so this is a

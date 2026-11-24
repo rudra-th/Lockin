@@ -33,7 +33,7 @@ function emit() {
   document.dispatchEvent(new CustomEvent('lockin:account', { detail: accountState() }));
 }
 
-/** Everything the Settings card needs, in one read. */
+/** Everything the account card needs, in one read. */
 export function accountState() {
   const sync = syncStatus();
   return {

@@ -1,4 +1,4 @@
-/* Lockin — Progress: the record, promoted out of Settings to its own screen. */
+/* Lockin — Progress: the record, promoted out of You to its own screen. */
 
 import { Router } from '../router.js';
 import { el } from '../util.js';

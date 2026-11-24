@@ -1,7 +1,7 @@
-/* Lockin — Control: the phone side in one place.
-   Screen time, app blocking, per-app limits, distraction presets and the
-   optional kiosk. Everything here is device-local by design; the synced store
-   only holds the kiosk preference. */
+/* Lockin — Phone: the phone side in one place.
+   Screen time, app blocking, per-app limits and the optional kiosk. Everything
+   here is device-local by design; the synced store only holds the kiosk
+   preference. */
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
@@ -158,14 +158,13 @@ function setLimit(pkg, minutes) {
 }
 
 /* ---------- screens ---------- *
-   Control is a hub, the way You is: the summary you came for, then one row
-   per room. Each room is a normal page with a back row, so the hardware back
-   gesture and the back row mean the same thing. */
+   Phone is a hub, the way You is: the summary you came for, then one row
+   per section. Each section is a normal page with a back row, so the hardware
+   back gesture and the back row mean the same thing. */
 
 const SECTIONS = [
   { id: 'blocking', label: 'App blocking', icon: 'lock', sub: 'Covered all day, or during focus' },
   { id: 'limits', label: 'Daily limits', icon: 'target', sub: 'An allowance for one app' },
-  { id: 'distractions', label: 'Distractions', icon: 'broom', sub: 'The usual time sinks, in one tap' },
   { id: 'kiosk', label: 'Kiosk', icon: 'shield', sub: 'One screen during sessions' },
   { id: 'widget', label: 'Screen time widget', icon: 'grid', sub: 'Today on your home screen' },
 ];
@@ -199,13 +198,13 @@ function hub() {
 }
 
 function sectionScreen(meta) {
-  /* The page heading names the room, so the card inside it does not repeat
-     the name in a second, smaller heading. */
+  /* The page heading names the section, so the card inside it does not repeat
+     the name in a second, smaller heading. The one exception is Distractions,
+     which is a second card on the Blocking page and needs its own label. */
   const bare = { head: false };
   const cards = {
-    blocking: [blockingCard(bare)],
+    blocking: [blockingCard(bare), distractionCard()],
     limits: [limitsCard(bare)],
-    distractions: [distractionCard(bare)],
     kiosk: [strictCard(bare)],
     widget: [widgetCard(bare)],
   }[meta.id] || [];
@@ -239,6 +238,10 @@ function webScreen() {
 function mount(host, params = {}) {
   paints = [];
   cleanup = null;
+
+  /* Distractions is a card inside Blocking now; an old link or bookmark still
+     lands on the page that holds it. */
+  if (isNative && params.section === 'distractions') { Router.replace('/control?section=blocking'); return; }
 
   const meta = isNative ? SECTIONS.find((s) => s.id === params.section) : null;
   if (!isNative) host.append(webScreen());
@@ -453,7 +456,7 @@ function blockingCard(opts = {}) {
     onclick: () => setMode(id),
   }, label)));
 
-  const masterSub = el('span', {}, 'During schedule blocks and Study Mode.');
+  const masterSub = el('span', {}, 'During plan blocks and focus sessions.');
 
   function setMode(mode) {
     if (!device) return;
@@ -569,7 +572,7 @@ function blockingCard(opts = {}) {
 
       const note = el('p', { class: 'tiny sheet-note' },
         device?.service
-          ? 'Covered whenever a schedule block or Study Mode is running.'
+          ? 'Covered whenever a plan block or a focus session is running.'
           : 'The accessibility service is off, so nothing is covered yet.');
       note.classList.toggle('warn', Boolean(device) && !device.service);
 
@@ -622,7 +625,7 @@ function blockingCard(opts = {}) {
     headTag.classList.toggle('is-live', live);
     masterSub.textContent = always
       ? 'Every chosen app, all day. No window to wait for.'
-      : 'During schedule blocks and Study Mode.';
+      : 'During plan blocks and focus sessions.';
     [...modeSeg.querySelectorAll('.seg-btn')].forEach((btn) => {
       btn.setAttribute('aria-pressed', String((btn.dataset.mode === 'always') === always));
     });
@@ -1199,7 +1202,7 @@ function strictCard(opts = {}) {
     el('div', { class: 'ctl-row' },
       el('div', { class: 'ctl-row-txt' },
         el('b', {}, 'Pin during sessions'),
-        el('span', {}, 'Every Study Mode session arms it.')),
+        el('span', {}, 'Every focus session arms it.')),
       kioskSwitch),
     el('div', { class: 'ctl-allow-head' },
       el('b', {}, 'Allowed apps'), allowCount),

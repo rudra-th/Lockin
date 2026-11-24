@@ -22,9 +22,9 @@ shell around the same web UI, not a second UI.
 
 | Surface | Owns | Does not own |
 |---|---|---|
-| **Web app** (`app/`) | Tasks, schedules, Study Mode sessions and focus aggregation, daily targets and target-day streaks, Progress in Settings, the weekly share card, foreground alarms, the **Control** tab's web explanation, Settings, the canonical day documents | Device-wide blocking, closed-app alarms, the browser's compiled rules |
+| **Web app** (`app/`) | Tasks, schedules, focus sessions and focus aggregation, daily targets and target-day streaks, Progress, the weekly share card, foreground alarms, the **Phone** tab's web explanation, You, the canonical day documents | Device-wide blocking, closed-app alarms, the browser's compiled rules |
 | **Extension** (`extension/`) | Site list and per-site allowances, per-site manual blocks, short-video URL rules, Quiet CSS filters, active-Chrome-tab seconds, badge countdown, the same session's start/pause/end from the browser, DNR rules compiled from `enforce.js` | Tasks, streaks, focus aggregation, the app's private archive. It never writes `focusMin`. Quiet hides selectors only; it never reads page content. |
-| **Android** (`android/`) | Exact alarms, full-screen lock-screen alarms, notification Start/Skip actions, notification permission, usage access, per-app screen time in Settings, app blocking and per-app limits in Control, the optional kiosk, the home-screen widget and Quick Settings tile, optional Google sign-in for cloud sync | A forked UI or a second data model. Blocking, limits, usage and kiosk config are device-local `SharedPreferences`, not part of the synced store. The widget and tile render a snapshot the app pushes, never their own numbers |
+| **Android** (`android/`) | Exact alarms, full-screen lock-screen alarms, notification Start/Skip actions, notification permission, usage access, per-app screen time, app blocking and per-app limits in Phone, the optional kiosk, the home-screen widget and Quick Settings tile, optional Google sign-in for cloud sync | A forked UI or a second data model. Blocking, limits, usage and kiosk config are device-local `SharedPreferences`, not part of the synced store. The widget and tile render a snapshot the app pushes, never their own numbers |
 
 The app and the extension still cannot read each other's local storage. They
 share one Firestore space instead: `spaces/{spaceId}` carries the live policy,
@@ -137,7 +137,7 @@ the web build's honest limit intact.
 ## Data
 
 One web key: `lockin.store.v1`. Store migrations are additive and run on load.
-Export/import is manual JSON from Settings.
+Export/import is manual JSON from You.
 
 The extension has one key, `lockin.ext.v2`. The first load migrates the 1.28
 keys (`lockin.ext`, `lockin.cloud`) and then leaves them alone;

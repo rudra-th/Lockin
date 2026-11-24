@@ -1,7 +1,7 @@
 {
   "name": "Lockin — a study clock that locks in",
   "short_name": "Lockin",
-  "description": "A study-first focus PWA: recurring schedule blocks and alarms, a daily task list, wake-locked Study Mode, a daily target built from real minutes, and an optional Android kiosk. Installable, offline, no account.",
+  "description": "A study-first focus PWA: recurring plan blocks and alarms, a daily task list, wake-locked Focus, a daily target built from real minutes, and an optional Android kiosk. Installable, offline, no account.",
   "id": "lockin-app",
   "start_url": "./",
   "scope": "./",
@@ -19,14 +19,14 @@
   ],
   "shortcuts": [
     {
-      "name": "Open Schedule",
-      "short_name": "Schedule",
+      "name": "Open Plan",
+      "short_name": "Plan",
       "description": "Recurring blocks, alarms and today's tasks",
       "url": "./#/schedule",
       "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Start Study Mode",
+      "name": "Start a focus session",
       "short_name": "Focus",
       "description": "Go straight into a focus session",
       "url": "./#/focus",

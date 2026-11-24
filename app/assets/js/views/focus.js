@@ -1,7 +1,7 @@
-/* Lockin — Study Mode: the session engine.
-   The engine is module-level and survives navigation and reloads. Strict
-   Mode is a per-session choice: the phone holds the line, the clock tells the
-   truth, and the long-hold end is always there. */
+/* Lockin — Focus: the session engine.
+   The engine is module-level and survives navigation and reloads. A room is a
+   per-session choice: the phone holds the line, the clock tells the truth, and
+   the long-hold end is always there. */
 
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
@@ -182,7 +182,7 @@ export function resumeFromSnapshot() {
 
 /* ---------- kiosk (Android opt-in) ---------- */
 
-/* Session strict mode is the Focus toggle; the legacy Control kiosk switch
+/* The session's room choice is the Focus switch; the legacy Phone kiosk switch
    still arms it for people who set it up there. */
 const kioskOn = () => isNative && (!!Store.state.settings.strictMode || !!Store.state.settings.kiosk);
 
@@ -497,7 +497,7 @@ function completeRound() {
 
   /* The chain is decided here, once: focus · break · focus, with no break after
      the last round. Both numbers are frozen into the session when it starts, so
-     changing Settings mid-session cannot move the finish line. */
+     changing the target mid-session cannot move the finish line. */
   const next = afterRound({
     rounds: Session.cfg.rounds,
     roundIdx: Session.roundIdx,
@@ -777,10 +777,7 @@ function setupScreen() {
   let breakMin = Math.max(1, Math.min(60, pomoSettings.break || 5));
   let cycles = Math.max(1, Math.min(9, pomoSettings.cycles || 3));
   const pickedTasks = new Set();
-  const tasksToday = Store.openTasks(todayKey());
-
-  const todayMins = Store.focusMinutesOn(todayKey());
-  const goal = Store.goalToday();
+  let tasksToday = Store.openTasks(todayKey());
 
   /* ---------- header ---------- */
 
@@ -788,11 +785,6 @@ function setupScreen() {
     el('div', { class: 'grow' },
       el('h1', {}, 'Focus'),
     ),
-  );
-
-  const meta = el('p', { class: 'focus-meta' },
-    'Today ', el('b', {}, fmtMin(todayMins)),
-    goal ? ` of ${fmtMin(goal)}` : '',
   );
 
   /* The button label is part of the same decision as the number, so it is
@@ -955,45 +947,24 @@ function setupScreen() {
     if (pomo) savePomo({ focus: min });
   }
 
-  /* ---------- strict ---------- */
+  /* ---------- hold: the room ---------- */
 
-  const strictNote = el('span', {}, isNative
-    ? 'A timed strict session is a room: no pause, and leaving early counts 0.'
-    : 'Android app only.');
-  const strictSwitch = el('button', {
-    class: 'switch', type: 'button', role: 'switch',
-    'aria-checked': String(strictOn),
-    'aria-disabled': String(!isNative),
-    'aria-label': 'Strict mode',
-    onclick: () => {
-      if (!isNative) { hint('Strict mode runs in the Android app.'); return; }
-      strictOn = !strictOn;
-      strictSwitch.setAttribute('aria-checked', String(strictOn));
-      strictRow.classList.toggle('is-on', strictOn);
-      Store.set((s) => { s.settings.strictMode = strictOn; });
-      startLabel.textContent = startText();
-      if (strictOn) hint('Room: no pause, and leaving early counts 0');
-    },
-  });
-  const strictRow = el('div', { class: `strict-row${strictOn ? ' is-on' : ''}` },
-    el('span', { class: 'strict-icon' }, svg('lock', 17)),
-    el('span', { class: 'strict-txt' },
-      el('b', {}, 'Strict mode'),
-      strictNote,
-    ),
-    strictSwitch,
-  );
+  /* Rooms are a per-session choice, so they live in the session sheet with the
+     mode and the tasks instead of a second switch on the screen. */
+  let roomIsHard = null; // null until the phone answers; false means pinning only
+  const holdNote = el('p', { class: 'sheet-note' }, isNative
+    ? 'A room has no pause; leaving early counts 0.'
+    : 'Rooms run in the Android app.');
 
   if (isNative) {
-    /* The row states the truth about this phone: hard lock needs device owner. */
+    /* The note states the truth about this phone: a hard lock needs device owner. */
     strictStatus().then((st) => {
       if (!st) return;
-      if (st.deviceOwner) {
-        strictNote.textContent = 'Room · hard lock, no leaving, no uninstalling.';
-      } else {
-        strictNote.textContent = 'Limited room · pinning, not a lock.';
-      }
-      if (strictOn && !st.deviceOwner) strictNote.classList.add('is-warn');
+      roomIsHard = Boolean(st.deviceOwner);
+      holdNote.textContent = roomIsHard
+        ? 'Hard room: no leaving, no uninstalling.'
+        : 'Limited room: pinning, not a lock.';
+      if (strictOn && !roomIsHard) holdNote.classList.add('is-warn');
     }).catch(() => {});
   }
 
@@ -1012,83 +983,107 @@ function setupScreen() {
     svg('chevR', 16))
     : null;
 
-  /* ---------- tasks ---------- */
+  /* ---------- the session row ---------- */
 
-  /* Tasks are the screen's second job, but they are not the first decision.
-     The quiet row opens them; the session stays one length and one Start. */
-  let tasksOpen = false;
-  const taskChips = el('div', { class: 'chips task-pick' }, tasksToday.map((t) => {
-    const chip = el('button', {
-      class: 'chip', type: 'button', 'aria-pressed': 'false',
-      onclick: () => {
-        if (pickedTasks.has(t.id)) { pickedTasks.delete(t.id); chip.setAttribute('aria-pressed', 'false'); }
-        else { pickedTasks.add(t.id); chip.setAttribute('aria-pressed', 'true'); }
-      },
-    }, t.title.length > 30 ? `${t.title.slice(0, 28)}…` : t.title);
-    return chip;
-  }));
-
-  const tasksBlock = el('div', { class: 'focus-tasks', hidden: true },
-    el('p', { class: 'focus-tasks-head' }, tasksToday.length
-      ? `${tasksToday.length} task${tasksToday.length === 1 ? '' : 's'} today`
-      : 'No tasks today'),
-    tasksToday.length ? taskChips : null,
-    taskAddForm(todayKey(), {
-      placeholder: 'Add a task for today…',
-      onChange: () => renderHost(),
-    }),
+  /* Everything that is not the length is one row: what kind of session, whether
+     it is a room, and which tasks it is for. The row states the current answer
+     so the sheet never has to be opened to check it. */
+  const sessionSub = el('span', { class: 'session-sub' });
+  const sessionRow = el('button', {
+    class: 'session-row', type: 'button',
+    onclick: () => openSession(),
+    'aria-haspopup': 'dialog',
+  },
+    el('span', { class: 'session-icon', innerHTML: svg('clock', 18) }),
+    el('span', { class: 'session-txt' },
+      el('b', {}, 'Session'),
+      sessionSub),
+    el('span', { class: 'session-go', innerHTML: svg('chevR', 16) }),
   );
 
-  /* ---------- quiet row + start ---------- */
-
-  /* One row for the choices that are not the default: Pomodoro, Stopwatch,
-     Strict, Tasks. Each is a toggle, and choosing one reveals only its own
-     control. The default screen is length, presets and Start. */
-  const quiet = (label, on, run) => {
-    const b = el('button', {
-      class: 'focus-quiet-btn', type: 'button',
-      'aria-pressed': String(on()),
-      onclick: () => { run(); paintMode(); paintProjection(); },
-    }, label);
-    return b;
-  };
-
-  const pomoBtn = quiet('Pomodoro', () => pomo && mode !== 'stop', () => {
-    const wasPomo = pomo;
-    mode = 'timer';
-    pomo = !wasPomo;
-    if (pomo !== wasPomo) selectMin(pomo ? pomoMin : timerMin);
-  });
-  const stopBtn = quiet('Stopwatch', () => mode === 'stop', () => {
-    const wasStop = mode === 'stop';
-    mode = wasStop ? 'timer' : 'stop';
-    if (wasStop) selectMin(pomo ? pomoMin : timerMin);
-  });
-  const strictBtn = quiet('Strict', () => strictOn, () => {
-    if (!isNative) { hint('Strict mode runs in the Android app.'); return; }
-    strictOn = !strictOn;
-    strictSwitch.setAttribute('aria-checked', String(strictOn));
-    strictRow.classList.toggle('is-on', strictOn);
-    Store.set((s) => { s.settings.strictMode = strictOn; });
-    startLabel.textContent = startText();
-  });
-  const tasksBtn = quiet('Tasks', () => tasksOpen, () => {
-    tasksOpen = !tasksOpen;
-    tasksBlock.hidden = !tasksOpen;
-  });
-  if (tasksToday.length) {
-    tasksBtn.append(el('span', { class: 'focus-quiet-n' }, String(tasksToday.length)));
+  function sessionSummary() {
+    const what = mode === 'stop' ? 'Stopwatch' : pomo ? 'Pomodoro' : 'Timer';
+    const hold = strictOn ? 'Room' : 'Gentle';
+    const n = pickedTasks.size;
+    return `${what} · ${hold}${n ? ` · ${n} task${n === 1 ? '' : 's'}` : ''}`;
   }
 
-  const quietRow = el('div', { class: 'focus-quiet', role: 'group', 'aria-label': 'Session options' },
-    pomoBtn,
-    el('span', { class: 'focus-quiet-dot', 'aria-hidden': 'true' }, '·'),
-    stopBtn,
-    el('span', { class: 'focus-quiet-dot', 'aria-hidden': 'true' }, '·'),
-    strictBtn,
-    el('span', { class: 'focus-quiet-dot', 'aria-hidden': 'true' }, '·'),
-    tasksBtn,
-  );
+  function paintSession() { sessionSub.textContent = sessionSummary(); }
+
+  function openSession() {
+    const seg = (items, get, set, label) => {
+      const btns = items.map(([id, text]) => el('button', {
+        class: 'seg-btn', type: 'button', 'aria-pressed': String(get() === id),
+        onclick: () => { set(id); sync(); },
+      }, text));
+      const wrap = el('div', { class: 'segmented', role: 'group', 'aria-label': label }, btns);
+      function sync() {
+        btns.forEach((b, i) => b.setAttribute('aria-pressed', String(get() === items[i][0])));
+      }
+      return wrap;
+    };
+
+    const modeSeg = seg([['timer', 'Timer'], ['pomo', 'Pomodoro'], ['stop', 'Stopwatch']],
+      () => (mode === 'stop' ? 'stop' : pomo ? 'pomo' : 'timer'),
+      (v) => {
+        if (v === 'stop') { mode = 'stop'; pomo = false; }
+        else if (v === 'pomo') { mode = 'timer'; pomo = true; selectMin(pomoMin); }
+        else { mode = 'timer'; pomo = false; selectMin(timerMin); }
+        paintMode();
+      }, 'Session mode');
+
+    const holdSeg = seg([['gentle', 'Gentle'], ['room', 'Room']],
+      () => (strictOn ? 'room' : 'gentle'),
+      (v) => {
+        if (v === 'room' && !isNative) { hint('Rooms run in the Android app.'); return; }
+        strictOn = v === 'room';
+        Store.set((s) => { s.settings.strictMode = strictOn; });
+        if (strictOn && roomIsHard === false) hint('Limited room: the phone pins, it cannot lock.');
+        holdNote.classList.toggle('is-warn', strictOn && roomIsHard === false);
+        paintMode();
+      }, 'Hold');
+
+    /* Tasks are chosen here, beside the session that will use them. A new task
+       lands in this list immediately, so it can be picked in the same breath. */
+    const chipWrap = el('div', { class: 'chips task-pick' });
+    function paintChips() {
+      tasksToday = Store.openTasks(todayKey());
+      chipWrap.replaceChildren(...(tasksToday.length
+        ? tasksToday.map((t) => {
+          const chip = el('button', {
+            class: 'chip', type: 'button',
+            'aria-pressed': String(pickedTasks.has(t.id)),
+            onclick: () => {
+              if (pickedTasks.has(t.id)) pickedTasks.delete(t.id);
+              else pickedTasks.add(t.id);
+              chip.setAttribute('aria-pressed', String(pickedTasks.has(t.id)));
+              paintSession();
+            },
+          }, t.title.length > 30 ? `${t.title.slice(0, 28)}…` : t.title);
+          return chip;
+        })
+        : [el('p', { class: 'sheet-note' }, 'No tasks today — add one below.')]));
+    }
+    paintChips();
+
+    openSheet('Session', (close) => [
+      el('div', { class: 'fields session-sheet' },
+        el('div', { class: 'field' }, el('span', {}, 'Mode'), modeSeg),
+        el('div', { class: 'field' }, el('span', {}, 'Hold'), holdSeg, holdNote),
+      ),
+      el('div', { class: 'field session-sheet' },
+        el('span', {}, 'Tasks'),
+        chipWrap,
+        taskAddForm(todayKey(), {
+          placeholder: 'Add a task for today…',
+          onChange: paintChips,
+        })),
+      el('button', {
+        class: 'btn btn-primary btn-block', type: 'button',
+        style: 'margin-top:16px', onclick: () => close(),
+      }, 'Done'),
+    ]);
+  }
 
   function startText() {
     if (mode === 'stop') return 'Start stopwatch';
@@ -1098,10 +1093,6 @@ function setupScreen() {
   }
 
   function paintMode() {
-    pomoBtn.setAttribute('aria-pressed', String(pomo && mode !== 'stop'));
-    stopBtn.setAttribute('aria-pressed', String(mode === 'stop'));
-    strictBtn.setAttribute('aria-pressed', String(strictOn));
-    tasksBtn.setAttribute('aria-pressed', String(tasksOpen));
     /* A stopwatch has no length to choose; hide the whole control instead of
        leaving an empty dial. */
     const isPomo = pomo && mode !== 'stop';
@@ -1111,6 +1102,7 @@ function setupScreen() {
     pomoLenRow.hidden = !isPomo;
     section.classList.toggle('is-stop', mode === 'stop');
     startLabel.textContent = startText();
+    paintSession();
   }
 
   function rememberLast() {
@@ -1145,8 +1137,8 @@ function setupScreen() {
   }
 
   /* A tag or an outside link can ask for the session to begin without the
-     intention ring: the scan is the decision. Strict mode still arms the ring,
-     and a live session is never replaced. */
+     intention ring: the scan is the decision. A room still arms the ring, and
+     a live session is never replaced. */
   function startFromLink() {
     if (['running', 'break', 'paused', 'armed'].includes(Session.phase)) return;
     rememberLast();
@@ -1161,12 +1153,9 @@ function setupScreen() {
 
   const section = el('section', { class: 'study' },
     head,
-    meta,
     lengthCard,
-    quietRow,
-    ...(isNative ? [strictRow] : []),
+    sessionRow,
     ...(studyRow ? [studyRow] : []),
-    tasksBlock,
     el('div', { class: 'study-foot' }, startBtn),
   );
 
@@ -1303,7 +1292,7 @@ function armedScreen() {
 
   const strictRules = Session.cfg.strict
     ? el('div', { class: 'strict-rules' },
-        el('b', {}, 'Strict rules'),
+        el('b', {}, 'Room rules'),
         el('ul', {},
           el('li', {}, 'Other apps stay blocked until the session ends.'),
           Session.cfg.mode === 'stop'
@@ -1516,7 +1505,7 @@ function runningScreen() {
       label: room ? `${label} · room` : label,
       note: room
         ? `${note} · room: ending early counts 0`
-        : Session.cfg.strict ? `${note} · strict: ending forfeits this round` : note,
+        : Session.cfg.strict ? `${note} · room: ending forfeits this round` : note,
     }),
     kioskDock(),
     el('footer', { class: 'sess-foot' },
@@ -1539,7 +1528,7 @@ function stopRunningScreen() {
     sessionCore({
       label: 'Stopwatch',
       note: strict
-        ? 'Strict: apps stay blocked until you end it, and there is no pause. Every second still counts.'
+        ? 'Room: apps stay blocked until you end it, and there is no pause. Every second still counts.'
         : 'Every second in here is banked. Pause is honest rest — it stops the count.',
       clockClass: 'stopwatch',
       breathe: true,

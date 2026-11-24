@@ -5,7 +5,7 @@
    what the cloud already has and nothing ever loops.
 
    Local-first, always: the store is the truth, sync never blocks the app,
-   and every failure is quiet until Settings asks. */
+   and every failure is quiet until You asks. */
 
 import { Store } from './store.js';
 import {
@@ -97,7 +97,7 @@ function setStatus(next, err = '') {
   emitSync();
 }
 
-/** Current engine state for the Settings card. */
+/** Current engine state for the account card. */
 export function syncStatus() {
   return { status, lastSyncAt, error: lastError };
 }

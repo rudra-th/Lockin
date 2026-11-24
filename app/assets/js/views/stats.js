@@ -1,5 +1,5 @@
 /* Lockin — Progress: today, all time, the week, tasks, heat, sessions.
-   Rendered inside Settings' Progress section, so these are cards to append,
+   Rendered as the Progress page, so these are cards to append,
    not a screen with its own heading. A day counts when it reaches the target
    that was in force on that day. */
 
@@ -61,7 +61,7 @@ function emptyHero() {
     el('button', {
       class: 'btn btn-primary btn-block', style: 'margin-top:16px',
       onclick: () => Router.go('/focus'),
-    }, svg('lock', 18), 'Start Study Mode'),
+    }, svg('lock', 18), 'Start a session'),
   );
 }
 
