@@ -68,7 +68,7 @@ browser never reads a page. Its own README has the intervals and the limits.
 
 | Home | Plan |
 |---|---|
-| <img src="docs/screenshots/home.png" width="260" alt="Home: days left, today's focus with one Start, and the next block"> | <img src="docs/screenshots/schedule.png" width="260" alt="Plan: the next block, a 24-hour ring, today's blocks and tasks"> |
+| <img src="docs/screenshots/home.png" width="260" alt="Home: days left, today's focus with one Start, and the next block"> | <img src="docs/screenshots/schedule.png" width="260" alt="Plan: the next block, today's blocks, and today and tomorrow tasks"> |
 | **Focus** | **Phone** |
 | <img src="docs/screenshots/focus.png" width="260" alt="Focus: the running room with its clock ring, daily-target meter and hold-to-end control"> | <img src="docs/screenshots/control.png" width="260" alt="Phone in the browser trial: the seven-day screen-time chart and most-used apps"> |
 | **You** | **Progress** |
