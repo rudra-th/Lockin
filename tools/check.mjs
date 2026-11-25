@@ -13,6 +13,10 @@ import { cosmeticFiles, studyFiles } from './cosmetics.mjs';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
 
+/* Git checks text out with the platform's line ending (core.autocrlf), while
+   the generators always write LF. Compare content, not the checkout's choice. */
+const asText = (text) => text.replace(/\r\n/g, '\n');
+
 const results = [];
 let failed = 0;
 
@@ -191,7 +195,7 @@ if (!cssBad) pass(`${cssFiles.length} CSS files have balanced braces`);
 try {
   const want = tokensCss();
   const got = existsSync(TOKENS) ? readFileSync(TOKENS, 'utf8') : '';
-  if (got !== want) fail('extension/ui/tokens.css is stale - run npm run tokens');
+  if (asText(got) !== asText(want)) fail('extension/ui/tokens.css is stale - run npm run tokens');
   else pass('extension tokens match design.css');
 } catch (err) {
   fail(`could not compare extension tokens: ${err.message}`);
@@ -205,7 +209,7 @@ try {
   for (const [path, want] of Object.entries(files)) {
     const file = join(ROOT, 'extension', path);
     const got = existsSync(file) ? readFileSync(file, 'utf8') : '';
-    if (got === want) continue;
+    if (asText(got) === asText(want)) continue;
     stale += 1;
     fail(`extension/${path} is stale - run npm run cosmetics`);
   }
@@ -222,7 +226,7 @@ try {
   for (const [path, want] of Object.entries(study)) {
     const file = join(ROOT, 'extension', path);
     const got = existsSync(file) ? readFileSync(file, 'utf8') : '';
-    if (got === want) pass(`${path} matches the study registry`);
+    if (asText(got) === asText(want)) pass(`${path} matches the study registry`);
     else fail(`extension/${path} is stale - run npm run cosmetics`);
   }
 } catch (err) {

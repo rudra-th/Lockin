@@ -3,6 +3,30 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 2.2.1 — 2026-11-25
+
+### A pass over the whole app, screen by screen
+
+- **Home fills the phone.** The greeting, the number and the next block share
+  the view instead of collapsing into its top third and leaving the bottom
+  half empty.
+- **Focus has one centre.** The length card and the Session row float as one
+  group between the heading and the Start button; the armed screen centres its
+  card, gives **Not yet** a real button, and makes the intention line the
+  page's heading instead of a bare paragraph.
+- **Blocks read time the way the labels do.** The editor's time fields are
+  24-hour everywhere, whatever the phone's locale: type `930` and it becomes
+  `09:30`, type `0930` and it becomes `09:30`. Day sets compress to ranges, so
+  `Mon · Tue · Wed · Thu · Fri · Sat` is **Mon–Sat** and no longer wraps
+  mid-row.
+- **The undo pill leaves with the session.** Starting a session and walking to
+  Phone, Screen time, You or any settings page no longer finds the pill
+  floating over the page it does not belong to.
+- **Smaller truths.** A zero-minute day on Progress is a flat line instead of
+  a hairline that read as a gap; a session-sheet note is small and muted
+  instead of full-size body text; **More** on Phone is a link, not underlined
+  like a web page.
+
 ## 2.2.0 — 2026-11-24
 
 ### Plan
