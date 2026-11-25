@@ -222,6 +222,7 @@ h1 {
 .card.tight { padding: 14px 16px; }
 
 .card > h2,
+.card > h1.armed-title,
 .card > .card-head {
   display: flex;
   align-items: center;
@@ -580,15 +581,20 @@ h1 {
 /* ---------- home ---------- */
 
 .home {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 22px;
+  /* Home has four things to say. Fill the view so the number can sit in the
+     optical middle and the next block closes the page above the tab bar,
+     instead of the whole day collapsing into the top third. */
+  min-height: 100%;
 }
 
-/* Grid items default to their min-content width, so one wide child (the week
-   strip was the offender) can push the whole screen past the viewport. Let
-   every child shrink; the chart below opts into minmax(0, 1fr) as well. */
+/* Every child may shrink, so one long name or a wide row can never push the
+   page past the viewport. */
 .home > * { min-width: 0; }
+.home > .hero { margin-top: auto; }
+.home > .next { margin-top: auto; }
 
 .home-top {
   display: flex;
@@ -768,11 +774,29 @@ h1 {
 
 /* ---------- focus ---------- */
 
+/* The static Focus screens (setup, armed, result) fill the view so each one
+   can place its single surface deliberately: centered for a decision, bottom
+   for a thumb-reach action. */
+.focus-static {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.focus-static > .study { flex: 1 1 auto; min-height: 0; }
+.focus-static > .armed-card { margin-block: auto; }
+.focus-static > .done-wrap { flex: 1 1 auto; min-height: 0; }
+
 .study {
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - var(--tabbar-h) - 40px - env(safe-area-inset-bottom, 0px));
 }
+
+/* Header, then the decision group, then the action: the free height splits
+   between the group's top and the footer's top instead of pooling in one
+   dead band under the Session row. */
+.focus-main { margin-top: auto; }
 
 .study-head { margin-bottom: 18px; }
 
@@ -1052,6 +1076,7 @@ h1 {
   background: none;
   color: var(--tx-2);
   font: 500 12px/1 var(--font-sans);
+  text-decoration: none;
 }
 
 .more-link svg { width: 14px; height: 14px; }
@@ -1754,7 +1779,12 @@ h1 {
 }
 
 .sheet .sheet-lede { margin-bottom: 12px; }
-.sheet .sheet-note { margin: 12px 0 0; }
+.sheet .sheet-note {
+  margin: 12px 0 0;
+  color: var(--tx-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .sheet .sheet-note.warn { color: var(--warn); }
 
 .study-sheet-add { display: flex; gap: 8px; }

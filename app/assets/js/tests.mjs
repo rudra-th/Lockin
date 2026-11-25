@@ -985,6 +985,9 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(daysLabel([1, 2, 3, 4, 5]), 'Weekdays');
     eq(daysLabel([0, 6]), 'Weekends');
     eq(daysLabel([1, 3, 5]), 'Mon · Wed · Fri');
+    eq(daysLabel([1, 2, 3, 4, 5, 6]), 'Mon–Sat');
+    eq(daysLabel([0, 1, 3, 4]), 'Sun–Mon · Wed–Thu');
+    eq(daysLabel([2]), 'Tue');
   });
   test('normalizeSchedule cleans untrusted input', () => {
     eq(normalizeSchedule({ start: '9:00', end: '10:00', days: [1] }), null);

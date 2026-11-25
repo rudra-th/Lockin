@@ -1515,7 +1515,7 @@ body[data-mode='onboard'] #view {
   min-height: 2px;
   transition: height 500ms var(--ease);
 }
-.barcol .bar.dim { background: var(--panel-2); border: 1px solid var(--line); }
+.barcol .bar.dim { background: var(--line-2); border: 0; border-radius: 2px; }
 .barcol .bar.broke { background: color-mix(in srgb, var(--warn) 55%, var(--panel-2)); }
 .barcol .goalmark {
   position: absolute;

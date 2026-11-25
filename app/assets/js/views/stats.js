@@ -154,7 +154,7 @@ function weekCard() {
       return el('div', { class: `barcol${isToday ? ' today' : ''}` },
         el('div', { class: 'barwrap' },
           el('div', {
-            class: `bar ${fill}`, style: `height:${mins ? Math.max(4, (mins / max) * 100) : 2}%`,
+            class: `bar ${fill}`, style: `height:${mins ? `${Math.max(4, (mins / max) * 100)}%` : '3px'}`,
             title: `${prettyDate(d)} · ${fmtMin(mins)} of ${fmtMin(goal)}${met ? ' · target met' : ''}`,
           }),
           el('div', {

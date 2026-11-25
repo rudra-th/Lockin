@@ -176,14 +176,21 @@ export function sameOccurrence(events, chosen) {
     && ev.occ.start.getTime() === startMs);
 }
 
-/** Human label for a day set: "Every day", "Weekdays", "Mon · Wed · Fri". */
+/** Human label for a day set: "Every day", "Weekdays", "Mon–Sat", "Mon · Wed · Fri". */
 export function daysLabel(days) {
   const set = [...new Set((days || []).filter((d) => d >= 0 && d <= 6))].sort();
   if (!set.length) return 'No days';
   if (set.length === 7) return 'Every day';
   if (set.length === 5 && WEEKDAYS.every((d) => set.includes(d))) return 'Weekdays';
   if (set.length === 2 && WEEKEND.every((d) => set.includes(d))) return 'Weekends';
-  return set.map((d) => DAYS[d]).join(' · ');
+  /* Consecutive days read as a range; a run of four names wraps mid-row. */
+  const runs = [];
+  for (const d of set) {
+    const last = runs[runs.length - 1];
+    if (last && d === last[1] + 1) last[1] = d;
+    else runs.push([d, d]);
+  }
+  return runs.map(([a, b]) => (a === b ? DAYS[a] : `${DAYS[a]}–${DAYS[b]}`)).join(' · ');
 }
 
 /** "06:30 – 08:00 · 1h 30m" for rows and sheets. */

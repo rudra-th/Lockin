@@ -737,7 +737,7 @@ function renderHost() {
   /* the live room lives on body: a fixed overlay must never be clipped by
      the scrolling view container, and it stays put while the router clears */
   if (live) document.body.append(screen);
-  else host.append(el('div', { class: 'view-anim' }, screen));
+  else host.append(el('div', { class: 'view-anim focus-static' }, screen));
 
   if (live) drawClock();
 
@@ -1153,9 +1153,13 @@ function setupScreen() {
 
   const section = el('section', { class: 'study' },
     head,
-    lengthCard,
-    sessionRow,
-    ...(studyRow ? [studyRow] : []),
+    /* The card, the Session row and the optional Study YouTube row are one
+       group: they float together between the header and the thumb-reach
+       footer instead of leaving a dead band under the row. */
+    el('div', { class: 'focus-main' },
+      lengthCard,
+      sessionRow,
+      ...(studyRow ? [studyRow] : [])),
     el('div', { class: 'study-foot' }, startBtn),
   );
 
@@ -1308,7 +1312,7 @@ function armedScreen() {
   const isChain = Session.cfg.mode !== 'stop' && rounds > 1;
 
   return el('div', { class: 'card armed-card' },
-    el('h2', {}, 'One breath before you go in'),
+    el('h1', { class: 'armed-title' }, 'One breath before you go in'),
     el('div', { class: 'armed-what' },
       Session.cfg.mode === 'stop' ? 'Stopwatch'
         : isChain ? `${rounds} × ${Session.cfg.min} min`
@@ -1329,7 +1333,7 @@ function armedScreen() {
       'As you hold, Lockin wakes the screen and opens the room. When the ring closes, you are in.'),
     el('div', { class: 'holdwrap armed-hold' }, btn, note),
     el('button', {
-      class: 'btn btn-ghost', style: 'margin-top:10px',
+      class: 'btn btn-subtle btn-sm', style: 'margin-top:12px',
       onclick: () => { Session.phase = 'idle'; clearSnapshot(); renderHost(); },
     }, 'Not yet'),
   );
@@ -1859,5 +1863,8 @@ function unmount() {
   document.removeEventListener('lockin:changed', onForeignChange);
   document.body.dataset.mode = '';
   document.querySelectorAll('body > .session').forEach((n) => n.remove());
+  /* The undo pill is part of the session surface; carrying it onto Phone or
+     You covers the page it no longer belongs to. */
+  document.querySelectorAll('body > .undo-toast').forEach((n) => n.remove());
   document.getElementById('leftveil')?.remove();
 }

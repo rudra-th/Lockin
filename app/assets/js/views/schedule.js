@@ -296,6 +296,53 @@ function tasksSection() {
 
 /* ---------- the editor ---------- */
 
+/* "9:30" reads fine to a person; the store and the block rows want "09:30". */
+const padHour = (value) => String(value || '').replace(/^(\d):/, '0$1:');
+
+/* Native time fields follow the phone's locale, which shows AM/PM on an
+   en-US device while every label in the app reads 24-hour. A masked field
+   keeps one format everywhere: type the digits and the colon writes itself,
+   so 930 is 9:30 and 0930 is 09:30. */
+function timeField(label, value) {
+  const inp = el('input', {
+    class: 'inp', type: 'text', inputmode: 'numeric',
+    value, placeholder: '09:00', autocomplete: 'off', spellcheck: 'false',
+    'aria-label': `${label}, 24-hour time`,
+  });
+  inp.addEventListener('input', () => {
+    const typed = inp.value.slice(0, inp.selectionStart).replace(/\D/g, '').length;
+    const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+    let text = digits;
+    if (digits.length === 3) {
+      /* 930 can only be 9:30; 093 can only be 09:3. */
+      text = Number(digits.slice(0, 2)) <= 23
+        ? `${digits.slice(0, 2)}:${digits.slice(2)}`
+        : `${digits[0]}:${digits.slice(1)}`;
+    } else if (digits.length === 4) {
+      text = `${digits.slice(0, 2)}:${digits.slice(2)}`;
+    }
+    inp.value = text;
+    /* Leave the caret after the same digit it was after, so changing one
+       digit in the middle does not throw the caret to the end. */
+    let pos = 0;
+    let seen = 0;
+    while (pos < text.length && seen < typed) {
+      if (/\d/.test(text[pos])) seen += 1;
+      pos += 1;
+    }
+    inp.setSelectionRange(pos, pos);
+  });
+  /* A single-digit hour is natural to type, but it is not HH:MM yet: pad it
+     once the field is done being edited. */
+  inp.addEventListener('blur', () => {
+    const padded = padHour(inp.value.trim());
+    if (padded === inp.value) return;
+    inp.value = padded;
+    inp.dispatchEvent(new Event('input'));
+  });
+  return inp;
+}
+
 function openEditor(schedule = null) {
   const editing = Boolean(schedule);
   const draft = schedule
@@ -311,12 +358,8 @@ function openEditor(schedule = null) {
       placeholder: 'Morning deep work', autocomplete: 'off', spellcheck: 'false',
       'aria-label': 'Block name',
     });
-    const startInp = el('input', {
-      class: 'inp', type: 'time', value: draft.start, step: '300', 'aria-label': 'Start time',
-    });
-    const endInp = el('input', {
-      class: 'inp', type: 'time', value: draft.end, step: '300', 'aria-label': 'End time',
-    });
+    const startInp = timeField('Start time', draft.start);
+    const endInp = timeField('End time', draft.end);
 
     const dayBtns = DAYS.map((label, i) => {
       const b = el('button', {
@@ -336,26 +379,27 @@ function openEditor(schedule = null) {
     const save = el('button', { class: 'btn btn-primary', type: 'button' }, editing ? 'Save changes' : 'Add block');
 
     function updatePreview() {
-      const start = parseHM(startInp.value);
-      const end = parseHM(endInp.value);
-      const span = spanMin({ start: startInp.value, end: endInp.value });
+      const startValue = padHour(startInp.value);
+      const endValue = padHour(endInp.value);
+      const start = parseHM(startValue);
+      const end = parseHM(endValue);
+      const span = spanMin({ start: startValue, end: endValue });
       const overnight = start != null && end != null && span > 0 && end < start;
       const valid = span > 0 && draft.days.length > 0;
 
       preview.replaceChildren(...[
-        el('span', {}, span ? `${startInp.value} – ${endInp.value}` : 'Pick a start and end'),
+        el('span', {}, span ? `${startValue} – ${endValue}` : 'Pick a start and end'),
         el('span', {}, span ? fmtMin(span) : '—'),
         el('span', {}, daysLabel(draft.days)),
         overnight ? el('span', { class: 'sched-overnight' }, 'crosses midnight') : null,
       ].filter(Boolean));
       preview.classList.toggle('is-bad', !valid);
-      save.disabled = !valid;
     }
 
     save.addEventListener('click', () => {
       draft.name = nameInp.value;
-      draft.start = startInp.value;
-      draft.end = endInp.value;
+      draft.start = padHour(startInp.value);
+      draft.end = padHour(endInp.value);
       const id = Store.saveSchedule(draft);
       if (!id) { hint('That block needs a start, an end and at least one day.'); return; }
       close();
