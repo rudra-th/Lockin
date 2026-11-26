@@ -50,12 +50,12 @@ function onCleanup(fn) {
    does, what the phone does, the record, who owns the data. Each row opens one
    deep screen. */
 const SECTIONS = [
-  { id: 'appearance', label: 'Appearance', icon: 'moon', sub: 'Dark or dim — there is no white theme' },
-  { id: 'focus', label: 'Focus', icon: 'book', sub: 'Daily target, Pomodoro, alarms' },
-  { id: 'android', label: 'Android', icon: 'phone', sub: 'Permissions and home-screen widgets' },
-  { id: 'account', label: 'Account', icon: 'cloud', sub: 'Sign in and sync across devices' },
-  { id: 'data', label: 'Data', icon: 'copy', sub: 'Back up, import, or wipe' },
-  { id: 'about', label: 'About', icon: 'refresh', sub: 'Version, updates, the small print' },
+  { id: 'appearance', label: 'Appearance', icon: 'moon' },
+  { id: 'focus', label: 'Focus', icon: 'book' },
+  { id: 'android', label: 'Android', icon: 'phone' },
+  { id: 'account', label: 'Account', icon: 'cloud' },
+  { id: 'data', label: 'Data', icon: 'copy' },
+  { id: 'about', label: 'About', icon: 'refresh' },
 ];
 
 /* Monday first, the order the rows read in. */
@@ -129,7 +129,7 @@ function targetCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Daily target'),
     setrow('Focus target',
-      'The number to reach on a normal day.',
+      null,
       stepper(
         () => Store.state.settings.goalMin,
         (v) => { Store.setGoal(v); paint(); },
@@ -150,7 +150,7 @@ function addFocusCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Add focus time'),
     el('p', { class: 'tiny', style: 'margin:0 0 12px' },
-      'Studied without the clock? Add the minutes to a day.'),
+      'Studied away from the phone? Add the minutes.'),
     el('button', {
       class: 'btn btn-subtle btn-block', type: 'button',
       onclick: () => openAddFocusSheet(),
@@ -214,15 +214,15 @@ function openAddFocusSheet() {
 function pomoCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Pomodoro'),
-    setrow('Focus round length', 'Used by the Pomodoro chain.', stepper(
+    setrow('Focus round length', null, stepper(
       () => Store.state.settings.pomo.focus,
       (v) => Store.set((st) => { st.settings.pomo.focus = v; }),
       { lo: 5, hi: 180, step: 5, suffix: 'm' })),
-    setrow('Break', 'Between rounds.', stepper(
+    setrow('Break', null, stepper(
       () => Store.state.settings.pomo.break,
       (v) => Store.set((st) => { st.settings.pomo.break = v; }),
       { lo: 1, hi: 60, step: 1, suffix: 'm' })),
-    setrow('Rounds', 'Focus rounds in one chain.', stepper(
+    setrow('Rounds', null, stepper(
       () => Store.state.settings.pomo.cycles,
       (v) => Store.set((st) => { st.settings.pomo.cycles = v; }),
       { lo: 1, hi: 9, step: 1 })),
@@ -233,24 +233,24 @@ function deviceBasicsCard() {
   const s = Store.state.settings;
   return el('div', { class: 'card' },
     setrow('Keep screen awake',
-      'The screen stays on during a session.',
+      null,
       toggle(() => s.wakelock, () => Store.set((st) => { st.settings.wakelock = !st.settings.wakelock; }))),
     setrow('Session notifications',
-      'A notification and a buzz when a round ends.',
+      null,
       toggle(() => s.notifs, () => {
         Store.set((st) => { st.settings.notifs = !st.settings.notifs; });
         if (Store.state.settings.notifs && 'Notification' in window && Notification.permission === 'default') {
           Notification.requestPermission();
         }
       })),
-    setrow('Daily target check-in',
-      'One quiet nudge a day, only while the target is still short.',
+    setrow('Daily reminder',
+      null,
       toggle(() => s.nudge, () => {
         Store.set((st) => { st.settings.nudge = !st.settings.nudge; });
         if (Store.state.settings.nudge) ensureAlarmPermission();
       })),
-    setrow('Check-in time',
-      'When that nudge arrives.',
+    setrow('Reminder time',
+      null,
       stepper(
         () => Store.state.settings.nudgeAt,
         (v) => Store.set((st) => { st.settings.nudgeAt = v; }),
@@ -266,7 +266,7 @@ function studyOnlyCard() {
   const channels = el('span', { class: 'tiny' });
   const autoNote = isNative
     ? el('p', { class: 'tiny', style: 'margin:8px 0 0' },
-      'With app blocking on, opening the YouTube app opens this study YouTube instead.')
+      'With blocking on, the YouTube app opens this instead.')
     : null;
   const open = isNative
     ? el('button', {
@@ -288,9 +288,9 @@ function studyOnlyCard() {
   const card = el('div', { class: 'card' },
     el('h2', {}, 'Study only'),
     el('p', { class: 'tiny', style: 'margin:0 0 12px' },
-      'YouTube becomes a library. Shorts, the feed and comments are hidden; a video opens when its channel is on the list or YouTube labels it Education, and it is long enough.'),
+      'YouTube without Shorts, the feed or comments. Only listed channels and Education videos.'),
     setrow('Study-only YouTube',
-      'Your list, plus YouTube’s Education label.',
+      null,
       toggle(() => study().youtube === true, () => {
         Store.set((st) => {
           st.settings.study = normalizeStudy({ ...st.settings.study, youtube: study().youtube !== true });
@@ -298,8 +298,8 @@ function studyOnlyCard() {
         paint();
       })),
     autoNote,
-    setrow('Long-form floor',
-      'A shorter video is gated even on a listed channel.',
+    setrow('Minimum length',
+      null,
       stepper(
         () => study().floorMin,
         (v) => {
@@ -367,7 +367,7 @@ function openStudyListSheet(paintCard) {
   paint();
   openSheet('Study list', (close) => [
     el('p', { class: 'sheet-lede' },
-      'A video is study when its channel is on this list or YouTube labels it Education. The label is set by the creator. Search stays, so a lecture can still be found.'),
+      'A video is study when its channel is on this list or YouTube labels it Education. Search still works.'),
     el('div', { class: 'study-sheet-add' }, input, el('button', {
       class: 'btn btn-quiet', type: 'button', onclick: add,
     }, 'Add')),
@@ -406,7 +406,7 @@ function alarmsCard() {
       const list = await scheduledAlarms();
       const rows = [];
       if (!list.length) {
-        rows.push(el('p', { class: 'tiny' }, 'No phone alarms are queued right now.'));
+        rows.push(el('p', { class: 'tiny' }, 'No alarms queued.'));
       } else {
         rows.push(el('p', { class: 'native-alarms-head' }, 'Queued on this phone'));
         for (const alarm of list.slice(0, 4)) {
@@ -416,7 +416,7 @@ function alarmsCard() {
             pill(alarm.exact, 'Exact', 'Inexact')));
         }
         if (list.length > 4) {
-          rows.push(el('p', { class: 'tiny' }, `+${list.length - 4} more in the two-week window`));
+          rows.push(el('p', { class: 'tiny' }, `+${list.length - 4} more`));
         }
       }
       queued.replaceChildren(...rows);
@@ -430,25 +430,25 @@ function alarmsCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Plan alarms'),
     setrow('Ring at block start',
-      'An alarm, notification and chime when a block begins.',
+      null,
       toggle(() => s.scheduleAlarms, () => {
         Store.set((st) => { st.settings.scheduleAlarms = !st.settings.scheduleAlarms; });
         if (Store.state.settings.scheduleAlarms) ensureAlarmPermission();
       })),
     setrow('Default reminder',
-      'New blocks remind you this many minutes before they start.',
+      null,
       stepper(() => Store.state.settings.remindDefault,
         (v) => Store.set((st) => { st.settings.remindDefault = v; }),
         { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min before`) })),
     setrow('Alarm sound',
-      'Three notes at the start.',
+      null,
       toggle(() => s.alarmSound, () => Store.set((st) => { st.settings.alarmSound = !st.settings.alarmSound; }))),
     setrow('Vibrate',
-      'A short pattern on supported phones.',
+      null,
       toggle(() => s.alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
     queued,
     el('p', { class: 'tiny', style: 'margin:12px 0 0' },
-      'The web build rings while Lockin is open. Android also rings when it is closed.'),
+      'Web rings only while Lockin is open. Android rings when it is closed.'),
   );
 }
 
@@ -503,11 +503,11 @@ function nativeCard(opts = {}) {
   setTimeout(refresh, 0); // the card is appended right after this returns
 
   const widgets = [
-    { kind: 'today', label: 'Today', sub: 'Minutes against the target' },
-    { kind: 'screen', label: 'Screen time', sub: 'Today’s usage, resizable and themed' },
-    { kind: 'exam', label: 'Exam countdown', sub: 'Days left until your exam' },
-    { kind: 'next', label: 'Next block', sub: 'The next thing on the plan' },
-    { kind: 'week', label: 'This week', sub: 'Focus time and days on target' },
+    { kind: 'today', label: 'Today' },
+    { kind: 'screen', label: 'Screen time' },
+    { kind: 'exam', label: 'Exam countdown' },
+    { kind: 'next', label: 'Next block' },
+    { kind: 'week', label: 'This week' },
   ];
   const widgetBtn = el('button', {
     class: 'btn btn-subtle btn-sm',
@@ -522,32 +522,30 @@ function nativeCard(opts = {}) {
         else hint('Long-press the home screen → Widgets → Lockin');
       },
     },
-      el('span', { class: 'menu-txt' }, el('b', {}, w.label), el('span', {}, w.sub)),
+      el('span', { class: 'menu-txt' }, el('b', {}, w.label)),
     ))),
   }, 'Pin widget');
 
   return el('div', { class: 'card' },
     opts.head !== false ? el('h2', {}, 'Android') : null,
     setrow('Alarms & reminders',
-      'Exact alarms ring at the scheduled minute even when Lockin is closed. Without this permission Android may delay them.',
+      'Exact alarms ring on time even when Lockin is closed.',
       el('div', { class: 'native-ctrl' }, exactPill, exactBtn)),
     setrow('Notifications',
-      'The alarm and reminder arrive as notifications. Android asks once.',
+      null,
       el('div', { class: 'native-ctrl' }, notifPill, notifBtn)),
     setrow('Full-screen alarm',
-      'On Android 14+, a start alarm can take over the lock screen. If Android denies it, the alarm still arrives as a loud heads-up — never silently.',
+      'Takes over the lock screen on Android 14+.',
       el('div', { class: 'native-ctrl' }, fullPill, fullBtn)),
     setrow('Accessibility service',
-      'Lets Lockin see which app comes to the front, so blocking and per-app limits can work. It never reads screen content, text or keystrokes.',
+      'Sees which app is in front so blocking works. Never reads content, text or keystrokes.',
       el('div', { class: 'native-ctrl' }, accessPill, accessBtn)),
     setrow('Usage access',
-      'Reads per-app foreground time for the screen-time card below. Lockin can open the setting, but only you can grant it.',
+      'Reads per-app foreground time for screen time.',
       el('div', { class: 'native-ctrl' }, usagePill, usageBtn)),
     setrow('Home screen',
-      'Today, exam countdown, next block or the week. The Focus tile opens setup; it never starts a session.',
+      'Pin a widget to the home screen.',
       el('div', { class: 'native-ctrl' }, widgetBtn)),
-    el('p', { class: 'tiny', style: 'margin:12px 0 0' },
-      'Lockin reads how long an app was in the foreground. It does not read page content, keystrokes or files.'),
   );
 }
 
@@ -557,7 +555,7 @@ function webDeviceCard() {
   return el('div', { class: 'card ctl-pointer' },
     el('h2', { class: 'blocking-head' }, svg('phone', 14), el('span', {}, 'Only available on the Android app')),
     el('p', { class: 'muted ctl-lede' },
-      'Screen time, usage access, per-app limits and the kiosk need Android’s own services. A browser cannot read another app’s foreground time or cover it. This tab still runs every focus session, plan and progress view.'),
+      'Screen time, blocking and kiosk need Android. Focus, plan and progress work here.'),
     el('div', { class: 'btn-stack' },
       el('a', {
         class: 'btn btn-primary btn-block',
@@ -651,7 +649,7 @@ function lookCard(opts = {}) {
   slideThumb(seg);
   return el('div', { class: 'card' },
     opts.head !== false ? el('h2', {}, 'Appearance') : null,
-    setrow('Theme', 'Dark, or dim — a warm charcoal. There is no white theme.', seg),
+    setrow('Theme', null, seg),
   );
 }
 
@@ -798,8 +796,8 @@ function dataCard() {
     el('h2', {}, 'Data & privacy'),
     el('p', { class: 'muted', style: 'margin:0 0 4px' },
       isTrial
-        ? 'This trial keeps a separate copy in this browser’s localStorage. Your real Lockin store is not read or written.'
-        : 'Everything lives in this browser’s localStorage. Sign in above to mirror a copy to your own private cloud.'),
+        ? 'This trial keeps its own copy in this browser. Your real Lockin data is not touched.'
+        : 'Everything lives in this browser. Sign in above to sync a private copy.'),
     el('div', { class: 'btn-stack' }, exportBtn, installBtn, replayBtn),
     el('div', { class: 'btn-stack' }, importBtn, wipeBtn),
     input,
@@ -919,14 +917,16 @@ function pairingBlock() {
   return node;
 }
 
-function accountCard() {
+function accountCard(opts = {}) {
   const card = el('div', { class: 'card' });
 
   function paint() {
     const st = accountState();
     const syncing = st.status === 'syncing';
     card.textContent = '';
-    card.append(el('h2', { class: 'acct-head' }, svg('cloud', 14), el('span', {}, 'Account')));
+    if (opts.head !== false) {
+      card.append(el('h2', { class: 'acct-head' }, svg('cloud', 14), el('span', {}, 'Account')));
+    }
 
     /* The trial account is local by design: no Firebase, no sign-out. */
     if (st.trial) {
@@ -945,7 +945,7 @@ function accountCard() {
           'Demo account — local only',
         ),
         el('p', { class: 'muted', style: 'margin:10px 0 0' },
-          'This trial is signed in as Test Account. It is a demo profile with a seeded week, it never contacts Google or Firebase, and its data lives in a separate browser store. Your real Lockin data is untouched.'),
+          'A local demo profile with a seeded week. It never contacts Google, and your real data is untouched.'),
         el('div', { class: 'btn-stack' },
           el('button', {
             class: 'btn btn-subtle btn-block',
@@ -959,7 +959,7 @@ function accountCard() {
     if (!st.user) {
       card.append(
         el('p', { class: 'muted', style: 'margin:0 0 10px' },
-          'Optional — everything already lives on this device. Sign in to mirror a copy to your own private cloud, so phone and browser stay in step. No lock-in. 🔒'),
+          'Optional. Sign in to keep a private copy in sync across your devices.'),
         el('div', { class: 'btn-stack' },
           el('button', {
             class: `btn btn-primary btn-block${st.signingIn ? ' is-busy' : ''}`,
@@ -1098,8 +1098,8 @@ function updatesCard() {
   return el('div', { class: 'card' },
     el('h2', {}, 'Updates'),
     el('p', { class: 'muted', style: 'margin:0 0 12px' }, isNative
-      ? 'Installs over this build — nothing you have is touched.'
-      : 'The browser build updates when the page reloads.'),
+      ? 'Installs over this build.'
+      : 'Updates when the page reloads.'),
     button,
     status,
   );
@@ -1109,7 +1109,7 @@ function aboutCard() {
   return el('div', { class: 'card aboutcard' },
     el('div', { class: 'about-mark' }, el('i', { class: 'brand-dot' })),
     el('div', { class: 'about-name' }, 'Lockin'),
-    el('div', { class: 'tiny' }, 'Focus, strictly. Built for one thing — study. 🎯'),
+    el('div', { class: 'tiny' }, 'Focus, strictly.'),
     el('div', { class: 'tiny', style: 'margin-top:4px' },
       el('a', { href: 'https://lockin.surge.sh', style: 'color:var(--tx-2)' }, 'lockin.surge.sh')),
     el('div', { class: 'about-credit' },
@@ -1122,9 +1122,6 @@ function aboutCard() {
         'aria-label': 'Made by Rudra — open GitHub profile',
       }, svg('github', 16), el('span', {}, 'Rudra')),
     ),
-    el('div', { class: 'row', style: 'justify-content:center;gap:8px;margin-top:12px' },
-      el('a', { class: 'chip', href: 'tests.html', style: 'text-decoration:none' }, 'Run the self-check'),
-    ),
   );
 }
 
@@ -1134,9 +1131,7 @@ function menuRow(meta, target) {
     onclick: () => Router.go(target),
   },
     el('span', { class: 'menu-icon' }, svg(meta.icon, 18)),
-    el('span', { class: 'menu-txt' },
-      el('b', {}, meta.label),
-      meta.sub ? el('span', {}, meta.sub) : null),
+    el('span', { class: 'menu-txt' }, el('b', {}, meta.label)),
     el('span', { class: 'menu-go', innerHTML: svg('chevR', 16) }),
   );
 }
@@ -1150,8 +1145,6 @@ function hub() {
     ),
     profileRow(),
     el('div', { class: 'menu' }, rows),
-    el('p', { class: 'tiny', style: 'text-align:center;margin:20px 0 0' },
-      'Lockin · focus, strictly.'),
   );
 }
 
@@ -1160,7 +1153,7 @@ function sectionScreen(meta) {
     appearance: [lookCard({ head: false })],
     focus: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), alarmsCard(), deviceBasicsCard()],
     android: isNative ? [nativeCard({ head: false }), keepInstalledCard()] : [webDeviceCard()],
-    account: [accountCard()],
+    account: [accountCard({ head: false })],
     data: [dataCard()],
     about: [updatesCard(), aboutCard()],
   }[meta.id] || [];

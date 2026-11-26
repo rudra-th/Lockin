@@ -714,26 +714,29 @@ h1 {
 .hero.is-met .hero-track i { background: var(--good); }
 .hero-note { margin: 12px 0 0; color: var(--tx-3); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 
-/* The page's one primary action, directly under the number it acts on. */
-.home-primary { margin-top: -6px; }
-
-/* The record, one tap from the number it belongs to. */
-.hero-more {
+/* The note and the one quiet way into the record share a line. */
+.hero-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.hero-foot .hero-note { flex: 1; min-width: 0; margin: 0; }
+.hero-link {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin: -12px -6px -12px auto;
-  padding: 12px 6px;
+  flex: none;
+  margin: -12px -6px;
+  padding: 0 6px;
+  min-height: 44px;
   border: 0;
   background: none;
   color: var(--tx-2);
   font: 500 12px/1 var(--font-sans);
   letter-spacing: 0.01em;
   border-radius: var(--r-sm);
-  min-height: 44px;
 }
-.hero-more:active { color: var(--tx); }
-.hero-more-go { display: flex; color: var(--tx-3); }
+.hero-link span { display: flex; color: var(--tx-3); }
+.hero-link:active { color: var(--tx); }
+
+/* The page's one primary action, directly under the number it acts on. */
+.home-primary { margin-top: -6px; }
 
 /* next block — a hairline row, not a card */
 .next {

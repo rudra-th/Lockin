@@ -205,27 +205,6 @@ function rememberNudge(day) {
   try { localStorage.setItem(NUDGE_KEY, day); } catch (_) { /* private mode */ }
 }
 
-function nudgeToast(body) {
-  const today = todayKey();
-  const toast = el('div', { class: 'alarm-toast nudge-toast', role: 'status' },
-    el('span', { class: 'alarm-toast-icon', innerHTML: svg('target', 16) }),
-    el('div', { class: 'alarm-toast-txt' },
-      el('b', {}, 'Daily target'),
-      el('span', {}, body)),
-    el('button', {
-      class: 'btn btn-subtle btn-sm',
-      onclick: () => { toast.remove(); Router.go('/focus'); },
-    }, 'Focus'),
-    el('button', {
-      class: 'alarm-toast-x', 'aria-label': 'Dismiss check-in',
-      innerHTML: svg('x', 14), onclick: () => toast.remove(),
-    }));
-  document.body.append(toast);
-  requestAnimationFrame(() => toast.classList.add('show'));
-  setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 260); }, 12000);
-  rememberNudge(today);
-}
-
 function dailyNudge() {
   const s = Store.state?.settings;
   if (!s?.nudge) return;
@@ -237,7 +216,9 @@ function dailyNudge() {
   if (!nudgeDue({ nowMin, atMin: s.nudgeAt, focusMin, goalMin, lastNudgedDay: lastNudgeDay(), today })) return;
   const body = nudgeBody(focusMin, goalMin);
   notify('Daily target', body, `lockin-nudge-${today}`);
-  nudgeToast(body);
+  /* The in-app toast is gone: the notification is the one quiet reminder.
+     The day is still marked so the same check-in cannot fire twice. */
+  rememberNudge(today);
 }
 
 /* ---------- the loop ---------- */

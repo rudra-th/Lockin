@@ -52,7 +52,7 @@ function nameControl(control, id, title) {
 export function setrow(title, desc, control) {
   const id = `setrow-${++rowSeq}`;
   const row = el('div', { class: 'setrow' },
-    el('div', { class: 'txt' }, el('b', { id }, title), el('span', {}, desc)),
+    el('div', { class: 'txt' }, el('b', { id }, title), desc ? el('span', {}, desc) : null),
     control
   );
   nameControl(control, id, title);

@@ -5,7 +5,7 @@
 import { Store } from '../store.js';
 import { Router } from '../router.js';
 import {
-  el, todayKey, prettyDate, fmtMin, daysUntil, dateKey, clockLabel,
+  el, todayKey, fmtMin, daysUntil, dateKey, clockLabel,
   nextOccurrence, DAYS,
 } from '../util.js';
 import { svg } from '../icons.js';
@@ -104,7 +104,6 @@ function topBar() {
 
   return el('header', { class: 'home-top' },
     el('div', { class: 'grow' },
-      el('div', { class: 'eyebrow' }, prettyDate(todayKey())),
       el('h1', {}, greeting()),
       exam,
     ),
@@ -124,22 +123,24 @@ function heroCard() {
   const track = el('div', { class: 'hero-track' }, fill);
   const note = el('p', { class: 'hero-note' });
   const live = el('span', { class: 'hero-live', hidden: true }, el('i'), 'Live');
-  /* The record is one tap from the number it belongs to; the week itself
-     stays on Progress, where it has room to be read. */
-  const more = el('button', {
-    class: 'hero-more', type: 'button',
-    onclick: () => Router.go('/progress'),
-    'aria-label': 'Open your focus record',
-  }, 'Progress', el('span', { class: 'hero-more-go', innerHTML: svg('chevR', 14) }));
+  /* Progress has no tab of its own; this one word keeps the record reachable
+     without a second control competing with the number. */
+  const foot = el('div', { class: 'hero-foot' },
+    note,
+    el('button', {
+      class: 'hero-link', type: 'button',
+      onclick: () => Router.go('/progress'),
+      'aria-label': 'Open Progress — your focus record',
+    }, 'Progress', el('span', { innerHTML: svg('chevR', 14) })),
+  );
   const card = el('div', { class: 'hero' },
     el('div', { class: 'hero-top' },
       el('span', { class: 'hero-label' }, 'Focus today'),
       live,
-      more,
     ),
     el('div', { class: 'hero-num' }, num, goalLabel),
     track,
-    note,
+    foot,
   );
 
   /* The one primary action lives on the page, not inside the reading surface:
@@ -204,9 +205,10 @@ function nextBlock() {
     if (!next) {
       node.classList.add('is-empty');
       time.textContent = '—';
-      kicker.textContent = schedules.length ? 'No blocks this week' : 'Nothing planned';
-      name.textContent = schedules.length ? 'Plan the next one' : 'Build a study block';
-      meta.textContent = schedules.length ? 'The alarm rings when a block starts' : 'Recurring blocks give the day a shape';
+      kicker.hidden = true;
+      kicker.textContent = '';
+      name.textContent = schedules.length ? 'No blocks this week' : 'Nothing planned';
+      meta.textContent = schedules.length ? 'Open the plan' : 'Add a block';
       return;
     }
 
@@ -215,6 +217,7 @@ function nextBlock() {
     const start = new Date(next.start);
     if (next.ongoing) {
       time.replaceChildren(el('b', {}, 'Now'), el('span', {}, `→ ${clockLabel(next.end)}`));
+      kicker.hidden = false;
       kicker.textContent = 'In a block';
       kicker.classList.add('is-now');
       name.textContent = s.name;
@@ -224,7 +227,10 @@ function nextBlock() {
         el('b', {}, clockLabel(start)),
         el('span', {}, dayLabel(start)),
       );
-      kicker.textContent = 'Next up';
+      /* The row already reads as the next thing on the plan; only a live
+         block needs a state word above its name. */
+      kicker.hidden = true;
+      kicker.textContent = '';
       kicker.classList.remove('is-now');
       name.textContent = s.name;
       /* The start time is already in the time column; the row states the

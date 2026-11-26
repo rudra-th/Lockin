@@ -64,7 +64,7 @@ function tile(label, value, caption) {
   return el('div', { class: 'tile' },
     el('div', { class: 'tlabel' }, label),
     el('div', { class: 'tvalue' }, value),
-    el('div', { class: 'tcaption' }, caption));
+    caption ? el('div', { class: 'tcaption' }, caption) : null);
 }
 
 function mount(host) {
@@ -541,8 +541,8 @@ function mount(host) {
       el('div', { class: 'grow' },
         el('h1', {}, 'Screen time'),
         el('div', { class: 'sub' }, demo
-          ? 'Demo data for the trial. Real numbers live on the Android app.'
-          : 'Foreground time from Android, minus the home screen and Lockin. It stays on this phone.'),
+          ? 'Demo data. Real numbers need Android.'
+          : 'Android foreground time, minus the home screen and Lockin.'),
       ),
     );
 
@@ -602,11 +602,11 @@ function mount(host) {
     const biggest = weekDays.reduce((best, row) => (row.ms > best.ms ? row : best), { day: '', ms: 0 });
     const topToday = (todayRow?.apps || [])[0];
     const facts = el('div', { class: 'tilestrip' },
-      tile('This week', weekMs ? fmtDur(weekMs) : '0m', 'seven days, today included'),
-      tile('Daily average', chartAverage ? fmtDur(chartAverage) : '—', chartAverage ? 'on days with time' : 'not enough days'),
-      tile('Biggest day', biggest.ms ? fmtDur(biggest.ms) : '—', biggest.ms ? dayName(biggest.day) : 'no data yet'),
+      tile('This week', weekMs ? fmtDur(weekMs) : '0m'),
+      tile('Daily average', chartAverage ? fmtDur(chartAverage) : '—'),
+      tile('Biggest day', biggest.ms ? fmtDur(biggest.ms) : '—', biggest.ms ? dayName(biggest.day) : ''),
       tile('Top app', topToday ? (topToday.label || appLabel(topToday.package)) : '—',
-        topToday ? fmtDur(topToday.ms) : 'nothing yet today'));
+        topToday ? fmtDur(topToday.ms) : ''));
 
     const shownCount = selectedApps.length;
     const note = !shownCount
@@ -633,8 +633,7 @@ function mount(host) {
             loading ? '…' : rangeMs ? `total ${fmtDur(rangeMs)}` : '')),
         chartWrap,
         el('div', { class: 'chart-foot' },
-          el('span', {}, 'Tap a bar to open the day'),
-          el('span', {}, `${measured.length} day${measured.length === 1 ? '' : 's'} measured`))),
+          el('span', {}, 'Tap a bar to open the day'))),
       el('div', { class: 'select-day' },
         el('div', { class: 'sd-head' },
           el('div', { class: 'sd-lead' },
@@ -645,12 +644,8 @@ function mount(host) {
       rangeCard(),
       ...(isNative ? [excludedCard()] : []),
       el('div', { class: 'most-head' },
-        el('b', {}, 'Past days'),
-        el('span', {}, loading ? 'Refreshing…' : demo ? 'Demo' : 'On device')),
+        el('b', {}, 'Past days')),
       list,
-      ...(demo
-        ? [el('p', { class: 'tiny', style: 'margin-top:16px' }, 'Demo data for the trial. On Android this is your real foreground time, read on the phone.')]
-        : []),
     );
     slideThumb(rangeSeg);
 

@@ -3,7 +3,37 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## 2.2.1 — 2026-11-25
+## 2.2.2 – 2026-11-25
+
+### Less on the page, same app underneath
+
+A quiet pass over every screen: nothing was removed that does anything, but
+each screen says one thing fewer.
+
+- **Settings rows are a title and a switch.** The target, Pomodoro, wake lock,
+  notifications, alarms, theme and Android permissions no longer explain
+  themselves twice; the Android card's six long permission notes are one line
+  each. The You hub and the Phone hub are six and four one-line rows, with the
+  footer tagline and every row subtitle gone.
+- **Home is the greeting, the number, one action.** The date eyebrow and the
+  next-block kicker are gone; only a live block says **In a block**. Progress
+  keeps one quiet `Progress ›` on the note line, so the record has a door without
+  a second control competing with the number.
+- **Plan stops narrating.** The master switch reads **Plan on** instead of
+  `3/3`; past blocks leave an empty state column instead of a **Done** pill on
+  every row; Tasks drops `Today & tomorrow` and the second long date.
+- **Phone and Screen time keep the number, drop the commentary.** The Phone
+  hub's **Most used** preview is gone (the full per-app list is still on Screen
+  time), as are the average in the chart foot, the day counter and the trailing
+  demo paragraphs.
+- **One reminder, not two.** The in-app daily-target toast is gone; the system
+  notification still arrives once a day while the target is short, and the day
+  is still marked so it cannot fire twice. The setting is now **Daily
+  reminder** / **Reminder time**.
+- **Empty Plan reads at full size.** The headline had been rendered as a 12px
+  card heading by a specificity bug; it is now the intended 24px sentence.
+
+## 2.2.1 – 2026-11-25
 
 ### A pass over the whole app, screen by screen
 

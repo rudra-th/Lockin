@@ -101,7 +101,7 @@ The Capacitor shell adds capabilities the web cannot have:
   usage total and app row, so neither the study surface nor the launcher counts
   against the day it measures.
 - **Exact alarms** (`SCHEDULE_EXACT_ALARM`) for block starts and reminders.
-- **Notifications** (`POST_NOTIFICATIONS`) for alarms and the daily check-in.
+- **Notifications** (`POST_NOTIFICATIONS`) for alarms and the daily reminder.
 - **App blocking** (optional accessibility service) for the apps you choose
   during a focus window. The service config sets
   `canRetrieveWindowContent="false"`: it receives one event type and reads the

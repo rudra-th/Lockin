@@ -77,10 +77,10 @@ function todayCard() {
   const met = Store.dayGoalMet(t);
 
   const note = !mins
-    ? 'The clock hasn’t started. The ring fills when a session does.'
+    ? 'No focus yet today.'
     : met
       ? `Target cleared — ${fmtMin(over)} over.`
-      : `${fmtMin(left)} left to hit the target.`;
+      : `${fmtMin(left)} left.`;
 
   return el('div', { class: 'card' },
     el('div', { class: 'row', style: 'gap:18px' },
@@ -114,15 +114,15 @@ function tweakTile(label, value, caption, bar = null) {
       ? el('div', { class: 'tbar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(bar * 100)) },
           el('i', { style: `width:${Math.round(bar * 100)}%` }))
       : null,
-    el('div', { class: 'tcaption' }, caption),
+    caption ? el('div', { class: 'tcaption' }, caption) : null,
   );
 }
 
 function allTimeStrip(all) {
   const taskPct = all.tasksTotal ? all.tasksDone / all.tasksTotal : null;
   return el('div', { class: 'tilestrip' },
-    tweakTile('All-time focus', fmtMin(all.totalMins), 'since you started'),
-    tweakTile('Target days', String(all.targetDays), 'days that reached their goal'),
+    tweakTile('All-time focus', fmtMin(all.totalMins)),
+    tweakTile('Days on target', String(all.targetDays)),
     tweakTile('Sessions', String(all.sessions), all.sessions ? `${fmtMin(all.avgMins)} average` : 'none yet'),
     tweakTile(
       'Tasks done',

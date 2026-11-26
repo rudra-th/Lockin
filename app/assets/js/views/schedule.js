@@ -6,7 +6,7 @@
 import { Store } from '../store.js';
 import { Router } from '../router.js';
 import {
-  el, todayKey, addDays, prettyDate, parseKey, fmtMin, dateKey,
+  el, todayKey, addDays, prettyDate, fmtMin, dateKey,
   spanMin, spanLabel, daysLabel, occurrencesOn, nextOccurrence, parseHM,
   DAYS, WEEKDAYS,
 } from '../util.js';
@@ -118,10 +118,9 @@ function dayRing(occs, now, next) {
 function planEmpty(now) {
   return el('div', { class: 'card plan-empty' },
     el('div', { class: 'plan-empty-ring' }, dayRing([], now, null)),
-    el('p', { class: 'plan-empty-kicker' }, 'Your day'),
     el('h2', { class: 'plan-empty-title' }, 'Give the day a shape.'),
     el('p', { class: 'plan-empty-copy' },
-      'A block is a time range and the days it repeats. It can ring at the start.'),
+      'A block is a time range that repeats on the days you pick.'),
     el('button', {
       class: 'btn btn-primary btn-block', type: 'button',
       onclick: () => openEditor(),
@@ -135,10 +134,9 @@ function nextLine(now) {
   const next = nextBlock(Store.schedules(), now);
   if (!next) {
     return el('div', { class: 'plan-next is-empty' },
-      el('span', { class: 'plan-next-kicker' }, 'Plan'),
       el('span', { class: 'plan-next-body' },
         el('b', {}, 'Nothing ahead.'),
-        el('span', { class: 'plan-next-meta' }, 'Every block is off — switch the plan back on below.')));
+        el('span', { class: 'plan-next-meta' }, 'Switch the plan back on below.')));
   }
 
   return el('button', {
@@ -165,7 +163,7 @@ function masterRow() {
   const enabled = schedules.filter((s) => s.enabled).length;
   return el('div', { class: 'sched-master' },
     el('span', { class: 'sched-master-label' }, enabled
-      ? `Plan on · ${enabled}/${schedules.length}`
+      ? 'Plan on'
       : 'Plan paused'),
     toggle(() => enabled > 0, () => setAllSchedules(!(enabled > 0)), 'Pause or resume every block'));
 }
@@ -196,7 +194,7 @@ function todayList(now) {
   return el('div', { class: 'sched-daylist' }, occs.map((occ) => {
     const skipped = Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start));
     const state = skipped ? 'skipped' : now >= occ.end ? 'past' : now >= occ.start ? 'now' : 'next';
-    const stateText = skipped ? 'Skipped' : state === 'now' ? 'Now' : state === 'past' ? 'Done' : shortUntil(occ.start - now);
+    const stateText = skipped ? 'Skipped' : state === 'now' ? 'Now' : state === 'past' ? '' : shortUntil(occ.start - now);
     return el('button', {
       class: `sched-slot is-${state}`,
       onclick: () => openEditor(occ.schedule),
@@ -207,7 +205,7 @@ function todayList(now) {
       el('span', { class: 'slot-body' },
         el('b', {}, occ.schedule.name),
         el('span', {}, `${occ.schedule.end} · ${fmtMin(spanMin(occ.schedule))}`)),
-      el('span', { class: 'slot-state' }, stateText));
+      stateText ? el('span', { class: 'slot-state' }, stateText) : null);
   }));
 }
 
@@ -266,13 +264,10 @@ function planList(now) {
 function taskDayCard(day) {
   const tasks = Store.tasksOn(day);
   const done = tasks.filter((t) => t.doneAt).length;
-  const long = parseKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   return el('div', { class: 'card' },
     el('div', { class: 'taskdayhead' },
-      el('div', {},
-        el('h2', {}, prettyDate(day)),
-        el('div', { class: 'taskday-date' }, long)),
+      el('h2', {}, prettyDate(day)),
       el('span', { class: `pill${tasks.length && done === tasks.length ? ' acc' : ''}` },
         tasks.length ? `${done}/${tasks.length} done` : 'nothing yet')),
     taskList(day, tasks, {
@@ -288,8 +283,7 @@ function tasksSection() {
   const t = todayKey();
   return el('section', { class: 'sched-sec' },
     el('div', { class: 'sched-sec-head' },
-      el('h2', {}, 'Tasks'),
-      el('span', { class: 'sched-sec-meta' }, 'Today & tomorrow')),
+      el('h2', {}, 'Tasks')),
     taskDayCard(t),
     taskDayCard(addDays(t, 1)));
 }

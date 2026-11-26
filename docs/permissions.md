@@ -105,7 +105,7 @@ private windows, so it does not claim to block them. The trust page at
 | `localStorage` | The whole store: tasks, recurring schedules, sessions, target history, settings. | One key, `lockin.store.v1`. Export/import is manual. |
 | Service worker | Offline shell, cache, and the notification click target. | Same-origin only. |
 | Screen Wake Lock | Keep the phone awake during a session. | Released when the session ends or the tab hides. |
-| Notifications | Schedule alarms, the five-minute reminder and the once-a-day target check-in. | Opt-in, requested from a real click. A web app can only ring while a Lockin page is alive; Android adds exact alarms. |
+| Notifications | Schedule alarms, the five-minute reminder and the once-a-day target reminder. | Opt-in, requested from a real click. A web app can only ring while a Lockin page is alive; Android adds exact alarms. |
 | Web Audio | The alarm chime. | Generated in the page; no audio file and no microphone. |
 
 No account is required and there is no analytics. Fonts are self-hosted; signed

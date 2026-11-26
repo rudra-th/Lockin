@@ -54,7 +54,7 @@ intervals and limits.
   the 1,000-rule budget and the five-minute pass.
 - `goal.js` — daily targets, versioned goal history, target-day streaks.
 - `session.js` — free-exit window, block-session length, pause windows.
-- `notify.js` — when the daily check-in fires and what it says.
+- `notify.js` — when the daily reminder fires and what it says.
 - `week.js` — the seven-day summary behind the share card.
 - `schedule.js` — `HH:MM` parsing, spans, occurrences, next occurrence,
   reminder times, alarm events, day labels, input normalization.

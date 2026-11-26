@@ -163,10 +163,10 @@ function setLimit(pkg, minutes) {
    back gesture and the back row mean the same thing. */
 
 const SECTIONS = [
-  { id: 'blocking', label: 'App blocking', icon: 'lock', sub: 'Covered all day, or during focus' },
-  { id: 'limits', label: 'Daily limits', icon: 'target', sub: 'An allowance for one app' },
-  { id: 'kiosk', label: 'Kiosk', icon: 'shield', sub: 'One screen during sessions' },
-  { id: 'widget', label: 'Screen time widget', icon: 'grid', sub: 'Today on your home screen' },
+  { id: 'blocking', label: 'App blocking', icon: 'lock' },
+  { id: 'limits', label: 'Daily limits', icon: 'target' },
+  { id: 'kiosk', label: 'Kiosk', icon: 'shield' },
+  { id: 'widget', label: 'Screen time widget', icon: 'grid' },
 ];
 
 function menuRow(meta) {
@@ -175,7 +175,7 @@ function menuRow(meta) {
     onclick: () => Router.go(`/control?section=${meta.id}`),
   },
     el('span', { class: 'menu-icon' }, svg(meta.icon, 18)),
-    el('span', { class: 'menu-txt' }, el('b', {}, meta.label), el('span', {}, meta.sub)),
+    el('span', { class: 'menu-txt' }, el('b', {}, meta.label)),
     el('span', { class: 'menu-go', innerHTML: svg('chevR', 16) }),
   );
 }
@@ -301,7 +301,7 @@ function phoneHero() {
         head,
         el('div', { class: 'empty-state' },
           el('b', {}, 'Usage access is off'),
-          el('p', {}, 'Android shares per-app foreground time only with apps you allow. Lockin reads the app name and the minutes — never page content, text or keystrokes.'),
+          el('p', {}, 'Android shares per-app time only with apps you allow. Lockin reads app names and minutes — never content.'),
           el('button', {
             class: 'btn btn-primary btn-block',
             onclick: () => openUsageAccessSettings(),
@@ -338,27 +338,6 @@ function phoneHero() {
         el('span', {}, today ? 'Today' : fmtDay(row.day).slice(0, 2)));
     }));
 
-    const top = apps.slice(0, 3);
-    const appMax = Math.max(...top.map((row) => row.ms), 1);
-    const most = top.length
-      ? el('div', {}, top.map((row) => {
-        const label = String(row.label || row.package || 'App');
-        const pct = Math.max(4, Math.round((row.ms / appMax) * 100));
-        return el('div', { class: 'app-line' },
-          el('span', {
-            class: 'app-badge', style: `--h:${appHue(label)}`,
-            'aria-hidden': 'true',
-          }, label.charAt(0).toUpperCase()),
-          el('span', { class: 'app-name' }, label),
-          el('span', { class: 'app-time' }, fmtDur(row.ms)),
-          el('span', {
-            class: 'app-track', role: 'progressbar',
-            'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct),
-            'aria-label': `${label}: ${fmtDur(row.ms)} today`,
-          }, el('i', { style: `width:${pct}%` })));
-      }))
-      : el('p', { class: 'muted', style: 'margin:8px 0 0' }, 'No foreground time yet today. Pick up the phone and this fills in.');
-
     node.replaceChildren(
       head,
       el('div', { class: 'phone-total' },
@@ -368,11 +347,7 @@ function phoneHero() {
       chart,
       el('div', { class: 'chart-foot' },
         el('span', {}, 'Last 7 days'),
-        el('span', {}, demo ? 'Demo data' : average ? `avg ${fmtDur(average)}` : '')),
-      el('div', { class: 'most-head' },
-        el('b', {}, 'Most used'),
-        el('span', {}, 'Today')),
-      most,
+        el('span', {}, demo ? 'Demo data' : '')),
     );
   }
 
@@ -1378,12 +1353,12 @@ function widgetCard(opts = {}) {
     node: el('div', { class: 'card ctl-widget' },
       opts.head !== false ? el('h2', {}, 'Screen time widget') : null,
       el('p', { class: 'tiny', style: 'margin:0 0 14px' },
-        'One resizable widget: today’s minutes, then the apps behind them as you make it taller. Its style is chosen per widget.'),
+        'Today’s minutes, then the apps behind them as you make it taller.'),
       preview,
       add,
       placedWrap,
       el('p', { class: 'tiny', style: 'margin:12px 0 0' },
-        'Read on this phone by Android’s usage service. Nothing is uploaded.')),
+        'Read on this phone. Nothing is uploaded.')),
     paint: load,
   };
 }
@@ -1394,7 +1369,7 @@ function webCard() {
   return el('div', { class: 'card ctl-upgrade' },
     el('h2', {}, 'The phone side needs Android'),
     el('p', { class: 'ctl-upgrade-lede' },
-      'Blocking, daily limits and kiosk sessions use Android’s own accessibility and usage services. A browser cannot cover another app.'),
+      'Blocking, limits and kiosk need Android services a browser cannot reach.'),
     el('div', { class: 'btn-stack ctl-upgrade-actions' },
       el('a', {
         class: 'btn btn-primary btn-block',
