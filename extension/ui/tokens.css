@@ -55,6 +55,17 @@
   --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
 
+  /* The app's eight sizes. Everything else converges to these, screen by
+     screen. `--t-*` below is the extension panel's scale, not the app's. */
+  --fs-meta: 0.75rem;      /* 12 */
+  --fs-small: 0.8125rem;   /* 13 */
+  --fs-control: 0.875rem;  /* 14 */
+  --fs-body: 1rem;         /* 16 */
+  --fs-lead: 1.25rem;      /* 20 */
+  --fs-title: 1.75rem;     /* 28 */
+  --fs-display: 2.125rem;  /* 34 */
+  --fs-hero: 3.625rem;     /* 58 */
+
   --t-display: 34px;
   --t-title: 20px;
   --t-body: 16px;

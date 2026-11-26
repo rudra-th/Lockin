@@ -61,6 +61,17 @@
   --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
 
+  /* The app's eight sizes. Everything else converges to these, screen by
+     screen. `--t-*` below is the extension panel's scale, not the app's. */
+  --fs-meta: 0.75rem;      /* 12 */
+  --fs-small: 0.8125rem;   /* 13 */
+  --fs-control: 0.875rem;  /* 14 */
+  --fs-body: 1rem;         /* 16 */
+  --fs-lead: 1.25rem;      /* 20 */
+  --fs-title: 1.75rem;     /* 28 */
+  --fs-display: 2.125rem;  /* 34 */
+  --fs-hero: 3.625rem;     /* 58 */
+
   --t-display: 34px;
   --t-title: 20px;
   --t-body: 16px;
@@ -127,7 +138,7 @@ body {
 h1, h2, h3 { margin: 0; }
 
 h1 {
-  font-size: 28px;
+  font-size: var(--fs-title);
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -140,14 +151,14 @@ h1 {
 }
 
 .eyebrow {
-  font: 600 12px/1 var(--font-sans);
+  font: 600 var(--fs-meta)/1 var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--tx-3);
 }
 
-.muted { color: var(--tx-2); font-size: 13px; line-height: 1.5; }
-.tiny { color: var(--tx-3); font-size: 12px; line-height: 1.45; }
+.muted { color: var(--tx-2); font-size: var(--fs-small); line-height: 1.5; }
+.tiny { color: var(--tx-3); font-size: var(--fs-meta); line-height: 1.45; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 /* ---------- shell ---------- */
@@ -163,7 +174,7 @@ h1 {
 .tabbar button {
   gap: 5px;
   padding-top: 6px;
-  font: 500 12px/1 var(--font-sans);
+  font: 500 var(--fs-meta)/1 var(--font-sans);
   letter-spacing: 0.01em;
   color: var(--tx-3);
   position: relative;
@@ -185,12 +196,12 @@ h1 {
   margin: 0 0 24px;
 }
 
-.app-head h1 { font-size: 28px; }
+.app-head h1 { font-size: var(--fs-title); }
 
 .app-head .sub {
   margin-top: 6px;
   color: var(--tx-2);
-  font-size: 13px;
+  font-size: var(--fs-small);
   line-height: 1.45;
   max-width: 40ch;
 }
@@ -228,7 +239,7 @@ h1 {
   align-items: center;
   gap: 7px;
   margin: 0 0 14px;
-  font: 600 12px/1 var(--font-sans);
+  font: 600 var(--fs-meta)/1 var(--font-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--tx-3);
@@ -249,7 +260,7 @@ h1 {
   min-height: 48px;
   padding: 12px 18px;
   border-radius: var(--r-md);
-  font: 600 14px/1.2 var(--font-sans);
+  font: 600 var(--fs-control)/1.2 var(--font-sans);
   letter-spacing: -0.005em;
   display: inline-flex;
   align-items: center;
@@ -604,7 +615,7 @@ h1 {
 }
 
 .home-top .eyebrow { margin-bottom: 8px; }
-.home-top h1 { font-size: 26px; }
+.home-top h1 { font-size: var(--fs-title); }
 
 .home-you {
   width: 44px;
@@ -661,7 +672,7 @@ h1 {
 
 .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hero-label {
-  font: 500 12px/1 var(--font-sans);
+  font: 500 var(--fs-meta)/1 var(--font-sans);
   letter-spacing: 0;
   color: var(--tx-3);
 }
@@ -686,7 +697,7 @@ h1 {
 }
 
 .hero-num b {
-  font: 500 58px/0.95 var(--font-mono);
+  font: 500 var(--fs-hero)/0.95 var(--font-mono);
   letter-spacing: -0.055em;
   /* Geist Mono's space is a full character; a display figure needs less. */
   word-spacing: -0.22em;
@@ -694,7 +705,7 @@ h1 {
   color: var(--tx);
 }
 
-.hero-num span { font: 500 14px/1 var(--font-mono); color: var(--tx-3); }
+.hero-num span { font: 500 var(--fs-control)/1 var(--font-mono); color: var(--tx-3); }
 
 .hero-track {
   height: 6px;

@@ -8,7 +8,7 @@ import { join, relative, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { versionCodeOf } from './version-code.mjs';
-import { TOKENS, tokensCss } from './tokens.mjs';
+import { TOKENS, block, tokensCss } from './tokens.mjs';
 import { cosmeticFiles, studyFiles } from './cosmetics.mjs';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
@@ -382,6 +382,43 @@ try {
   }
 } catch (err) {
   fail(`extension manifest check failed: ${err.message}`);
+}
+
+/* ---------- type scale ---------- */
+
+try {
+  const design = readFileSync(join(ROOT, 'app/assets/css/design.css'), 'utf8');
+  const want = {
+    meta: 0.75, small: 0.8125, control: 0.875, body: 1,
+    lead: 1.25, title: 1.75, display: 2.125, hero: 3.625,
+  };
+  const got = (name) => {
+    const raw = new RegExp(`--fs-${name}:\\s*([0-9.]+)rem`).exec(design)?.[1];
+    return raw === undefined ? null : Number(raw);
+  };
+  const missing = Object.entries(want).filter(([name, value]) => got(name) !== value);
+
+  const mustUse = [
+    ['h1 {', 'title'], ['.app-head h1 {', 'title'], ['.app-head .sub {', 'small'],
+    ['.eyebrow {', 'meta'], ['.hero-label {', 'meta'], ['.muted {', 'small'], ['.tiny {', 'meta'],
+    ['.tabbar button {', 'meta'], ['.card > h2,', 'meta'], ['.btn {', 'control'],
+    ['.hero-num b {', 'hero'], ['.hero-num span {', 'control'],
+  ];
+  const notUsing = mustUse.filter(([selector, token]) =>
+    !block(design, selector).includes(`var(--fs-${token})`));
+
+  if (missing.length) {
+    fail(`type scale: missing or wrong --fs-* token(s): ${missing.map(([n]) => n).join(', ')}`);
+  } else if (notUsing.length) {
+    fail(`type scale: ${notUsing.map(([s]) => s.replace(/\s*\{$/, '')).join(', ')} still set type in px`);
+  } else {
+    pass('type scale: eight tokens, shared classes on the scale');
+  }
+
+  const literal = (design.match(/font(?:-size)?:[^;{}]*?[0-9.]+px/g) || []).length;
+  results.push(`  note design.css still sets ${literal} type declarations in px (target 0 at 2.3.0)`);
+} catch (err) {
+  fail(`type-scale check failed: ${err.message}`);
 }
 
 /* ---------- report ---------- */

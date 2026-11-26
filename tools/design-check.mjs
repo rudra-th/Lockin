@@ -375,6 +375,28 @@ async function main() {
     /* 2. the seven routes, trial data, at each width */
     const main = await open();
     await goto(main.sessionId, `${base}?trial=1#/home`, 'home');
+
+    /* The scale must survive the `font:` shorthand it rides in: a rejected
+       var() there would silently fall back to 16px. Measure at a phone width,
+       because the hero takes a wider-screen override above 700px. */
+    await metrics(main.sessionId, 390);
+    await sleep(150);
+    const type = await evaluate(main.sessionId, `(() => {
+      const probe = { label: '.hero-label', tab: '.tabbar button', hero: '.hero-num b', title: '#view h1' };
+      const out = { width: window.innerWidth };
+      for (const [name, selector] of Object.entries(probe)) {
+        const node = document.querySelector(selector);
+        out[name] = node ? Math.round(parseFloat(getComputedStyle(node).fontSize) * 100) / 100 : null;
+      }
+      return out;
+    })()`);
+    if (type.width !== 390) fail(`type probe: viewport is ${type.width}px, expected 390px`);
+    const wantType = { label: 12, tab: 12, hero: 58, title: 28 };
+    for (const [name, size] of Object.entries(wantType)) {
+      if (type[name] !== size) fail(`type probe: ${name} computes ${type[name]}px, expected ${size}px`);
+      else pass(`type probe: ${name} ${size}px`);
+    }
+
     for (const width of WIDTHS) {
       await metrics(main.sessionId, width);
       for (const route of ROUTES) {

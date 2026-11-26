@@ -18,7 +18,7 @@ export const DESIGN = path.join(ROOT, 'app', 'assets', 'css', 'design.css');
 export const TOKENS = path.join(ROOT, 'extension', 'ui', 'tokens.css');
 
 /** The declarations of a rule block, found by its exact selector prefix. */
-function block(css, selector) {
+export function block(css, selector) {
   const start = css.indexOf(selector);
   if (start < 0) return '';
   const open = css.indexOf('{', start);
