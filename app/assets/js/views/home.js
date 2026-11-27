@@ -92,7 +92,7 @@ function topBar() {
     if (days == null) {
       exam.append(el('span', {}, label), el('span', { class: 'exam-dot' }, '·'), el('span', {}, 'add date'));
     } else if (days < 0) {
-      exam.append(el('span', {}, label), el('span', { class: 'exam-dot' }, '·'), el('span', {}, 'passed'));
+      exam.append(el('span', { class: 'exam-name' }, label), el('span', { class: 'exam-dot' }, '·'), el('span', {}, 'passed'));
     } else {
       exam.append(
         el('span', { class: 'exam-name' }, label),

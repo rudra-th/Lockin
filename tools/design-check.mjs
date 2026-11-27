@@ -151,7 +151,14 @@ async function waitFor(fn, label, timeout = 20000) {
 /* ---------- the audit itself, run inside the page ---------- */
 
 const AUDIT_FN = String.raw`
-window.__lockinAudit = async function () {
+window.__lockinAudit = async function (opts = {}) {
+  const html = document.documentElement;
+  const before = html.style.fontSize;
+  if (opts.rootPx) {
+    html.style.fontSize = opts.rootPx + 'px';
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+  try {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const TARGET = '#view button, #view a[href], #view [role=button], #view [role=switch], #view input[type=checkbox], .tabbar button';
   const visible = (n) => {
@@ -166,9 +173,26 @@ window.__lockinAudit = async function () {
   await sleep(120);
 
   const W = window.innerWidth;
+  /* #view is a scroll container, so content that overflows it sideways never
+     reaches documentElement.scrollWidth. Ask the container too, or a screen
+     that scrolls sideways reports zero. */
+  const scroller = document.getElementById('view');
   const overflow = Math.max(
     document.documentElement.scrollWidth, document.body.scrollWidth,
+    scroller ? scroller.scrollWidth : 0,
   ) - W;
+
+  /* When a screen does overflow, name the elements that stick out; a bare
+     pixel count sends the next reader hunting. */
+  const wide = [];
+  if (overflow > 0) {
+    for (const n of document.querySelectorAll('#view *')) {
+      const r = n.getBoundingClientRect();
+      if (r.width > 0 && (r.right > W + 0.5 || r.left < -0.5)) {
+        wide.push({ cls: label(n), left: Math.round(r.left), right: Math.round(r.right) });
+      }
+    }
+  }
 
   const tiny = [];
   for (const n of document.querySelectorAll('#view *')) {
@@ -227,7 +251,8 @@ window.__lockinAudit = async function () {
     }
   }
 
-  return { overflow: Math.round(overflow), tiny, small };
+  return { overflow: Math.round(overflow), tiny, small, wide: wide.slice(0, 5) };
+  } finally { html.style.fontSize = before; }
 };
 
 window.__lockinFilm = async function () {
@@ -440,6 +465,41 @@ async function main() {
         if (!r.overflow && !r.tiny.length && !r.small.length) pass(`${name}: floors held`);
       }
     }
+
+    /* 3. Home at 200% text, in dark and dim, then with a 40-character name. */
+    await metrics(main.sessionId, 390);
+    await evaluate(main.sessionId, `location.hash = '#/home'`);
+    await waitFor(async () => evaluate(main.sessionId, 'document.body.dataset.view === "home"'), 'home at 200%');
+    await sleep(400);
+
+    for (const theme of ['dark', 'dim']) {
+      await evaluate(main.sessionId, `document.documentElement.dataset.theme = ${JSON.stringify(theme === 'dim' ? 'dim' : '')}`);
+      const big = await evaluate(main.sessionId, 'window.__lockinAudit({ rootPx: 32 })');
+      if (big.overflow > 0) fail(`390px home ${theme} at 200%: ${big.overflow}px horizontal overflow`);
+      else pass(`390px home ${theme} at 200%: floors held`);
+    }
+    await evaluate(main.sessionId, `document.documentElement.dataset.theme = ''`);
+
+    await evaluate(main.sessionId, `(() => {
+      const title = document.querySelector('#view h1');
+      if (title) title.textContent = 'Hey, ' + 'W'.repeat(40);
+      const exam = document.querySelector('.home-exam-line .exam-name, .home-exam-line span');
+      if (exam) exam.textContent = 'X'.repeat(40);
+    })()`);
+    for (const width of [390, 320]) {
+      await metrics(main.sessionId, width);
+      await sleep(150);
+      const worst = await evaluate(main.sessionId, 'window.__lockinAudit()');
+      if (worst.overflow > 0) {
+        const culprits = worst.wide.map((w) => `${w.cls} ${w.left}→${w.right}`).join(', ');
+        fail(`${width}px home, 40-char name: ${worst.overflow}px horizontal overflow${culprits ? ` (${culprits})` : ''}`);
+      } else {
+        pass(`${width}px home, 40-char name: floors held`);
+      }
+    }
+    await cdp.send('Page.reload', {}, main.sessionId);
+    await sleep(300);
+    await waitFor(async () => evaluate(main.sessionId, 'document.readyState === "complete"'), 'reload');
   } finally {
     try { await cdp?.send('Browser.close'); } catch { /* already closing */ }
     try { browser.kill(); } catch { /* gone */ }

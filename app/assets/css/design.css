@@ -619,7 +619,7 @@ h1 {
 }
 
 .home-top .eyebrow { margin-bottom: 8px; }
-.home-top h1 { font-size: var(--fs-title); }
+.home-top h1 { font-size: var(--fs-title); overflow-wrap: anywhere; }
 
 .home-you {
   width: 44px;
@@ -643,6 +643,9 @@ h1 {
   align-items: center;
   gap: 7px;
   margin-top: 4px;
+  /* A button sizes to its content, not to its container; without this cap a
+     long exam name widens the header instead of ellipsizing. */
+  max-width: 100%;
   padding: 2px 0;
   border: 0;
   background: transparent;
