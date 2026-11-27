@@ -187,6 +187,10 @@ h1 {
 
 .tabdot { display: none; }
 
+/* A keyboard ring is inset here: the bar's edge and the screen's bottom would
+   clip an outward one. The global ring lives in app.css. */
+.tabbar button:focus-visible { outline-offset: -3px; }
+
 /* ---------- header ---------- */
 
 .app-head {

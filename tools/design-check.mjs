@@ -397,6 +397,32 @@ async function main() {
       else pass(`type probe: ${name} ${size}px`);
     }
 
+    /* A focus ring is only real if the browser paints it. Force the pseudo
+       state on a tab and the primary action and read the computed outline. */
+    await cdp.send('DOM.enable', {}, main.sessionId);
+    await cdp.send('CSS.enable', {}, main.sessionId);
+    const { root: doc } = await cdp.send('DOM.getDocument', { depth: -1 }, main.sessionId);
+    const ringOf = async (selector) => {
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: doc.nodeId, selector }, main.sessionId);
+      if (!nodeId) return null;
+      await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus-visible'] }, main.sessionId);
+      const style = await evaluate(main.sessionId, `(() => {
+        const node = document.querySelector(${JSON.stringify(selector)});
+        const cs = getComputedStyle(node);
+        return { width: parseFloat(cs.outlineWidth), color: cs.outlineColor };
+      })()`);
+      await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }, main.sessionId);
+      return style;
+    };
+    for (const selector of ['.tabbar button', '#view .btn-primary']) {
+      const style = await ringOf(selector);
+      if (!style || style.width < 2 || style.color !== 'rgb(198, 242, 78)') {
+        fail(`focus ring: ${selector} has ${style ? `${style.width}px ${style.color}` : 'no node'}`);
+      } else {
+        pass(`focus ring: ${selector} 2px lime`);
+      }
+    }
+
     for (const width of WIDTHS) {
       await metrics(main.sessionId, width);
       for (const route of ROUTES) {

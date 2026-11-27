@@ -417,6 +417,15 @@ try {
 
   const literal = (design.match(/font(?:-size)?:[^;{}]*?[0-9.]+px/g) || []).length;
   results.push(`  note design.css still sets ${literal} type declarations in px (target 0 at 2.3.0)`);
+
+  /* Keyboard focus must be visible on every control, and the tab bar's edge
+     would clip an outward ring. The global ring predates this check; it lives
+     in app.css beside the `[tabindex='-1']` opt-out. */
+  const app = readFileSync(join(ROOT, 'app/assets/css/app.css'), 'utf8');
+  const ring = /:focus-visible[^{]*\{[^}]*outline:\s*2px solid var\(--acc\)/.test(app + design);
+  const tabRing = /\.tabbar button:focus-visible\s*\{[^}]*outline-offset:\s*-3px/.test(design);
+  if (!ring || !tabRing) fail('focus ring: global :focus-visible rule or tab-bar offset missing');
+  else pass('focus ring: global rule present, tab bar inset');
 } catch (err) {
   fail(`type-scale check failed: ${err.message}`);
 }
