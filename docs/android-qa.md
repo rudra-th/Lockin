@@ -8,7 +8,7 @@ verified in a browser or an emulator with confidence.
 `docs/android-release.md` · **Version:** ______ · **Device:** ______ ·
 **Date:** ______
 
-Progress: **0 / 44 checked**
+Progress: **0 / 46 checked**
 
 ---
 
@@ -25,8 +25,9 @@ Progress: **0 / 44 checked**
 
 ## 2. Walkthrough permission rows
 
-The three rows live on the walkthrough's permissions scene. Expected states
-come from `paintPerm`: **on** (green check), **Allow/Open** button, or
+Two rows live on the walkthrough's permissions scene on Android:
+**Notifications** and **App blocking**. Expected states come from
+`paintPerm`: **on** (green check), **Allow/Open** button, or
 **Blocked + Settings**.
 
 - [ ] Notifications row: tapping **Allow** raises the Android notification
@@ -34,15 +35,17 @@ come from `paintPerm`: **on** (green check), **Allow/Open** button, or
       app.
 - [ ] Notifications row: denying the dialog flips the row to **Blocked** with
       a **Settings** action that opens the app's system notification page.
-- [ ] Alarms & reminders row: tapping **Open** lands on the system
-      "Alarms & reminders" page listing Lockin; granting returns to the app
-      with the row flipped to **on**.
-- [ ] Usage access row: tapping **Open** lands on the system "Usage access"
+- [ ] App blocking row: tapping **Open** lands on the system "Usage access"
       page; granting returns with the row flipped to **on**.
-- [ ] Skipping all three rows (Back / close) never blocks onboarding — the
-      film finishes and Home renders.
+- [ ] Skipping both rows (Back / close) never blocks onboarding — the film
+      finishes and Home renders.
+- [ ] Nothing on the film asks for exact alarms, and the web build shows only
+      the Notifications row.
 
-## 3. Schedules & exact alarms
+## 3. Plan alarms (beta)
+
+Turn on **You → Beta features → Plan alarms** first. With the switch off the
+block editor has no **Alarm at start** row and the Android queue stays empty.
 
 Create a block 3 minutes in the future with the alarm toggle on before each
 of these.
@@ -63,6 +66,8 @@ of these.
 - [ ] The alarm is audible/vibrating with the phone locked and silent media
       volume (alarm channel, not media).
 - [ ] A block with the alarm toggle off produces no notification.
+- [ ] Turning the beta off clears every queued alarm: no notification arrives
+      for a block that was scheduled a minute earlier.
 
 ## 4. Screen-time panel (usage access)
 
@@ -89,8 +94,9 @@ not just Lockin).
       Settings opens the right system page.
 - [ ] Re-grant from that system page, return to Lockin: the row flips to
       **on** without an app restart.
-- [ ] Revoke exact alarms the same way; the row returns to **Open** and a
-      new alarm-bearing block warns honestly (no silent promise).
+- [ ] Revoke exact alarms the same way; with the beta on, the row in
+      You → Android returns to **Open** and a new alarm-bearing block warns
+      honestly (no silent promise).
 
 ## 6. Session engine on hardware
 

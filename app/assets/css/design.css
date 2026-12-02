@@ -1600,7 +1600,10 @@ h1 {
 
 /* A view is a screen arriving, not a surface being built: keep it short and
    keep the travel small so the eyebrow does not slide under the status bar. */
-.view-anim { animation: lockin-rise var(--dur-view) var(--ease-out) both; }
+.view-anim { animation: none; }
+/* Only a push into a deeper screen animates. A tab-to-tab tap is the same
+   instrument at a different angle; it should arrive instantly. */
+body[data-nav='push'] .view-anim { animation: lockin-rise var(--dur-view) var(--ease-out) both; }
 
 @keyframes lockin-rise {
   from { opacity: 0; translate: 0 6px; }
@@ -2058,6 +2061,7 @@ h1 {
   .view-anim,
   .stagger > *,
   .hint,
+  .film-scene,
   .sheet.show > *,
   .app-row.is-in,
   .app-pick-chip.is-new,
@@ -2066,4 +2070,5 @@ h1 {
   .ctl-limit-meter i { transition: none !important; }
   .view-anim,
   .stagger > * { opacity: 1; translate: none; }
+  .film-scene { opacity: 1; translate: none; }
 }

@@ -13,7 +13,8 @@ import { initScreenTime } from './views/screen-time.js';
 import { initProgress } from './views/progress.js';
 import { initSettings } from './views/settings.js';
 import { initWalkthrough } from './views/walkthrough.js';
-import { startAlarms } from './alarms.js';
+import { startNudge } from './nudge.js';
+import { syncBetaAlarms } from './beta/index.js';
 import { startNative, isNative } from './native.js';
 import { startGlance } from './glance.js';
 import { startUsageSnapshots } from './usage.js';
@@ -151,7 +152,12 @@ function showRecovery() {
 if (Store.recovery) showRecovery();
 bindBack(); // Android's back gesture belongs to the app, not the launcher
 applyTheme();
-startAlarms();
+startNudge(); // the daily target check-in, always on
+syncBetaAlarms().catch(() => { /* the beta engine is a bonus */ });
+/* The switch lives in Settings; the engine follows it live. */
+document.addEventListener('lockin:changed', () => {
+  syncBetaAlarms().catch(() => { /* the beta engine is a bonus */ });
+});
 startNative();
 startGlance(); // Android only; mirrors today to the widget and tile
 startUsageSnapshots(); // Android only; folds usage into the synced store
@@ -186,21 +192,43 @@ setTimeout(markTabs, 0);
    only add a stale-cache layer between the app and its own assets. */
 
 if ('serviceWorker' in navigator && !isNative) {
+  /* A first install has no controller; it should take over silently. Only a
+     real update (a worker replacing an existing one) may offer a reload. */
+  const hadController = Boolean(navigator.serviceWorker.controller);
   addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').then((reg) => {
-      /* A first install takes over silently; only an update to an existing
-         worker needs a restart, so say so once instead of surprising the
-         visitor with a changed app on their next reload. */
-      reg.addEventListener('updatefound', () => {
-        const next = reg.installing;
-        if (!next) return;
-        next.addEventListener('statechange', () => {
-          if (next.state === 'installed' && navigator.serviceWorker.controller) {
-            hint('Update downloaded — restart Lockin to refresh');
-          }
-        });
-      });
+      /* The new worker waits until the user says so: a reload mid-session
+         would drop a live clock, so the hint is the only way in. */
+      const offer = (worker) => {
+        if (!worker) return;
+        let offered = false;
+        const ready = () => {
+          /* A worker that finished installing while the page was closed is
+             already 'installed' and will never change state again, so test
+             now as well as on every state change. */
+          if (offered || worker.state !== 'installed' || !navigator.serviceWorker.controller) return;
+          offered = true;
+          hint('Update ready', {
+            action: {
+              label: 'Reload',
+              run: () => worker.postMessage({ type: 'SKIP_WAITING' }),
+            },
+            duration: 12000,
+          });
+        };
+        ready();
+        worker.addEventListener('statechange', ready);
+      };
+      offer(reg.installing || reg.waiting);
+      reg.addEventListener('updatefound', () => offer(reg.installing));
     }).catch(() => { /* offline shell is a bonus */ });
+  });
+  /* The new worker is active: swap the page once, and only for a real update. */
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    location.reload();
   });
   navigator.serviceWorker.addEventListener('message', (ev) => {
     if (ev.data?.type === 'open-schedule') Router.go('/schedule');

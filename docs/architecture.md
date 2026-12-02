@@ -22,9 +22,9 @@ shell around the same web UI, not a second UI.
 
 | Surface | Owns | Does not own |
 |---|---|---|
-| **Web app** (`app/`) | Tasks, schedules, focus sessions and focus aggregation, daily targets and target-day streaks, Progress, the weekly share card, foreground alarms, the **Phone** tab's web explanation, You, the canonical day documents | Device-wide blocking, closed-app alarms, the browser's compiled rules |
+| **Web app** (`app/`) | Tasks, schedules, focus sessions and focus aggregation, daily targets and target-day streaks, Progress, the weekly share card, the daily target reminder, plan alarms (beta), the **Phone** tab's web explanation, You, the canonical day documents | Device-wide blocking, closed-app alarms, the browser's compiled rules |
 | **Extension** (`extension/`) | Site list and per-site allowances, per-site manual blocks, short-video URL rules, Quiet CSS filters, active-Chrome-tab seconds, badge countdown, the same session's start/pause/end from the browser, DNR rules compiled from `enforce.js` | Tasks, streaks, focus aggregation, the app's private archive. It never writes `focusMin`. Quiet hides selectors only; it never reads page content. |
-| **Android** (`android/`) | Exact alarms, full-screen lock-screen alarms, notification Start/Skip actions, notification permission, usage access, per-app screen time, app blocking and per-app limits in Phone, the optional kiosk, the home-screen widget and Quick Settings tile, optional Google sign-in for cloud sync | A forked UI or a second data model. Blocking, limits, usage and kiosk config are device-local `SharedPreferences`, not part of the synced store. The widget and tile render a snapshot the app pushes, never their own numbers |
+| **Android** (`android/`) | Plan alarms (beta), full-screen lock-screen alarms, notification Start/Skip actions, notification permission, usage access, per-app screen time, app blocking and per-app limits in Phone, the optional kiosk, the home-screen widget and Quick Settings tile, optional Google sign-in for cloud sync | A forked UI or a second data model. Blocking, limits, usage and kiosk config are device-local `SharedPreferences`, not part of the synced store. The widget and tile render a snapshot the app pushes, never their own numbers |
 
 The app and the extension still cannot read each other's local storage. They
 share one Firestore space instead: `spaces/{spaceId}` carries the live policy,
@@ -102,18 +102,24 @@ The row stays in the day list, but `nextOccurrence` hides it from the hero and
 the alarm payload carries the same identity so **Skip today** means the same
 thing on the lock screen.
 
-### Foreground alarms (web)
+### Foreground alarms (web, beta)
 
-`app/assets/js/alarms.js` ticks every 15 seconds with a four-minute lookback. It
-dedupes fired events in `sessionStorage`, plays a generated Web Audio chime,
-vibrates after the first user gesture, sends a system notification when
-permission is granted, and shows a full-screen alarm or a reminder toast with
-**Start session** and **Skip today**. The same loop checks the daily target
-once a day after `settings.nudgeAt`; it stores the last nudged day in
-`lockin.nudge.v1` and only fires while minutes are still missing.
+Plan alarms are a beta feature (`You -> Beta features`), off by default. The
+engine lives in `app/assets/js/beta/alarms.js` and is imported on demand by
+`beta/index.js`, so a build with the switch off never parses it.
+
+Once on, it ticks every 15 seconds with a four-minute lookback. It dedupes fired
+events in `sessionStorage`, plays a generated Web Audio chime, vibrates after the
+first user gesture, sends a system notification when permission is granted, and
+shows a full-screen alarm or a reminder toast with **Start session** and **Skip
+today**.
+
+The daily target reminder is a separate, always-on feature in
+`app/assets/js/nudge.js`: one check a day after `settings.nudgeAt`, the last
+nudged day in `lockin.nudge.v1`, and only while minutes are still missing.
 
 Honest limit: a web page cannot ring while it is closed. The UI says so. Android
-adds `AlarmManager` exact alarms for that case.
+adds `AlarmManager` exact alarms for that case, and only while the beta is on.
 
 ### Native alarms (Android)
 

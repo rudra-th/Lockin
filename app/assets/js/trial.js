@@ -180,6 +180,7 @@ export function trialSeed(now = new Date()) {
       alarmSound: true,
       alarmVibrate: true,
       remindDefault: 5,
+      betaAlarms: false,
       kiosk: false,
       pomo: { focus: 50, break: 10, cycles: 3 },
     },

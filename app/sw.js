@@ -1,12 +1,13 @@
 /* Lockin service worker — precache the offline shell, runtime-cache the rest.
    Bump VERSION whenever shipped files change; old caches are purged on activate. */
 
-const VERSION = 'lockin.v2.2.2';
+const VERSION = 'lockin.v2.3.0';
 const CORE = `${VERSION}-core`;
 const RUNTIME = `${VERSION}-runtime`;
 const BASE = new URL('./', self.location).pathname;
 const INDEX = `${BASE}index.html`;
 
+/* precache:start */
 const PRECACHE = [
   './',
   './index.html',
@@ -14,74 +15,96 @@ const PRECACHE = [
   './favicon.svg',
   './assets/css/app.css',
   './assets/css/design.css',
-  './shared/core/time.js',
-  './shared/core/goal.js',
-  './shared/core/session.js',
-  './shared/core/schedule.js',
-  './shared/core/week.js',
-  './shared/core/notify.js',
-  './shared/core/sync.js',
   './shared/core/async.js',
-  './shared/core/glance.js',
-  './shared/core/update.js',
+  './shared/core/auth-errors.js',
+  './shared/core/ceremony.js',
+  './shared/core/cosmetics.js',
   './shared/core/day.js',
-  './shared/core/space.js',
-  './shared/core/space-sync.js',
-  './shared/core/merge.js',
   './shared/core/enforce.js',
-  './assets/js/store.js',
-  './assets/js/trial.js',
-  './assets/js/exams.js',
-  './assets/js/util.js',
-  './assets/js/router.js',
-  './assets/js/icons.js',
-  './assets/js/ui.js',
-  './assets/js/motion.js',
-  './assets/js/install.js',
-  './assets/js/tasks.js',
-  './assets/js/controls.js',
-  './assets/js/alarms.js',
-  './assets/js/sound.js',
-  './assets/js/native.js',
-  './assets/js/glance.js',
-  './assets/js/update.js',
-  './assets/js/firebase.js',
+  './shared/core/glance.js',
+  './shared/core/goal.js',
+  './shared/core/limits.js',
+  './shared/core/merge.js',
+  './shared/core/notify.js',
+  './shared/core/omnibox.js',
+  './shared/core/owner.js',
+  './shared/core/rules.js',
+  './shared/core/schedule.js',
+  './shared/core/session.js',
+  './shared/core/shorts.js',
+  './shared/core/space-sync.js',
+  './shared/core/space.js',
+  './shared/core/store-guard.js',
+  './shared/core/study.js',
+  './shared/core/sync.js',
+  './shared/core/time.js',
+  './shared/core/update.js',
+  './shared/core/week.js',
   './assets/js/account.js',
-  './assets/js/sync.js',
-  './assets/js/summary.js',
-  './assets/js/pairing.js',
-  './assets/js/space.js',
-  './assets/js/usage.js',
-  './assets/js/usage-format.js',
-  './assets/js/share.js',
   './assets/js/app.js',
-  './assets/js/views/home.js',
-  './assets/js/views/schedule.js',
+  './assets/js/appsearch.js',
+  './assets/js/back.js',
+  './assets/js/beta/alarms.js',
+  './assets/js/beta/index.js',
+  './assets/js/controls.js',
+  './assets/js/distractions.js',
+  './assets/js/exams.js',
+  './assets/js/firebase.js',
+  './assets/js/glance.js',
+  './assets/js/icons.js',
+  './assets/js/install.js',
+  './assets/js/motion.js',
+  './assets/js/native.js',
+  './assets/js/nudge.js',
+  './assets/js/pairing.js',
+  './assets/js/router.js',
+  './assets/js/share.js',
+  './assets/js/sound.js',
+  './assets/js/space.js',
+  './assets/js/store.js',
+  './assets/js/summary.js',
+  './assets/js/sync.js',
+  './assets/js/tasks.js',
+  './assets/js/trial.js',
+  './assets/js/ui.js',
+  './assets/js/update.js',
+  './assets/js/usage-format.js',
+  './assets/js/usage.js',
+  './assets/js/util.js',
+  './assets/js/views/control.js',
   './assets/js/views/focus.js',
-  './assets/js/views/stats.js',
-  './assets/js/views/screen-time.js',
+  './assets/js/views/home.js',
   './assets/js/views/progress.js',
+  './assets/js/views/schedule.js',
+  './assets/js/views/screen-time.js',
   './assets/js/views/settings.js',
+  './assets/js/views/stats.js',
   './assets/js/views/walkthrough.js',
-  './assets/fonts/inter-latin.woff2',
-  './assets/fonts/inter-latin-ext.woff2',
-  './assets/fonts/geist-mono-latin.woff2',
-  './assets/fonts/geist-mono-latin-ext.woff2',
   './assets/fonts/fraunces-latin.woff2',
+  './assets/fonts/geist-mono-latin-ext.woff2',
+  './assets/fonts/geist-mono-latin.woff2',
+  './assets/fonts/inter-latin-ext.woff2',
+  './assets/fonts/inter-latin.woff2',
+  './assets/icons/apple-touch-icon.png',
+  './assets/icons/favicon-32.png',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-maskable-192.png',
   './assets/icons/icon-maskable-512.png',
-  './assets/icons/apple-touch-icon.png',
-  './assets/icons/favicon-32.png',
 ];
+/* precache:end */
 
 self.addEventListener('install', (event) => {
+  /* The new worker waits instead of taking over: the page is mid-session, and
+     swapping assets under it is how an app reloads itself without asking.
+     app.js offers a Reload hint, and that hint posts SKIP_WAITING. */
   event.waitUntil(
-    caches.open(CORE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
+    caches.open(CORE).then((cache) => cache.addAll(PRECACHE))
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

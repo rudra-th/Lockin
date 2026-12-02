@@ -9,7 +9,7 @@ import { tryInstall } from '../install.js';
 import { examByName } from '../exams.js';
 import { setrow, toggle, stepper } from '../controls.js';
 import { slideThumb } from '../motion.js';
-import { ensureAlarmPermission } from '../alarms.js';
+import { ensureNotifyPermission } from '../nudge.js';
 import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
@@ -55,6 +55,7 @@ const SECTIONS = [
   { id: 'android', label: 'Android', icon: 'phone' },
   { id: 'account', label: 'Account', icon: 'cloud' },
   { id: 'data', label: 'Data', icon: 'copy' },
+  { id: 'beta', label: 'Beta features', icon: 'flask' },
   { id: 'about', label: 'About', icon: 'refresh' },
 ];
 
@@ -247,7 +248,7 @@ function deviceBasicsCard() {
       null,
       toggle(() => s.nudge, () => {
         Store.set((st) => { st.settings.nudge = !st.settings.nudge; });
-        if (Store.state.settings.nudge) ensureAlarmPermission();
+        if (Store.state.settings.nudge) ensureNotifyPermission();
       })),
     setrow('Reminder time',
       null,
@@ -390,19 +391,27 @@ function openStudyListSheet(paintCard) {
   ]);
 }
 
-function alarmsCard() {
-  const s = Store.state.settings;
+/* Beta features: real, working code that is not part of the product yet.
+   Today that is plan alarms, which used to be everywhere and are now one
+   switch. Everything below the switch is the old Plan alarms card. */
+function betaCard(opts = {}) {
+  const on = () => Store.state.settings.betaAlarms === true;
 
-  /* The shell holds a concrete list, each entry tagged with the exactness it
-     was set with. Showing that list is the honest answer to "will this ring on
-     time?" — the permission pill above only describes the switch. */
+  /* Native-only status: the shell holds a concrete list, each entry tagged
+     with the exactness it was set with. Showing it is the honest answer to
+     "will this ring on time?" */
   const queued = isNative ? el('div', { class: 'native-alarms', 'aria-live': 'polite' }) : null;
-  if (queued) {
-    const paint = async () => {
-      if (!document.contains(queued)) {
-        removeEventListener('visibilitychange', onVisible);
-        return;
-      }
+  const exactPill = pill(false, 'Exact', 'Inexact');
+  const fullPill = pill(false, 'On', 'Heads-up');
+  const exactBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openExactAlarmSettings() }, 'Settings');
+  const fullBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openFullScreenIntentSettings() }, 'Allow');
+
+  const paintNative = async () => {
+    if (!isNative || !document.contains(exactPill)) {
+      removeEventListener('visibilitychange', onVisible);
+      return;
+    }
+    if (queued) {
       const list = await scheduledAlarms();
       const rows = [];
       if (!list.length) {
@@ -420,20 +429,29 @@ function alarmsCard() {
         }
       }
       queued.replaceChildren(...rows);
-    };
-    const onVisible = () => { if (!document.hidden) paint(); };
+    }
+    const st = await nativeStatus();
+    if (!st) return;
+    exactPill.textContent = st.exact ? 'Exact' : 'Inexact';
+    exactPill.classList.toggle('on', st.exact);
+    fullPill.textContent = st.fullScreen ? 'On' : 'Heads-up';
+    fullPill.classList.toggle('on', st.fullScreen);
+    fullBtn.textContent = st.fullScreen ? 'Settings' : 'Allow';
+  };
+
+  const onVisible = () => { if (!document.hidden && on()) paintNative(); };
+  if (isNative) {
     addEventListener('visibilitychange', onVisible);
     onCleanup(() => removeEventListener('visibilitychange', onVisible));
-    setTimeout(paint, 0);
+    setTimeout(paintNative, 0);
   }
 
-  return el('div', { class: 'card' },
-    el('h2', {}, 'Plan alarms'),
+  const body = el('div', {},
     setrow('Ring at block start',
       null,
-      toggle(() => s.scheduleAlarms, () => {
+      toggle(() => Store.state.settings.scheduleAlarms, () => {
         Store.set((st) => { st.settings.scheduleAlarms = !st.settings.scheduleAlarms; });
-        if (Store.state.settings.scheduleAlarms) ensureAlarmPermission();
+        if (Store.state.settings.scheduleAlarms) ensureNotifyPermission();
       })),
     setrow('Default reminder',
       null,
@@ -442,13 +460,37 @@ function alarmsCard() {
         { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min before`) })),
     setrow('Alarm sound',
       null,
-      toggle(() => s.alarmSound, () => Store.set((st) => { st.settings.alarmSound = !st.settings.alarmSound; }))),
+      toggle(() => Store.state.settings.alarmSound,
+        () => Store.set((st) => { st.settings.alarmSound = !st.settings.alarmSound; }))),
     setrow('Vibrate',
       null,
-      toggle(() => s.alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
+      toggle(() => Store.state.settings.alarmVibrate,
+        () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
     queued,
+    isNative ? setrow('Alarms & reminders',
+      'Exact alarms ring on time even when Lockin is closed.',
+      el('div', { class: 'native-ctrl' }, exactPill, exactBtn)) : null,
+    isNative ? setrow('Full-screen alarm',
+      'Takes over the lock screen on Android 14+.',
+      el('div', { class: 'native-ctrl' }, fullPill, fullBtn)) : null,
     el('p', { class: 'tiny', style: 'margin:12px 0 0' },
       'Web rings only while Lockin is open. Android rings when it is closed.'),
+  );
+
+  const paint = () => { body.hidden = !on(); };
+  paint();
+
+  return el('div', { class: 'card' },
+    opts.head !== false ? el('h2', {}, 'Beta features') : null,
+    setrow('Plan alarms',
+      'Off by default. Still in testing.',
+      toggle(on, () => {
+        Store.set((st) => { st.settings.betaAlarms = !st.settings.betaAlarms; });
+        if (Store.state.settings.betaAlarms) ensureNotifyPermission();
+        paint();
+        if (isNative && Store.state.settings.betaAlarms) setTimeout(paintNative, 0);
+      })),
+    body,
   );
 }
 
@@ -461,30 +503,22 @@ function pill(on, onText = 'On', offText = 'Off') {
 function nativeCard(opts = {}) {
   if (!isNative) return null;
 
-  const exactPill = pill(false, 'Exact', 'Inexact');
   const notifPill = pill(false);
-  const fullPill = pill(false, 'On', 'Heads-up');
   const usagePill = pill(false);
   const accessPill = pill(false);
-  const exactBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openExactAlarmSettings() }, 'Settings');
-  const fullBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openFullScreenIntentSettings() }, 'Allow');
   const usageBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openUsageAccessSettings() }, 'Open');
   const accessBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openAccessibilitySettings() }, 'Enable');
   const notifBtn = el('button', { class: 'btn btn-subtle btn-sm' }, 'Allow');
 
   const refresh = async () => {
-    if (!document.contains(exactPill)) {
+    if (!document.contains(notifPill)) {
       removeEventListener('visibilitychange', onVisible);
       return;
     }
     const st = await nativeStatus();
     if (!st) return;
-    exactPill.textContent = st.exact ? 'Exact' : 'Inexact';
-    exactPill.classList.toggle('on', st.exact);
     notifPill.textContent = st.notifications ? 'On' : 'Off';
     notifPill.classList.toggle('on', st.notifications);
-    fullPill.textContent = st.fullScreen ? 'On' : 'Heads-up';
-    fullPill.classList.toggle('on', st.fullScreen);
     usagePill.textContent = st.usage ? 'On' : 'Off';
     usagePill.classList.toggle('on', st.usage);
     accessPill.textContent = st.accessibility ? 'On' : 'Off';
@@ -493,7 +527,6 @@ function nativeCard(opts = {}) {
     notifBtn.onclick = st.notifications
       ? () => openNotificationSettings()
       : async () => { await requestNotifications(); refresh(); };
-    fullBtn.textContent = st.fullScreen ? 'Settings' : 'Allow';
     accessBtn.textContent = st.accessibility ? 'Settings' : 'Enable';
   };
 
@@ -528,15 +561,9 @@ function nativeCard(opts = {}) {
 
   return el('div', { class: 'card' },
     opts.head !== false ? el('h2', {}, 'Android') : null,
-    setrow('Alarms & reminders',
-      'Exact alarms ring on time even when Lockin is closed.',
-      el('div', { class: 'native-ctrl' }, exactPill, exactBtn)),
     setrow('Notifications',
       null,
       el('div', { class: 'native-ctrl' }, notifPill, notifBtn)),
-    setrow('Full-screen alarm',
-      'Takes over the lock screen on Android 14+.',
-      el('div', { class: 'native-ctrl' }, fullPill, fullBtn)),
     setrow('Accessibility service',
       'Sees which app is in front so blocking works. Never reads content, text or keystrokes.',
       el('div', { class: 'native-ctrl' }, accessPill, accessBtn)),
@@ -1151,10 +1178,11 @@ function hub() {
 function sectionScreen(meta) {
   const cards = {
     appearance: [lookCard({ head: false })],
-    focus: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), alarmsCard(), deviceBasicsCard()],
+    focus: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), deviceBasicsCard()],
     android: isNative ? [nativeCard({ head: false }), keepInstalledCard()] : [webDeviceCard()],
     account: [accountCard({ head: false })],
     data: [dataCard()],
+    beta: [betaCard({ head: false })],
     about: [updatesCard(), aboutCard()],
   }[meta.id] || [];
 

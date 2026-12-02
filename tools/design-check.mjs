@@ -44,15 +44,15 @@ const MIME = {
   '.apk': 'application/vnd.android.package-archive',
 };
 
-/* ---------- a tiny static server for app/ ---------- */
+/* ---------- a tiny static server for app/ and site/ ---------- */
 
-function serve() {
+function serve(root = APP) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     let path = decodeURIComponent(url.pathname);
     if (path.endsWith('/')) path += 'index.html';
-    const file = join(APP, path);
-    if (!file.startsWith(APP)) {
+    const file = join(root, path);
+    if (!file.startsWith(root)) {
       res.writeHead(403).end();
       return;
     }
@@ -333,6 +333,7 @@ async function main() {
   const browser = spawn(exe, browserArgs(profile), { stdio: 'ignore', windowsHide: true });
 
   let cdp;
+  let siteServer = null;
   try {
     const portFile = join(profile, 'DevToolsActivePort');
     await waitFor(() => existsSync(portFile), 'browser to start');
@@ -343,14 +344,18 @@ async function main() {
       cdp.ws.addEventListener('error', reject, { once: true });
     });
 
-    const open = async (contextId) => {
-      const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId: contextId });
+    const open = async (contextId, reduce = true) => {
+      const params = { url: 'about:blank' };
+      if (contextId) params.browserContextId = contextId;
+      const { targetId } = await cdp.send('Target.createTarget', params);
       const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
       await cdp.send('Page.enable', {}, sessionId);
       await cdp.send('Runtime.enable', {}, sessionId);
-      await cdp.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-      }, sessionId);
+      if (reduce) {
+        await cdp.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+        }, sessionId);
+      }
       return { targetId, sessionId };
     };
 
@@ -473,6 +478,30 @@ async function main() {
       }
     }
 
+    /* 2b. The Beta features section — the newest surface, and the only one
+       whose rows appear with a switch. Guard it at both extremes, and guard
+       that the page does not say "Beta features" twice (page title + card). */
+    for (const width of [390, 320]) {
+      await metrics(main.sessionId, width);
+      await evaluate(main.sessionId, `location.hash = '#/settings?section=beta'`);
+      await waitFor(
+        async () => evaluate(main.sessionId, 'document.querySelector(".app-head h1")?.textContent === "Beta features"'),
+        `settings beta at ${width}`,
+      );
+      await sleep(420);
+      const r = await evaluate(main.sessionId, 'window.__lockinAudit()');
+      const name = `${width}px settings beta`;
+      const heads = await evaluate(
+        main.sessionId,
+        '[...document.querySelectorAll("h1, h2")].filter((h) => h.textContent.trim() === "Beta features").length',
+      );
+      if (r.overflow > 0) fail(`${name}: ${r.overflow}px horizontal overflow`);
+      if (r.tiny.length) fail(`${name}: ${r.tiny.length} text node(s) < 12px - ${r.tiny.map((t) => `${t.cls} ${t.fs}px "${t.text}"`).join(', ').slice(0, 200)}`);
+      if (r.small.length) fail(`${name}: ${r.small.length} control(s) < 44px - ${r.small.map((t) => `${t.cls} ${t.w}x${t.h} (effective ${t.ew}x${t.eh})`).join(', ').slice(0, 200)}`);
+      if (heads !== 1) fail(`${name}: ${heads} "Beta features" headings`);
+      if (!r.overflow && !r.tiny.length && !r.small.length && heads === 1) pass(`${name}: floors held`);
+    }
+
     /* 3. Home at 200% text, in dark and dim, then with a 40-character name. */
     await metrics(main.sessionId, 390);
     await evaluate(main.sessionId, `location.hash = '#/home'`);
@@ -507,10 +536,138 @@ async function main() {
     await cdp.send('Page.reload', {}, main.sessionId);
     await sleep(300);
     await waitFor(async () => evaluate(main.sessionId, 'document.readyState === "complete"'), 'reload');
+
+    /* 4. The landing page: an honest demo chart, a headline that paints on
+       frame one, and links that go where they say. Run without reduced motion,
+       because this section is testing the motion itself. */
+    const site = await serve(join(ROOT, 'site'));
+    siteServer = site.server;
+    const landing = await open(null, false);
+    await metrics(landing.sessionId, 390);
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${site.port}/` }, landing.sessionId);
+    await waitFor(async () => evaluate(landing.sessionId, 'document.readyState === "complete"'), 'landing load');
+    await sleep(300);
+
+    const landingAudit = await evaluate(landing.sessionId, `(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const MAX = 310 * 1.08;
+      const out = { bars: [], goal: null, headline: null, actions: null, badLinks: [], source: null, total: [], overlap: 0 };
+
+      for (const day of document.querySelectorAll('.cp-day')) {
+        const label = (day.querySelector('b') || {}).textContent || '';
+        const m = /^(\\d+)h\\s*(\\d+)$/.exec(label.trim());
+        const raw = (day.querySelector('i') || {}).style ? day.querySelector('i').style.getPropertyValue('--h') : '';
+        const pct = parseFloat(raw);
+        if (!m || !Number.isFinite(pct)) { out.bars.push({ label, pct: null, want: null }); continue; }
+        const mins = Number(m[1]) * 60 + Number(m[2]);
+        out.bars.push({
+          label, mins, pct,
+          want: Math.round((mins / MAX) * 1000) / 10,
+          over: day.classList.contains('over'),
+          shouldOver: mins > 180,
+        });
+      }
+
+      const bars = document.querySelector('.cp-bars');
+      const firstBar = document.querySelector('.cp-day i');
+      const goal = document.querySelector('.cp-goal');
+      if (bars && firstBar && goal) {
+        const firstPct = parseFloat(firstBar.style.getPropertyValue('--h')) / 100;
+        /* offsetHeight, not getBoundingClientRect: the bars start at scaleY(0)
+           and the rect would read zero until the reveal runs. */
+        const rowH = firstBar.offsetHeight / firstPct;
+        out.goal = {
+          fromBarsTop: Math.round((goal.getBoundingClientRect().top - bars.getBoundingClientRect().top) * 10) / 10,
+          want: Math.round(rowH * (1 - 180 / MAX) * 10) / 10,
+        };
+      }
+
+      const span = document.querySelector('.hero h1 .line > span');
+      out.headline = span ? getComputedStyle(span).animationName : 'missing';
+      await sleep(420);
+      const acts = document.querySelector('.hero-actions');
+      out.actions = acts ? Number(getComputedStyle(acts).opacity) : null;
+
+      for (const a of document.querySelectorAll('a[href^="#"]')) {
+        const href = a.getAttribute('href');
+        if (!href || href === '#') continue;
+        if (!document.getElementById(href.slice(1))) out.badLinks.push(href);
+      }
+
+      const src = [...document.querySelectorAll('footer a')].find((a) => /github\\.com/.test(a.href));
+      out.source = src ? { href: src.href, rel: src.rel } : null;
+
+      const total = document.querySelector('.cp-total');
+      if (total) {
+        out.total = [...total.childNodes]
+          .map((n) => (n.nodeType === 3 ? n.textContent.trim() : '[' + n.tagName.toLowerCase() + ':' + n.textContent.trim() + ']'))
+          .filter(Boolean);
+      }
+
+      const story = document.querySelector('.story');
+      if (story) {
+        const steps = [...document.querySelectorAll('.step')];
+        const top = story.getBoundingClientRect().top + scrollY;
+        for (let k = 0; k <= 16; k++) {
+          scrollTo(0, Math.max(0, top + (story.offsetHeight - innerHeight) * (k / 16)));
+          await sleep(45);
+          const on = steps.filter((s) => parseFloat(getComputedStyle(s).opacity) > 0.1).length;
+          out.overlap = Math.max(out.overlap, on);
+        }
+        scrollTo(0, 0);
+      }
+      return out;
+    })()`);
+
+    const badBars = landingAudit.bars.filter((b) => b.pct === null || Math.abs(b.pct - b.want) > 1);
+    if (badBars.length) fail(`landing chart: bar height does not match its label - ${badBars.map((b) => `${b.label} ${b.pct}% (want ${b.want}%)`).join(', ')}`);
+    else pass(`landing chart: ${landingAudit.bars.length} bars match their labels`);
+
+    const badOver = landingAudit.bars.filter((b) => b.over !== b.shouldOver);
+    if (badOver.length) fail(`landing chart: wrong over-goal marks - ${badOver.map((b) => `${b.label}${b.over ? ' marked' : ''}`).join(', ')}`);
+    else pass('landing chart: over-goal marks follow the 3 h line');
+
+    if (!landingAudit.goal || Math.abs(landingAudit.goal.fromBarsTop - landingAudit.goal.want) > 8) {
+      fail(`landing chart: goal line sits at ${landingAudit.goal?.fromBarsTop}px, expected ${landingAudit.goal?.want}px`);
+    } else {
+      pass(`landing chart: goal line at ${landingAudit.goal.fromBarsTop}px (want ${landingAudit.goal.want}px)`);
+    }
+
+    if (landingAudit.headline !== 'none') fail(`landing hero: headline still animates (${landingAudit.headline})`);
+    else pass('landing hero: headline paints on frame one');
+
+    if (!(landingAudit.actions >= 0.9)) fail(`landing hero: actions at opacity ${landingAudit.actions} after 420ms`);
+    else pass('landing hero: actions visible within 420ms');
+
+    if (landingAudit.badLinks.length) fail(`landing links: no target for ${landingAudit.badLinks.join(', ')}`);
+    else pass('landing links: every in-page anchor resolves');
+
+    const source = landingAudit.source;
+    if (!source || !/github\.com\/rudra-th\/Lockin/.test(source.href) || !/noopener/.test(source.rel)) {
+      fail(`landing footer: source link is ${source ? `${source.href} rel="${source.rel}"` : 'missing'}`);
+    } else {
+      pass('landing footer: source link is the repo with noopener');
+    }
+
+    const totalText = landingAudit.total.join(' | ');
+    if (!landingAudit.total.some((n) => /this week/.test(n))) {
+      fail(`landing chart: total is one node (${totalText})`);
+    } else {
+      /* The header must be the sum of the bars, not a nicer number. */
+      const sum = landingAudit.bars.reduce((n, b) => n + (b.mins || 0), 0);
+      const want = `${Math.floor(sum / 60)}h ${String(sum % 60).padStart(2, '0')}m`;
+      const said = (landingAudit.total.find((n) => /^\d+h\s*\d+m$/.test(n)) || '').replace(/\s+/, ' ');
+      if (said !== want) fail(`landing chart: header says ${said || 'nothing'}, bars sum to ${want}`);
+      else pass(`landing chart: total ${want} is the sum of the bars`);
+    }
+
+    if (landingAudit.overlap > 1) fail(`landing story: ${landingAudit.overlap} steps visible at once`);
+    else pass('landing story: one step at a time');
   } finally {
     try { await cdp?.send('Browser.close'); } catch { /* already closing */ }
     try { browser.kill(); } catch { /* gone */ }
     await new Promise((resolve) => server.close(resolve));
+    if (siteServer) await new Promise((resolve) => siteServer.close(resolve));
     await rm(profile, { recursive: true, force: true }).catch(() => {});
   }
 }

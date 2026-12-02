@@ -3,6 +3,52 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 2.3.0 – 2026-12-02
+
+### Plan alarms move to beta
+
+The alarm engine is no longer part of the app. It lives behind **You → Beta
+features**, off by default for everyone, including people upgrading. With the
+switch off a block is a plan entry only: no ring, no reminder, nothing to
+configure. Turn it on and the block editor gets **Alarm at start** and the
+reminder back, the engine loads, and the Android queue is seeded again. Turn it
+off and the queue is cleared once. The daily target reminder is untouched — it
+was always a separate feature and now has its own file.
+
+### The first run is shorter
+
+The web tour no longer includes the app picker, which only Android can honour.
+The film moves at 220 ms a scene instead of 480, the installed-app list is read
+while you are still typing your name, and every personalisation step has a
+**Skip** beside the counter. The permissions screen asks for two things, not
+three; exact alarms belong to the beta.
+
+### The landing page stops hiding
+
+The headline paints on frame one instead of rising into place, the story steps
+finish leaving before the next arrives, and the screen-time demo is drawn on one
+honest scale — including the 3 h 05 day the old chart quietly called under the
+goal.
+
+### Faster where it is felt
+
+Tab switches no longer animate; pushing into a detail screen still rises in
+200 ms. Updates download in the background and ask before they reload, instead
+of reloading the page under a live session.
+
+### Fixed
+
+- Fourteen app modules, including the whole Phone tab, were missing from the
+  offline precache. The list is now generated from the tree and a check fails
+  if it drifts.
+- `npm run android:build` kept only the first non-flag argument and dropped
+  every Gradle flag. It forwards all of them now, and defaults to
+  `assembleDebug` only when no task is given.
+- The Android asset merge deleted the self-check files from the developer's
+  source tree; it now removes them from the task's own output.
+- `npm run release:doctor` checks the keystore, `google-services.json` and the
+  five workflow secrets before a tag does.
+
 ## 2.2.2 – 2026-11-25
 
 ### Less on the page, same app underneath

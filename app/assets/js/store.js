@@ -47,6 +47,7 @@ export const SETTINGS_DEFAULTS = {
   alarmSound: true,
   alarmVibrate: true,
   remindDefault: 5,
+  betaAlarms: false, // plan alarms are beta: off until You -> Beta features
   pomo: { focus: 25, break: 5, cycles: 3 },
   kiosk: false,
   study: normalizeStudy(STUDY_DEFAULTS),
@@ -202,6 +203,9 @@ function migrate(raw) {
   if (typeof raw.settings.alarmSound !== 'boolean') raw.settings.alarmSound = true;
   if (typeof raw.settings.alarmVibrate !== 'boolean') raw.settings.alarmVibrate = true;
   if (typeof raw.settings.remindDefault !== 'number') raw.settings.remindDefault = 5;
+  /* v2.3: plan alarms became a beta feature, off for everyone including
+     existing installs; the switch is the only way back on. */
+  if (typeof raw.settings.betaAlarms !== 'boolean') raw.settings.betaAlarms = false;
 
   /* v1.14: a daily target nudge and skip-today alarms. */
   if (typeof raw.settings.nudge !== 'boolean') raw.settings.nudge = true;

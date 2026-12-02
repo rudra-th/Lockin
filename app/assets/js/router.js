@@ -9,6 +9,10 @@ const DETAIL_TITLES = {
   '/start': 'Welcome',
 };
 
+/* The five tab roots. Moving between them is a change of angle, not a new
+   place, so it does not animate; anything else is a push. */
+const TAB_ROOTS = new Set(['/home', '/schedule', '/focus', '/control', '/settings']);
+
 export const Router = {
   current: null,
 
@@ -57,6 +61,12 @@ export const Router = {
     const { path, params } = this.parse();
     const view = routes.get(path) || routes.get('/home');
     const host = document.getElementById('view');
+    /* A tab-to-tab tap must arrive instantly; a push keeps the 200ms rise.
+       Set before mount so the new section animates (or does not) on insert. */
+    document.body.dataset.nav = this.path && TAB_ROOTS.has(this.path) && TAB_ROOTS.has(path)
+      ? 'tab'
+      : 'push';
+    this.path = path;
     if (this.current?.unmount) this.current.unmount(host);
     host.textContent = '';
     this.current = view;

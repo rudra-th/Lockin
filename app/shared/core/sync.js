@@ -158,7 +158,7 @@ export const SETTINGS_KEYS = {
   ui: ['theme', 'screenExclude'],
   focus: [
     'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
-    'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'pomo', 'kiosk',
+    'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'betaAlarms', 'pomo', 'kiosk',
     'strictMode', 'lastMode', 'lastMin', 'study',
   ],
   pair: ['pairCode', 'ownerUid', 'extKey'],

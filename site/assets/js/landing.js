@@ -304,7 +304,7 @@ if (primary && secondary) {
     secondary.href = '/app/?trial=1';
     secondary.textContent = 'Open the browser trial instead';
     secondary.removeAttribute('download');
-    if (lede) lede.textContent = 'The full instrument: exact alarms, app blocking, screen time and the strict kiosk. This is the build the browser cannot replace.';
+    if (lede) lede.textContent = 'The full instrument: app blocking, screen time and the strict kiosk. This is the build the browser cannot replace.';
     if (note) note.textContent = 'Android may ask you to allow installs from this browser once. The APK is signed and installs directly.';
   } else if (os === 'ios') {
     primary.href = '/app/?trial=1';

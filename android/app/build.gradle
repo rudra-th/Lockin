@@ -18,8 +18,8 @@ android {
         applicationId "com.lockin.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20202
-        versionName "2.2.2"
+        versionCode 20300
+        versionName "2.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -61,12 +61,25 @@ android {
 }
 
 /* The self-check page and its module are a developer surface. Capacitor copies
-   app/ verbatim, so drop them just before the assets are packaged. */
+   app/ verbatim, so drop them from the task's own output just before packaging.
+   Deleting from projectDir mutated the developer's synced source tree, which
+   `cap sync` then had to restore on the next run.
+
+   `task.outputs.files` is the set of directories this task actually produces;
+   a DirectoryProperty has no `exists()` of its own, which is what broke the
+   first version of this hook. `doLast`, not `doFirst`: the merge writes the
+   files during the task, so before it they are not there to delete. */
 tasks.configureEach { task ->
     if (task.name.startsWith('merge') && task.name.endsWith('Assets')) {
-        task.doFirst {
-            delete "${projectDir}/src/main/assets/public/assets/js/tests.mjs"
-            delete "${projectDir}/src/main/assets/public/tests.html"
+        task.doLast {
+            task.outputs.files.each { dir ->
+                if (!dir.isDirectory()) return
+                def doomed = []
+                dir.eachFileRecurse { f ->
+                    if (f.isFile() && (f.name == 'tests.mjs' || f.name == 'tests.html')) doomed << f
+                }
+                doomed.each { it.delete() }
+            }
         }
     }
 }

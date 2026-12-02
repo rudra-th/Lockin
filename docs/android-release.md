@@ -51,9 +51,14 @@ This file is gitignored — it exists only on machines that sign releases.
 ## Every release
 
 ```powershell
+npm run release:doctor       # keystore, google-services.json, the five secrets
 npm run bump -- 1.5.0        # version agrees across package.json, sw.js, build.gradle
 npm run android:build -- assembleRelease
 ```
+
+`release:doctor` fails before Gradle does: it checks the four signing values,
+the keystore file and `google-services.json`, then prints the secret names the
+GitHub workflow reads. Fix what it names, then build.
 
 Tag the exact commit that ships, and push the tag with the branch:
 
@@ -92,6 +97,29 @@ or copy it straight to a phone. Installers get Android's standard
 when `android/keystore.properties` is absent, one of the four values is
 empty, or the keystore file itself can't be found. Debug builds
 (`assembleDebug`) never touch signing and always work.
+
+## Secrets
+
+The tag workflow (`.github/workflows/release.yml`) builds and publishes the
+APK on a clean runner, so it needs the same inputs as the machine above:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | base64 of the `.jks` file |
+| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` from `android/keystore.properties` |
+| `ANDROID_KEY_ALIAS` | `keyAlias` from `android/keystore.properties` |
+| `ANDROID_KEY_PASSWORD` | `keyPassword` from `android/keystore.properties` |
+| `GOOGLE_SERVICES_B64` | base64 of `android/app/google-services.json` |
+
+```powershell
+# base64 without a line-wrapped file
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("android/app/lockin-release.jks")) |
+  Set-Clipboard
+gh secret set ANDROID_KEYSTORE_BASE64
+```
+
+Repeat for the other four. `npm run release:doctor` prints the list with the
+right file paths; it never prints a secret value.
 
 ## Verify what you built
 

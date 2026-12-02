@@ -1,24 +1,27 @@
-/* Lockin — plan alarms.
+/* Lockin — plan alarms (beta).
    A small foreground engine: every fifteen seconds it asks the pure core
-   whether a reminder or a block start is due, then rings the in-app alarm,
-   a system notification and a chime. It is honest about its limits — the
-   web can only ring while a Lockin page is alive; the Android shell will
-   own exact alarms when it lands. */
+   whether a block start is due, then rings the in-app alarm, a system
+   notification and a chime. It is honest about its limits — the web can only
+   ring while a Lockin page is alive; the Android shell owns exact alarms when
+   it is closed.
 
-import { Store } from './store.js';
-import { Router } from './router.js';
+   This module is loaded lazily, and only when You -> Beta features has the
+   master switch on. Nothing else in the app imports it. */
+
+import { Store } from '../store.js';
+import { Router } from '../router.js';
 import {
-  el, eventsBetween, spanLabel, daysLabel, todayKey, dateKey,
-  reminderBody, nudgeDue, nudgeBody, pickDueEvents, sameOccurrence,
-} from './util.js';
-import { svg } from './icons.js';
-import { closeSheet, hint } from './ui.js';
-import { isNative, requestNotifications } from './native.js';
-import { startSessionForBlock, skipBlockOccurrence } from './views/focus.js';
-import { chime, primeAudio } from './sound.js';
+  el, eventsBetween, spanLabel, daysLabel, dateKey, todayKey, reminderBody,
+  pickDueEvents, sameOccurrence,
+} from '../util.js';
+import { svg } from '../icons.js';
+import { closeSheet, hint } from '../ui.js';
+import { isNative } from '../native.js';
+import { startSessionForBlock, skipBlockOccurrence } from '../views/focus.js';
+import { chime, primeAudio } from '../sound.js';
+import { addBackGuard } from '../back.js';
 
 const FIRED_KEY = 'lockin.alarms.fired.v1';
-const NUDGE_KEY = 'lockin.nudge.v1';
 const LOOKBACK_MS = 4 * 60000;
 const TICK_MS = 15000;
 
@@ -32,6 +35,8 @@ let timer = 0;
 let overlay = null;
 let lastFocus = null;
 let keyHandler = null;
+let handle = null;
+let removeBackGuard = null;
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -195,32 +200,6 @@ function reminderToast(ev) {
   setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 260); }, 9000);
 }
 
-/* ---------- daily target check-in ---------- */
-
-function lastNudgeDay() {
-  try { return localStorage.getItem(NUDGE_KEY) || ''; } catch (_) { return ''; }
-}
-
-function rememberNudge(day) {
-  try { localStorage.setItem(NUDGE_KEY, day); } catch (_) { /* private mode */ }
-}
-
-function dailyNudge() {
-  const s = Store.state?.settings;
-  if (!s?.nudge) return;
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const today = todayKey();
-  const focusMin = Store.focusMinutesOn(today);
-  const goalMin = Store.goalToday();
-  if (!nudgeDue({ nowMin, atMin: s.nudgeAt, focusMin, goalMin, lastNudgedDay: lastNudgeDay(), today })) return;
-  const body = nudgeBody(focusMin, goalMin);
-  notify('Daily target', body, `lockin-nudge-${today}`);
-  /* The in-app toast is gone: the notification is the one quiet reminder.
-     The day is still marked so the same check-in cannot fire twice. */
-  rememberNudge(today);
-}
-
 /* ---------- the loop ---------- */
 
 function eventKey(ev) {
@@ -235,7 +214,7 @@ function remember(key) {
 }
 
 function check() {
-  dailyNudge();
+  if (!Store.state?.settings?.betaAlarms) return;
   if (!Store.state?.settings?.scheduleAlarms) return;
   const now = new Date();
   const events = eventsBetween(Store.schedules(), new Date(now.getTime() - LOOKBACK_MS), new Date(now.getTime() + 1000))
@@ -257,23 +236,27 @@ function check() {
   }
 }
 
-/** Ask for notification permission from a real click, never on load. */
-export function ensureAlarmPermission() {
-  primeAudio();
-  if (isNative) {
-    requestNotifications();
-    return;
-  }
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-}
-
 export function startAlarms() {
-  if (timer) return;
+  if (handle) return handle;
   primeAudio();
   check();
   timer = setInterval(check, TICK_MS);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) check();
+  const onVisible = () => { if (!document.hidden) check(); };
+  document.addEventListener('visibilitychange', onVisible);
+  removeBackGuard = addBackGuard(() => {
+    if (!overlay) return false;
+    closeAlarm();
+    return 'alarm';
   });
+
+  handle = {
+    stop() {
+      if (timer) { clearInterval(timer); timer = 0; }
+      document.removeEventListener('visibilitychange', onVisible);
+      if (removeBackGuard) { removeBackGuard(); removeBackGuard = null; }
+      closeAlarm();
+      handle = null;
+    },
+  };
+  return handle;
 }

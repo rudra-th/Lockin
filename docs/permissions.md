@@ -105,7 +105,7 @@ private windows, so it does not claim to block them. The trust page at
 | `localStorage` | The whole store: tasks, recurring schedules, sessions, target history, settings. | One key, `lockin.store.v1`. Export/import is manual. |
 | Service worker | Offline shell, cache, and the notification click target. | Same-origin only. |
 | Screen Wake Lock | Keep the phone awake during a session. | Released when the session ends or the tab hides. |
-| Notifications | Schedule alarms, the five-minute reminder and the once-a-day target reminder. | Opt-in, requested from a real click. A web app can only ring while a Lockin page is alive; Android adds exact alarms. |
+| Notifications | Round notices and the once-a-day target reminder. Plan alarms are a beta feature (You → Beta features), off by default. | Opt-in, requested from a real click. A web app can only ring while a Lockin page is alive; Android adds exact alarms when the beta is on. |
 | Web Audio | The alarm chime. | Generated in the page; no audio file and no microphone. |
 
 No account is required and there is no analytics. Fonts are self-hosted; signed
@@ -118,11 +118,11 @@ What the shipped APK declares — nothing more:
 | Capability | Why |
 |---|---|
 | `PACKAGE_USAGE_STATS` | Per-app screen time and the daily total. Granted in system settings. Lockin filters its own package and every installed home screen out of every total and app row. |
-| `SCHEDULE_EXACT_ALARM` | Ring at the scheduled minute. |
-| `POST_NOTIFICATIONS` | Reminder five minutes before a block. Runtime prompt. |
-| `USE_FULL_SCREEN_INTENT` | A start alarm may take over the lock screen. Android 14+ can deny it; the alarm still arrives as a heads-up. |
-| `RECEIVE_BOOT_COMPLETED` | Re-seed alarms after a reboot. |
-| `VIBRATE`, `WAKE_LOCK` | Deliver the alarm on time. |
+| `SCHEDULE_EXACT_ALARM` | **Beta only.** Ring a plan alarm at the scheduled minute while the beta is on; declared but inert otherwise. |
+| `POST_NOTIFICATIONS` | Round notices, the daily target reminder and, with the beta on, the five-minute plan reminder. Runtime prompt. |
+| `USE_FULL_SCREEN_INTENT` | **Beta only.** A start alarm may take over the lock screen. Android 14+ can deny it; the alarm still arrives as a heads-up. |
+| `RECEIVE_BOOT_COMPLETED` | **Beta only.** Re-seed plan alarms after a reboot; with the beta off there is nothing to re-seed. |
+| `VIBRATE`, `WAKE_LOCK` | Deliver a session notice or a beta alarm on time. |
 | `INTERNET` | Capacitor local server and future opt-in sync. |
 | Accessibility service (off by default, user-enabled) | See which app comes to the front, so apps you chose can be covered, foreground minutes counted against daily limits, and the kiosk's app allowlist enforced. `canRetrieveWindowContent=false`: package names only — no screen text, page content or keystrokes. |
 | Device admin receiver (optional, inert) | Becomes active only after the user runs the one-time `dpm set-device-owner` command. Then the kiosk can use Android lock task; without it Lockin falls back to screen pinning and says **Limited kiosk**. |
@@ -137,12 +137,12 @@ the service can always be turned off and help can always be reached. It is a
 focus aid, not a lock: Android lets you turn it off at any time.
 
 **When each one is asked.** The first run ends on one skippable screen with
-three rows — notifications, exact alarms and the accessibility service — each
-showing live status and a link to its system setting; *Skip for now* saves the
-setup and leaves them off. Usage access and full-screen alarms are not on that
-screen: the screen-time and alarm cards in You → Android ask for them at
-the moment the feature is opened, and each says what stays off until it is
-granted.
+two rows — notifications and the accessibility service — each showing live
+status and a link to its system setting; *Skip for now* saves the setup and
+leaves them off. Exact alarms, usage access and full-screen alarms are not on
+that screen: **You → Beta features** turns plan alarms on and asks for exact
+alarms, and the screen-time and Android cards in You ask for the rest at the
+moment the feature is opened, each saying what stays off until it is granted.
 
 Per-app limits count foreground time only while that service is on, and the
 counters stay in device-local `SharedPreferences`. The kiosk is a separate

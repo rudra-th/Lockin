@@ -38,6 +38,39 @@ await runSelfCheck({
   },
 });
 
+/* ---------- build tooling ----------
+   The Android script used to keep only the first non-flag argument and drop
+   everything else, so `--stacktrace` and `-P` properties silently vanished.
+   These prove the forwarding rule itself. */
+const { parseGradleArgs } = await import('./android-build.mjs');
+
+function same(actual, expected, what) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${what}: ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
+  }
+}
+
+function check(name, fn) {
+  try {
+    fn();
+    pass += 1;
+  } catch (err) {
+    failures.push(`  ✗ ${name} — ${err.message}`);
+  }
+}
+
+check('gradle args keep tasks and forward flags', () => {
+  const out = parseGradleArgs(['assembleRelease', '--stacktrace', '-Pfoo=bar']);
+  same(out.tasks, ['assembleRelease'], 'tasks');
+  same(out.flags, ['--stacktrace', '-Pfoo=bar'], 'flags');
+});
+
+check('gradle args default to assembleDebug', () => {
+  same(parseGradleArgs([]).tasks, ['assembleDebug'], 'empty tasks');
+  same(parseGradleArgs(['--info']).tasks, ['assembleDebug'], 'flag-only tasks');
+  same(parseGradleArgs(['--info']).flags, ['--info'], 'flag-only flags');
+});
+
 failures.forEach((line) => console.error(line));
 const total = pass + failures.length;
 console.log(`npm test: ${pass}/${total} passed${failures.length ? ` · ${failures.length} FAILED` : ' · all good'}`);

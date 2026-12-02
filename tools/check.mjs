@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { versionCodeOf } from './version-code.mjs';
 import { TOKENS, block, tokensCss } from './tokens.mjs';
 import { cosmeticFiles, studyFiles } from './cosmetics.mjs';
+import { buildBlock, START as PRECACHE_START, END as PRECACHE_END } from './precache.mjs';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.gradle', 'assets/public']);
 
@@ -242,6 +243,23 @@ try {
   const missing = entries.filter((entry) => !existsSync(join(ROOT, 'app', entry)));
   if (missing.length) fail(`service worker precache misses: ${missing.join(', ')}`);
   else pass(`service worker precache lists ${entries.length} real files`);
+
+  /* The list is generated from the tree. If a module is added or moved and the
+     list is not regenerated, the first offline visit cannot open it. */
+  const start = sw.indexOf(PRECACHE_START);
+  const end = sw.indexOf(PRECACHE_END);
+  const actual = start >= 0 && end > start
+    ? asText(sw.slice(start, end + PRECACHE_END.length))
+    : '';
+  if (actual !== asText(buildBlock())) fail('service worker precache is stale - run npm run precache');
+  else pass('service worker precache matches the shipped tree');
+
+  /* The worker must never take over on install: a live session would be
+     reloaded out from under the user. Only an explicit message may skip. */
+  const installBlock = /addEventListener\('install'[\s\S]*?\n\}\);/.exec(sw)?.[0] || '';
+  if (/skipWaiting/.test(installBlock)) fail('service worker skips waiting on install');
+  else if (!/SKIP_WAITING/.test(sw)) fail('service worker has no SKIP_WAITING message');
+  else pass('service worker waits for an explicit update');
 } catch (err) {
   fail(`could not read app/sw.js: ${err.message}`);
 }

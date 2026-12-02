@@ -24,7 +24,7 @@ The other focus apps block apps or grow trees. Lockin is doing a different job: 
 
 | | Lockin's deal |
 |---|---|
-| Plan | Recurring blocks, an alarm when one starts, a reminder five minutes before, and today's tasks — with **Start session** and **Skip today** right on the alarm |
+| Plan | Recurring blocks and today's tasks. Plan alarms and their reminder are a beta extra in You |
 | Focus | A full-screen room with the screen awake, a hold-to-begin ring, and a hold-to-end control. One session row holds the mode, the hold and the tasks. Stopping is always allowed; the minutes before it stay yours |
 | Measures | A **daily target** that days are measured against. Change it today and yesterday keeps the bar it was measured against — no retroactive rewriting |
 | Remembers | A day counts when its focused minutes reach that day's target. The streak is made of target days, and the weekly card shares the last seven of them |
@@ -33,15 +33,15 @@ One honest limit, stated plainly in-app: **a web app cannot block other apps on 
 
 ## What's inside
 
-- **Plan** — recurring local-time blocks with a 24-hour day ring, a one-line “next block” countdown, and the day's tasks. One **Add** button and one empty state; Today and Blocks are two views of the same list, and the choice sticks while you move around the app. Each block has a name, start and end (overnight allowed), days of the week, an on/off switch, an alarm at the start and an adjustable reminder (5 minutes by default, 0–30). The alarm rings in-app, chimes, vibrates and sends a system notification while Lockin is open; the Android build adds exact alarms for when it is closed, **Start session** and **Skip today** actions, and a lock-screen alarm when Android allows it.
+- **Plan** — recurring local-time blocks with a 24-hour day ring, a one-line “next block” countdown, and the day's tasks. One **Add** button and one empty state; Today and Blocks are two views of the same list, and the choice sticks while you move around the app. Each block has a name, start and end (overnight allowed), days of the week and an on/off switch. Plan alarms are a beta feature (You → Beta features, off by default): once on, a block also gets an alarm at the start and an adjustable reminder (5 minutes by default, 0–30). The alarm rings in-app, chimes, vibrates and sends a system notification while Lockin is open; the Android build adds exact alarms for when it is closed, **Start session** and **Skip today** actions, and a lock-screen alarm when Android allows it.
 - **Focus** — the clock is the page: one length readout with −/+ steppers that remembers your last length, preset lengths (10–90 min), and one **Start**. Everything else is a single **Session** row that states the current answer — *Timer · Gentle*, *Pomodoro · Room · 2 tasks* — and opens a sheet for the mode (Timer/Pomodoro/Stopwatch), the hold (Gentle/Room) and the day's tasks. Pomodoro is shaped as focus · break · cycles, so 25-5 and 50-10 are one tap and the whole chain is promised before it starts. A 900 ms hold-the-ring intention screen draws a real SVG ring and marks the press and the close with a haptic (it also latches Screen Wake Lock + notification permission in one gesture); the running room draws a circular progress ring around the clock (a breathing ring for the open-ended stopwatch), keeps the app identity and a live **daily-target meter** (banked today + this session) on screen, and turns attached tasks into a checklist you can tick mid-session; a start, a banked round, a finished break and an ending each get a short voice from the same chime engine as alarms, muted by the alarm-sound switch; during an Android kiosk session, a dock offers the allowed apps and says **Screen pinned** when the phone has no device owner; ending is a 1.4-second hold with no punishment and no confirm sheet — inside the first 20 seconds the session is discarded, after that every minute stays yours as ended-early. A finished session gets a small confetti burst and a direct route to Progress.
 - **A focus card worth sharing** — a 1:1 card rendered at 2× on the device: the day's minutes, the target ring, the last seven days, your name, and an optional credit. The Android app hands the PNG straight to the system share sheet through a native bridge; the web uses the Web Share API with files, then falls back to a download and a copied caption. The week card is 4:5. Nothing is uploaded.
 - **Session survives everything** — a running session is snapshotted to storage on every change; close the tab, crash, reload — reopen and the clock is still true (wall-clock math, not setInterval accumulation).
-- **You, in one list** — a profile card, then six rows: **Appearance** (dark or dim — there is no white theme), **Focus** (daily target, add focus time by hand, Pomodoro, plan alarms and the daily reminder, screen wake), **Android** (notifications, every permission and the home-screen widgets, each with live status), **Account** (Google sign-in and cloud sync), **Data** (export, import, erase) and **About**. One line per row, and each screen is one tap away with a deep link (`#/settings?section=focus`).
+- **You, in one list** — a profile card, then seven rows: **Appearance** (dark or dim — there is no white theme), **Focus** (daily target, add focus time by hand, Pomodoro, the daily reminder, screen wake), **Android** (notifications, every permission and the home-screen widgets, each with live status), **Beta features** (plan alarms, off by default), **Account** (Google sign-in and cloud sync), **Data** (export, import, erase) and **About**. One line per row, and each screen is one tap away with a deep link (`#/settings?section=focus`).
 - **Progress, on its own page** — today's target ring and streak, all-time totals, a 7-day bar chart with each day's target line, task completion, a weekday-aligned 13-week target-day heatmap, recent sessions and a shareable weekly card. It is one tap from the note line on Home and from the end of a session, and old `#/stats` links land there too.
 - **The room has no punishments** — every session opens the intention screen and starts on a hold. Ending is a hold too, and it always works; early minutes are kept, never logged against you. The daily target is the only judge, and it is versioned so a new target never rewrites an old day.
 - **Daily reminder** — one quiet notification a day (20:00 by default, adjustable) that says how much is left of today's target. It only fires while there is a gap worth closing, and it never counts a miss or repeats itself in-app. Reminders before plan blocks carry the same target line.
-- **First-run film** — six full-bleed scenes: your name, the target exam (JEE, NEET, Boards, MHT-CET and more, or type your own) and its rough month in one scene, a daily study bar, the apps that steal the evening (with the YouTube study-library switch beside them), and a recap that picks the hold and the length of the first session. The last scene asks for the three permissions those choices use — notifications, exact alarms and app blocking — each with live status, a link to its system setting, and *Skip for now*; usage access and full-screen alarms wait in You → Android until a feature needs them. The tour ends by starting a real session. No account scene, no demo, no seeded plan. Rerunnable from You.
+- **First-run film** — five full-bleed scenes on the web, six on Android: your name, the target exam (JEE, NEET, Boards, MHT-CET and more, or type your own) and its rough month in one scene, a daily study bar, the apps that steal the evening (Android only, with the YouTube study-library switch beside them), and a recap that picks the hold and the length of the first session. The last scene asks for the permissions those choices use — notifications and app blocking — each with live status, a link to its system setting, and *Skip for now*. Plan alarms, usage access and full-screen alarms wait behind You → Beta features and You → Android until a feature needs them. The tour ends by starting a real session. No account scene, no demo, no seeded plan. Rerunnable from You.
 - **Home, in one glance** — days left until your exam (warm inside 30 days, a prompt once it passes), today's focused minutes with the page's one **Start**, and the next block with a live "in 3h 12m". The week and its share card are one tap away behind **Progress ›**. Nothing else.
 - **Phone** — the phone side in one place: today's screen time, a master blocking switch with a searchable app picker, one-tap presets for the usual time sinks, per-app daily allowances with live usage bars, the kiosk with its allowlist and honestly-labelled pinning fallback, and the screen-time widget. Each section is its own page with a back row.
 - **Four home-screen widgets and a Quick Settings tile** — Android extras, all read-only. **Today** shows today's minutes against the daily target, **Exam** counts down to the date in the app, **Next block** names the next planned block and its start time, and **This week** shows seven days plus how many hit target. The tile opens Focus setup. None can start a session on its own, and none asks for a permission.
@@ -57,7 +57,7 @@ One honest limit, stated plainly in-app: **a web app cannot block other apps on 
 |---|---|---|
 | **Web app** | The whole study clock: tasks, Focus sessions, daily targets, Progress, the focus and week cards, and Phone's web explanation. Installable, offline. | `app/` → **[lockin.surge.sh](https://lockin.surge.sh)** |
 | **Browser extension** | Blocking, per-site manual blocks, Quiet filters, per-site daily limits and screen time, and the same session from the side panel. No tasks, no streaks. | `extension/` → `npm run pack:extension` |
-| **Android app** | The same UI in a Capacitor shell: exact alarms, full-screen lock-screen alarms, Start/Skip actions, notification permission, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, a home-screen widget, a Quick Settings tile, `lockin://` action links for NFC tags, and optional Google sign-in for sync. | `android/` → `npm run android:build` |
+| **Android app** | The same UI in a Capacitor shell: plan alarms (beta), full-screen lock-screen alarms, Start/Skip actions, notification permission, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, a home-screen widget, a Quick Settings tile, `lockin://` action links for NFC tags, and optional Google sign-in for sync. | `android/` → `npm run android:build` |
 
 The web app owns focus aggregation and the canonical day. The extension is a
 peer in the same space: it holds the policy, counts the active Chrome tab, and
@@ -81,7 +81,7 @@ browser never reads a page. Its own README has the intervals and the limits.
 | [`docs/architecture.md`](docs/architecture.md) | Surfaces, shared core, schedule model, alarm semantics, sync design |
 | [`docs/privacy.md`](docs/privacy.md) | What is stored, where, and what sync will mean |
 | [`docs/permissions.md`](docs/permissions.md) | Every capability each surface asks for |
-| [`docs/android.md`](docs/android.md) | Capacitor build, exact alarms, usage access, per-app limits, widget, tile, optional kiosk, `lockin://` tags |
+| [`docs/android.md`](docs/android.md) | Capacitor build, plan alarms (beta), usage access, per-app limits, widget, tile, optional kiosk, `lockin://` tags |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Setup, checks, release process, code rules |
 | [`CHANGELOG.md`](CHANGELOG.md) | What shipped, version by version |
 | [`SECURITY.md`](SECURITY.md) | Private vulnerability reporting and secret rules |
@@ -161,7 +161,9 @@ app/                    the web app — the Capacitor webDir
       install.js        beforeinstallprompt plumbing
       tasks.js          shared task row / add-form / list controls
       controls.js       shared settings row, toggle and stepper
-      alarms.js         schedule alarm engine, chime, overlay, reminder toast
+      nudge.js          daily target reminder, separate from plan alarms
+      beta/alarms.js    plan alarm engine, chime, overlay, reminder toast
+      beta/index.js     the beta switch that loads the alarm engine on demand
       firebase.js       lazy Firebase SDK loader (pinned CDN, memoized)
       account.js        Google sign-in, session restore, sign-out
       sync.js           cloud sync engine: pull, merge, push, cursors
@@ -203,6 +205,8 @@ android/                Capacitor 8 shell + LockinNative bridge
   variables.gradle      SDK 36, minSdk 24, AndroidX versions
 tools/
   check.mjs             repo check: parse, JSON, CSS, precache, versions
+  precache.mjs          regenerates the service worker's PRECACHE from the tree
+  release-doctor.mjs    checks the keystore, google-services.json, the five secrets
   design-check.mjs      headless browser: 12px type, 44px targets, no overflow
   pack-extension.mjs    stages dist/extension (copies app/shared/core + fonts)
   pack-site.mjs         stages dist/site for Surge

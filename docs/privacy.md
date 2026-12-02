@@ -31,7 +31,7 @@ be read, not to hide behind.
 | Live space (optional) | Firestore `spaces/{spaceId}`, `spaces/{spaceId}/days/{day}`, `spaces/{spaceId}/devices/{id}` | The phone and a paired browser see the same session, policy and day |
 | Sync bookkeeping | `localStorage` keys `lockin.sync.v1` (shadow + cursor) and `lockin.sync.on` (signed-in flag) | Knows what the cloud already has |
 | Service worker cache | Browser Cache Storage | Offline shell |
-| Notification permission | Browser permission store | Round notices, schedule alarms and reminders |
+| Notification permission | Browser permission store | Round notices and the daily target reminder; plan alarms are beta |
 | Screen Wake Lock | Browser session only | Keep the screen awake during a session |
 
 Signed out, no data leaves the browser: fonts are self-hosted and there is no
@@ -100,8 +100,10 @@ The Capacitor shell adds capabilities the web cannot have:
   Lockin's own package and every installed home screen are filtered out of every
   usage total and app row, so neither the study surface nor the launcher counts
   against the day it measures.
-- **Exact alarms** (`SCHEDULE_EXACT_ALARM`) for block starts and reminders.
-- **Notifications** (`POST_NOTIFICATIONS`) for alarms and the daily reminder.
+- **Exact alarms** (`SCHEDULE_EXACT_ALARM`) only when the plan-alarm beta is on
+  (You → Beta features); declared but inert otherwise.
+- **Notifications** (`POST_NOTIFICATIONS`) for round notices, the daily
+  reminder and, with the beta on, plan alarms.
 - **App blocking** (optional accessibility service) for the apps you choose
   during a focus window. The service config sets
   `canRetrieveWindowContent="false"`: it receives one event type and reads the
@@ -165,7 +167,7 @@ written from [`permissions.md`](permissions.md) before any store release.
 - **Sign out** in You → Account stops the cloud mirror; local data stays.
 - **Delete cloud data** wipes the Firestore copy, then signs out.
 - **Delete a schedule** in its editor (two-step).
-- **Disable alarms** globally in You → Focus, or per block.
+- **Disable plan alarms** in You → Beta features, or per block.
 - **Change or clear a daily limit** in Phone → Daily limits; **turn off**
   app blocking or the kiosk there too.
 - **Rotate the pairing code** in You → Account to cut a browser off.

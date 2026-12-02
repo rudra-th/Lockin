@@ -1,12 +1,13 @@
 {
   "name": "lockin",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "A study-first focus app: recurring schedule blocks, alarms, wake-locked Study Mode and a daily target built from real minutes.",
   "scripts": {
     "check": "node tools/check.mjs && npm run pack:extension",
     "tokens": "node tools/gen-tokens.mjs",
+    "precache": "node tools/precache.mjs",
     "cosmetics": "node tools/gen-cosmetics.mjs",
     "design:check": "node tools/design-check.mjs",
     "test": "node tools/run-tests.mjs",
@@ -18,7 +19,8 @@
     "android:sync": "cap sync android",
     "android:open": "cap open android",
     "android:build": "node tools/android-build.mjs",
-    "android:icons": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/gen-android-icons.ps1"
+    "android:icons": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/gen-android-icons.ps1",
+    "release:doctor": "node tools/release-doctor.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.6.0",

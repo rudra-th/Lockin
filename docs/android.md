@@ -5,12 +5,12 @@ The web app remains the source of truth for tasks, schedules and sessions; the
 shell adds the capabilities a browser cannot have.
 
 > Status: the Capacitor shell builds a debug APK, and the `LockinNative` bridge
-> covers exact alarms, full-screen alarm screens with Start/Skip, notification
-> permission, usage access, per-app screen time, optional app blocking through a
-> user-enabled accessibility service, per-app daily limits, an optional
-> device-owner kiosk, a home-screen widget and a Quick Settings tile, and
-> optional Google sign-in for cloud sync. Device testing is the remaining gate
-> before sharing a release APK.
+> covers plan alarms (a beta feature, off by default), full-screen alarm screens
+> with Start/Skip, notification permission, usage access, per-app screen time,
+> optional app blocking through a user-enabled accessibility service, per-app
+> daily limits, an optional device-owner kiosk, a home-screen widget and a Quick
+> Settings tile, and optional Google sign-in for cloud sync. Device testing is
+> the remaining gate before sharing a release APK.
 > Lockin distributes directly — no Play Store. The UI still states the web limit
 > plainly: the browser build rings only while Lockin is open.
 
@@ -91,16 +91,19 @@ web and in the extension pack.
   or **Skip today** tapped on a notification or the lock-screen alarm applies
   once, even if the app was closed when it was tapped.
 - On every background transition it seeds the next **14 days** of `remind` and
-  `start` events from `eventsBetween`. A `start` event is skipped when the
-  block's **Alarm at start** switch is off; the reminder still fires.
+  `start` events from `eventsBetween` — only while **You → Beta features → Plan
+  alarms** is on. A `start` event is skipped when the block's **Alarm at start**
+  switch is off; the reminder still fires. With the beta off the queue is
+  cleared once and nothing is scheduled.
 - On returning to the foreground it cancels the native alarm window, so an open
   app never rings twice.
 - On boot and on every background transition it also pushes the next **14 days**
   of blocking windows: every schedule occurrence that overlaps the horizon
   (including one already running after midnight) plus a live focus session window
   while a session is running or paused. Breaks are not blocked.
-- You → Android shows live pills for exact alarms, notifications, full-screen
-  alarms, usage access and the accessibility service. Phone holds the screen
+- You → Android shows live pills for notifications, usage access and the
+  accessibility service; **You → Beta features** shows exact alarms and
+  full-screen alarms once the plan-alarm switch is on. Phone holds the screen
   time, app blocking, per-app limits and the kiosk, and each permission pill
   points at the page that needs it.
 - On every store write, and on a one-minute tick, it mirrors today's numbers to
@@ -338,12 +341,12 @@ Declared in `AndroidManifest.xml` as the features land:
 | Permission | Why |
 |---|---|
 | `INTERNET` | Capacitor local server and future opt-in sync |
-| `SCHEDULE_EXACT_ALARM` | Ring at the scheduled minute |
-| `POST_NOTIFICATIONS` | Alarm and reminder notifications |
-| `USE_FULL_SCREEN_INTENT` | Show a start alarm over the lock screen (Android 14+ runtime gate; falls back to heads-up) |
-| `RECEIVE_BOOT_COMPLETED` | Re-seed alarms after a reboot |
-| `VIBRATE` | Alarm pattern |
-| `WAKE_LOCK` | Deliver the alarm receiver on time |
+| `SCHEDULE_EXACT_ALARM` | **Beta only** — ring at the scheduled minute when plan alarms are on |
+| `POST_NOTIFICATIONS` | Round notices, the daily reminder and (beta) plan alarms |
+| `USE_FULL_SCREEN_INTENT` | **Beta only** — show a start alarm over the lock screen (Android 14+ runtime gate; falls back to heads-up) |
+| `RECEIVE_BOOT_COMPLETED` | **Beta only** — re-seed plan alarms after a reboot |
+| `VIBRATE` | Notice and (beta) alarm pattern |
+| `WAKE_LOCK` | Deliver a notice or (beta) alarm receiver on time |
 | `PACKAGE_USAGE_STATS` | Per-app screen time (special access); Lockin's own package is excluded |
 | Accessibility service (user-enabled) | Read the foreground package so chosen apps can be covered, foreground time counted and limits enforced during a focus window. `canRetrieveWindowContent=false`; no text, content or keystrokes. |
 | Device admin receiver (optional) | Inert until the one-time `dpm set-device-owner` command; then the kiosk can use lock task. Protected by `BIND_DEVICE_ADMIN`. |

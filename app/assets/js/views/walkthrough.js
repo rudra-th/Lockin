@@ -14,7 +14,7 @@ import { svg } from '../icons.js';
 import { hint, openSheet } from '../ui.js';
 import {
   isNative, nativeStatus, blockingStatus, requestNotifications,
-  openNotificationSettings, openExactAlarmSettings, openAccessibilitySettings,
+  openNotificationSettings, openAccessibilitySettings,
   listLaunchableApps, appIcons, saveBlocking, syncStudy,
 } from '../native.js';
 import {
@@ -188,6 +188,10 @@ function introScene() {
     oninput: (ev) => { state.name = ev.target.value; },
     onkeydown: (ev) => { if (ev.key === 'Enter') { syncProfile(); go(idx + 1); } },
   });
+
+  /* The app list is the slowest part of the tour; start reading it while the
+     student is still typing a name. */
+  prefetchApps();
 
   return [
     kicker('A study clock, built for focus'),
@@ -437,6 +441,44 @@ function hoursScene() {
 
 /* ---------- the app picker ---------- */
 
+/* ---------- the installed-app list ---------- */
+
+/* Reading every launcher package is the one slow call in the tour. The intro
+   starts it, the picker awaits the same promise, so arriving at the picker is
+   instant instead of a "Reading installed apps…" flash. */
+let appsPrefetch = null;
+
+function prefetchApps() {
+  if (state.appsLoaded) return Promise.resolve();
+  if (appsPrefetch) return appsPrefetch;
+  appsPrefetch = (async () => {
+    try {
+      if (!isNative) {
+        state.appsLoaded = true;
+        state.picksLoaded = true;
+        return;
+      }
+      const [apps, status] = await Promise.all([
+        listLaunchableApps({ includeProtected: true }),
+        blockingStatus(),
+      ]);
+      state.apps = apps;
+      state.appsLoaded = true;
+      state.picksLoaded = true;
+      state.serviceOn = Boolean(status?.service);
+      if (!state.picks.length && Array.isArray(status?.packages)) state.picks = [...status.packages];
+      const wanted = apps.map((app) => app.package).slice(0, 60);
+      if (wanted.length) state.icons = await appIcons(wanted);
+    } catch (_) {
+      /* The picker still renders; "Show all apps" can try again later. */
+      state.apps = [];
+      state.appsLoaded = true;
+      state.picksLoaded = true;
+    }
+  })();
+  return appsPrefetch;
+}
+
 function appsScene() {
   const list = el('div', { class: 'film-apps' });
   const count = el('p', { class: 'film-apps-count', 'aria-live': 'polite' });
@@ -551,18 +593,7 @@ function appsScene() {
   }
 
   async function load() {
-    if (state.appsLoaded) { paint(); return; }
-    const [apps, status] = await Promise.all([
-      listLaunchableApps({ includeProtected: true }),
-      isNative ? blockingStatus() : Promise.resolve(null),
-    ]);
-    state.apps = apps;
-    state.appsLoaded = true;
-    state.picksLoaded = true;
-    state.serviceOn = Boolean(status?.service);
-    if (!state.picks.length && Array.isArray(status?.packages)) state.picks = [...status.packages];
-    const wanted = apps.map((app) => app.package).slice(0, 60);
-    if (isNative && wanted.length) state.icons = await appIcons(wanted);
+    await prefetchApps();
     paint();
   }
 
@@ -706,16 +737,22 @@ function recapScene() {
 
   paint();
 
+  /* The app picker is Android-only, so the web tour has no "Apps covered"
+     row and nothing to link back to. */
+  const appsRow = scenes.includes('apps')
+    ? el('div', { class: 'film-recap-row' },
+      el('span', {}, 'Apps covered'), appsValue,
+      el('button', {
+        class: 'film-recap-edit', type: 'button',
+        onclick: () => go(scenes.indexOf('apps')),
+      }, 'Change'))
+    : null;
+
   return [
     kicker('Your setup'),
     title('Here is what ', el('em', {}, 'you chose.')),
     el('div', { class: 'film-recap' },
-      el('div', { class: 'film-recap-row' },
-        el('span', {}, 'Apps covered'), appsValue,
-        el('button', {
-          class: 'film-recap-edit', type: 'button',
-          onclick: () => go(scenes.indexOf('apps')),
-        }, 'Change')),
+      appsRow,
       el('div', { class: 'film-recap-row' },
         el('span', {}, 'YouTube'), studyValue, studyBtn)),
     el('div', { class: 'film-sublabel' }, 'How hard should it hold?'),
@@ -754,12 +791,10 @@ function paintPerm(item, { on = false, blocked = false, label = 'Allow', blocked
 
 function permissionsScene() {
   const native = isNative;
-  const notif = permissionRow('bell', 'Notifications', 'Round ends and block starts, while the app is open or closed.');
-  const exact = permissionRow('clock', 'Alarms & reminders', 'Ring at the exact minute instead of a few minutes late.');
+  const notif = permissionRow('bell', 'Notifications', 'Round ends and the daily reminder, while the app is open or closed.');
   const access = permissionRow('shield', 'App blocking', 'See which app is in front, so the picks above are covered.');
   const list = el('div', { class: 'film-perms' },
     notif.row,
-    native ? exact.row : null,
     native ? access.row : null,
   );
 
@@ -812,7 +847,7 @@ function permissionsScene() {
     const status = await nativeStatus();
     if (!status) {
       for (const [item, open] of [
-        [notif, openNotificationSettings], [exact, openExactAlarmSettings],
+        [notif, openNotificationSettings],
         [access, openAccessibilitySettings],
       ]) {
         paintPerm(item, {
@@ -832,8 +867,6 @@ function permissionsScene() {
     } else {
       paintPerm(notif, { label: 'Allow', onClick: askNativeNotifications });
     }
-    if (status.exact) paintPerm(exact, { on: true });
-    else paintPerm(exact, { label: 'Open', onClick: () => openExactAlarmSettings() });
     if (status.accessibility) paintPerm(access, { on: true });
     else paintPerm(access, { label: 'Enable', onClick: () => openAccessibilitySettings() });
     state.serviceOn = Boolean(status.accessibility);
@@ -856,12 +889,12 @@ function permissionsScene() {
     kicker('Last, the permissions'),
     title('Let Lockin ', el('em', {}, 'reach you.')),
     lede(native
-      ? 'Optional. The clock still runs without them; alarms may ring late, and app blocking stays off. You can change any of this later in You → Android.'
-      : 'Optional. Notifications arrive while Lockin is open; a closed tab cannot ring.'),
+      ? 'Optional. The clock still runs without them; app blocking stays off. You can change any of this later in You → Android.'
+      : 'Optional. Notifications arrive while Lockin is open.'),
     list,
     el('p', { class: 'film-fine' }, native
       ? 'Nothing here leaves the phone. The accessibility service reads package names only — never screen content, text or keystrokes.'
-      : 'Android adds exact alarms that ring when the app is closed. On the web, the alarm needs a live Lockin tab.'),
+      : 'Android adds app blocking and screen time. On the web, notifications need a live Lockin tab.'),
   ];
 }
 
@@ -878,8 +911,12 @@ const RENDERERS = {
 
 function buildScenes(replay) {
   const hasProfile = !!(state.name && state.exam && state.examDate);
-  if (replay && hasProfile) return ['intro', 'apps', 'recap', 'permissions'];
-  return ['intro', 'exam', 'hours', 'apps', 'recap', 'permissions'];
+  const base = replay && hasProfile ? ['intro'] : ['intro', 'exam', 'hours'];
+  /* App blocking is Android-only: on the web the picker scene would be a dead
+     step that says "not here", so it is not part of that tour. */
+  if (isNative) base.push('apps');
+  base.push('recap', 'permissions');
+  return base;
 }
 
 function sceneFooter(kind) {
@@ -922,7 +959,17 @@ function render() {
             onclick: () => go(idx - 1),
           })
         : el('div', { class: 'film-brand' }, el('i', { class: 'brand-dot' }), 'Lockin'),
-      el('span', { class: 'film-step' }, `${String(idx + 1).padStart(2, '0')} / ${String(scenes.length).padStart(2, '0')}`),
+      el('div', { class: 'film-bar-meta' },
+        /* Personalisation can be abandoned from any step, not just the first:
+           the tour is optional, and the exit should never be a secret. */
+        idx > 0 && (kind === 'exam' || kind === 'hours' || kind === 'apps')
+          ? el('button', {
+              class: 'film-skip', type: 'button',
+              onclick: () => { finishHome(); },
+            }, 'Skip')
+          : null,
+        el('span', { class: 'film-step' }, `${String(idx + 1).padStart(2, '0')} / ${String(scenes.length).padStart(2, '0')}`),
+      ),
     ),
     el('div', { class: 'film-track' }, el('i', { style: `width:${((idx + 1) / scenes.length) * 100}%` })),
   );

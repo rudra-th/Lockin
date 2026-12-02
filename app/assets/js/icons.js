@@ -17,6 +17,7 @@ export function svg(name, size = 20) {
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>',
     broom: '<path d="M6 4l12 12M18 4 6 16" opacity=".55"/><path d="M5 20h14M8 20c1.8-1 2.2-2.6 0.4-4.4L7 14l7-7 3 3-7 7c-1.8 1.8-3.4 1.4-4 3z"/>',
+    flask: '<path d="M9.5 3h5"/><path d="M10.5 3v5.2L5.4 17.6A2.4 2.4 0 0 0 7.5 21h9a2.4 2.4 0 0 0 2.1-3.4L13.5 8.2V3"/><path d="M7.6 14.5h8.8"/>',
     book: '<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15.5H7.5A2.5 2.5 0 0 0 5 21z"/><path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H19"/>',
     bell: '<path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19a2 2 0 0 0 4 0"/>',
     grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',

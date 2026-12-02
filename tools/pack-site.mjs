@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writePrecache } from './precache.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.join(ROOT, 'site');
@@ -118,6 +119,9 @@ for (const required of [SITE, APP]) {
 
 const apk = await releaseApk();
 const zip = releaseZip();
+
+/* The offline shell ships with the site; never stage it from a stale list. */
+writePrecache();
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });

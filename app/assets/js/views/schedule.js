@@ -1,6 +1,6 @@
-/* Lockin — Plan: recurring blocks, alarms, and the day's tasks.
+/* Lockin - Plan: recurring blocks, alarms, and the day's tasks.
    A block is a local-time range plus days of the week. The alarm engine
-   lives in alarms.js and reads the same store. The screen has one Add, one
+   lives in beta/alarms.js and reads the same store. The screen has one Add, one
    empty state, and one list: today's occurrences or the repeating template. */
 
 import { Store } from '../store.js';
@@ -339,11 +339,12 @@ function timeField(label, value) {
 
 function openEditor(schedule = null) {
   const editing = Boolean(schedule);
+  const betaOn = Store.state.settings.betaAlarms === true;
   const draft = schedule
     ? { ...schedule, days: [...schedule.days] }
     : {
         name: '', start: '09:00', end: '10:30', days: [...WEEKDAYS],
-        enabled: true, alarm: true, remind: Store.state.settings.remindDefault ?? 5,
+        enabled: true, alarm: betaOn, remind: Store.state.settings.remindDefault ?? 5,
       };
 
   openSheet(editing ? 'Edit block' : 'New block', (close) => {
@@ -404,25 +405,30 @@ function openEditor(schedule = null) {
     endInp.addEventListener('input', updatePreview);
     nameInp.addEventListener('input', () => { draft.name = nameInp.value; });
 
-    const alarmRow = setrow('Alarm at start',
-      'A full-screen alarm and a notification when the block begins.',
-      toggle(() => draft.alarm, () => { draft.alarm = !draft.alarm; }));
-
-    const remindRow = setrow('Reminder',
-      'A quieter warning before the block. Off means no early notice.',
-      stepper(() => draft.remind, (v) => { draft.remind = v; },
-        { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min`) }));
+    /* The alarm rows belong to the beta. With it off a block is a plan entry
+       only: no ring, no reminder, nothing to configure. */
+    const alarmRows = betaOn
+      ? el('div', { class: 'sheet-rows' },
+        setrow('Alarm at start',
+          'A full-screen alarm and a notification when the block begins.',
+          toggle(() => draft.alarm, () => { draft.alarm = !draft.alarm; })),
+        setrow('Reminder',
+          'A quieter warning before the block. Off means no early notice.',
+          stepper(() => draft.remind, (v) => { draft.remind = v; },
+            { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min`) })))
+      : null;
 
     const parts = [
-      el('p', { class: 'sheet-lede' },
-        'A local-time block that repeats on the days you choose. It does not run a session — it rings, then you decide.'),
+      el('p', { class: 'sheet-lede' }, betaOn
+        ? 'A local-time block that repeats on the days you choose. It does not run a session — it rings, then you decide.'
+        : 'A local-time block that repeats on the days you choose.'),
       el('label', { class: 'field' }, el('span', {}, 'Name'), nameInp),
       el('div', { class: 'timepair' },
         el('label', { class: 'field' }, el('span', {}, 'Starts'), startInp),
         el('label', { class: 'field' }, el('span', {}, 'Ends'), endInp)),
       el('div', { class: 'field' }, el('span', {}, 'Days'), el('div', { class: 'daypick' }, dayBtns)),
       preview,
-      el('div', { class: 'sheet-rows' }, alarmRow, remindRow),
+      alarmRows,
       el('div', { class: 'actions' },
         el('button', { class: 'btn btn-subtle', type: 'button', onclick: () => close() }, 'Cancel'),
         save),

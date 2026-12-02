@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { versionCodeOf } from './version-code.mjs';
+import { writePrecache } from './precache.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const [input] = process.argv.slice(2);
@@ -84,9 +85,13 @@ writeFileSync(paths.gradle, raw.gradle
   .replace(/versionName "[^"]+"/, `versionName "${input}"`));
 writeFileSync(paths.ext, `${JSON.stringify(ext, null, 2)}\n`);
 
+/* A release is the last moment the offline shell may be out of step. */
+const precacheCount = writePrecache();
+
 console.log(`Lockin version → ${input}`);
 console.log('  package.json + package-lock.json');
 console.log(`  app/sw.js → lockin.v${input}`);
 console.log(`  app/index.html → app-version ${input}`);
 console.log(`  android/app/build.gradle → versionCode ${code}, versionName ${input}`);
 console.log(`  extension/manifest.json → ${input}`);
+console.log(`  app/sw.js precache → ${precacheCount} files`);

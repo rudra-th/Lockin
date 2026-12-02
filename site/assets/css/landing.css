@@ -454,16 +454,22 @@ section[id] { scroll-margin-top: 72px; }
   opacity: 0;
   visibility: hidden;
   transform: translateY(12px);
+  /* Leaving is quick and finishes before the next one starts: two bodies of
+     copy above 0.1 opacity at once is what makes a crossfade feel like a
+     double exposure. */
   transition:
-    opacity var(--dur-control) var(--ease),
-    transform var(--dur-control) var(--ease),
-    visibility 0s linear var(--dur-control);
+    opacity 120ms var(--ease),
+    transform 120ms var(--ease),
+    visibility 0s linear 120ms;
 }
 .step.is-active {
   opacity: 1;
   visibility: visible;
   transform: none;
-  transition-delay: 0s;
+  transition:
+    opacity 180ms var(--ease) 140ms,
+    transform 180ms var(--ease) 140ms,
+    visibility 0s linear 0s;
 }
 .step h3 {
   font-size: clamp(30px, 3.4vw, 50px);
@@ -582,16 +588,19 @@ section[id] { scroll-margin-top: 72px; }
   visibility: hidden;
   transform: translateY(1.6%);
   transition:
-    opacity var(--dur-control) var(--ease),
-    transform var(--dur-control) var(--ease),
-    visibility 0s linear var(--dur-control);
+    opacity 120ms var(--ease),
+    transform 120ms var(--ease),
+    visibility 0s linear 120ms;
   pointer-events: none;
 }
 .screen.is-active {
   opacity: 1;
   visibility: visible;
   transform: none;
-  transition-delay: 0s;
+  transition:
+    opacity 180ms var(--ease) 140ms,
+    transform 180ms var(--ease) 140ms,
+    visibility 0s linear 0s;
 }
 
 .scr-date { color: var(--soft); font-size: var(--t-sm); }
@@ -894,7 +903,10 @@ section[id] { scroll-margin-top: 72px; }
 .cp-goal {
   position: absolute;
   left: 0; right: 0;
-  top: 25%;
+  /* The 3 h line on the chart's own scale: max = 310 min × 1.08 headroom, so
+     180 min sits at 100 − 180/334.8 ≈ 46%. The old 25% drew a goal the bars
+     never used. */
+  top: 46%;
   border-top: 1px dashed var(--line-2);
   pointer-events: none;
   z-index: 2;
@@ -1508,15 +1520,15 @@ body::after {
 }
 .hl-foot b { color: var(--ink); font-weight: 600; }
 
-/* entrance — set only when JS is on, so no-JS never hides the copy */
-.js .eyebrow { animation: rise-in var(--dur-slow) var(--ease) 60ms both; }
-.js .hero h1 .line > span { animation: line-up 640ms var(--ease) 100ms both; }
-.js .hero h1 .line:nth-child(2) > span { animation-delay: 180ms; }
-.js .hero-sub { animation: rise-in var(--dur-slow) var(--ease) 240ms both; }
-.js .hero-actions { animation: rise-in var(--dur-slow) var(--ease) 300ms both; }
-.js .hero-meta { animation: rise-in var(--dur-slow) var(--ease) 350ms both; }
-.js .hero-live { animation: live-in 640ms var(--ease) 380ms both; }
-.js .hero-cue { animation: fade-in 640ms var(--ease) 560ms both; }
+/* entrance — set only when JS is on, so no-JS never hides the copy.
+   The headline paints on frame one: a line sliding up from behind a mask
+   delayed the only thing a visitor came to read. */
+.js .eyebrow { animation: rise-in 240ms var(--ease) 0ms both; }
+.js .hero-sub { animation: rise-in 240ms var(--ease) 0ms both; }
+.js .hero-actions { animation: rise-in 240ms var(--ease) 40ms both; }
+.js .hero-meta { animation: rise-in 240ms var(--ease) 80ms both; }
+.js .hero-live { animation: live-in 260ms var(--ease) 120ms both; }
+.js .hero-cue { animation: fade-in 260ms var(--ease) 180ms both; }
 
 /* the monument is solid ink. A sheen across it was the loudest thing on the
    page and it sold nothing. */
@@ -1711,10 +1723,6 @@ body::after {
   from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: none; }
 }
-@keyframes line-up {
-  from { transform: translate3d(0, 106%, 0); }
-  to { transform: none; }
-}
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -1879,12 +1887,12 @@ body::after {
 
   .section { padding-top: clamp(74px, 16vw, 104px); }
   .control-panel { padding: 20px; }
-  .cp-goal { top: 25%; }
+  .cp-goal { top: 46%; }
   .cp-bars { height: 160px; gap: 4px; }
-  .cp-day span { font-size: 11px; }
-  .cp-day b { font-size: 10.5px; letter-spacing: -0.02em; }
+  .cp-day span { font-size: 12px; }
+  .cp-day b { font-size: 12px; letter-spacing: -0.02em; }
   .cp-app { grid-template-columns: 74px 1fr auto; gap: 9px; }
-  .cp-app b { font-size: 11.5px; }
+  .cp-app b { font-size: 12px; }
   .cp-foot { padding-top: 0; }
   .cp-foot span { font-size: 12.5px; }
 
@@ -1914,8 +1922,10 @@ body::after {
   html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
   .js .reveal { opacity: 1; transform: none; }
   .cp-day i { transform: scaleY(1); }

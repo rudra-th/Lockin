@@ -27,7 +27,10 @@ let lastSignature = null;
 /* ---------- alarms ---------- */
 
 function alarmWindow() {
-  if (!Store.state?.settings?.scheduleAlarms) return [];
+  const s = Store.state?.settings;
+  /* Plan alarms are a beta feature: when the switch is off the device holds
+     nothing, so an update that turns the beta off also empties the queue. */
+  if (s?.betaAlarms !== true || !s?.scheduleAlarms) return [];
   const from = new Date();
   const to = new Date(from.getTime() + HORIZON_DAYS * 86400000);
   return eventsBetween(Store.schedules(), from, to)
@@ -52,8 +55,20 @@ function alarmWindow() {
     });
 }
 
+let alarmsCleared = false;
+
 async function pushAlarms(force = false) {
   if (!isNative) return null;
+  /* Beta off: clear anything the shell still holds, once. */
+  if (Store.state?.settings?.betaAlarms !== true) {
+    if (!alarmsCleared) {
+      alarmsCleared = true;
+      lastSignature = null;
+      try { await plugin.cancelAllAlarms(); } catch (_) { /* nothing to cancel */ }
+    }
+    return null;
+  }
+  alarmsCleared = false;
   const alarms = alarmWindow();
   const signature = JSON.stringify(alarms);
   if (!force && signature === lastSignature) return null;
@@ -81,6 +96,7 @@ export async function cancelNativeAlarms() {
  */
 export async function scheduledAlarms() {
   if (!isNative) return [];
+  if (Store.state?.settings?.betaAlarms !== true) return [];
   try {
     const res = await plugin.scheduledAlarms();
     return Array.isArray(res?.alarms)
@@ -120,6 +136,8 @@ async function consumeAlarmAlerts() {
     return;
   }
   if (!alerts.length) return;
+  /* Beta off: drain the queue so a stale alert cannot reappear later. */
+  if (Store.state?.settings?.betaAlarms !== true) return;
   const first = alerts[alerts.length - 1];
   const what = alerts.length === 1
     ? `"${String(first?.title || 'An alarm')}"`
@@ -145,6 +163,8 @@ async function consumeAlarmActions() {
     return;
   }
   if (!actions.length) return;
+  /* Beta off: drain the queue so a stale Start/Skip cannot act later. */
+  if (Store.state?.settings?.betaAlarms !== true) return;
   /* Loaded lazily: focus.js already imports this bridge, so a static import
      would close the cycle. */
   const { startSessionForBlock, skipBlockOccurrence } = await import('./views/focus.js');

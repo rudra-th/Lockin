@@ -293,11 +293,7 @@ body[data-mode='onboard'] #view {
   overflow: hidden;
 }
 
-.view-anim { animation: view-in 280ms var(--ease) both; }
-@keyframes view-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: none; }
-}
+/* The entrance lives in design.css; this file must not own a second one. */
 
 /* ---------- tab bar ---------- */
 
@@ -1905,6 +1901,25 @@ body[data-mode='onboard'] #view {
   letter-spacing: 0.12em;
   color: var(--tx-3);
 }
+.film-bar-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.film-skip {
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx-2);
+  cursor: pointer;
+}
+.film-skip:active { color: var(--tx); }
 .film-track {
   height: 2px;
   margin-top: 9px;
@@ -1938,7 +1953,7 @@ body[data-mode='onboard'] #view {
   max-width: 520px;
   margin: auto;
   padding: 24px 0 24px;
-  animation: film-in 480ms var(--ease) both;
+  animation: film-in 220ms var(--ease) both;
 }
 @keyframes film-in {
   from { opacity: 0; transform: translateY(14px); }

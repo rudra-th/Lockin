@@ -12,7 +12,6 @@
 
 import { Router } from './router.js';
 import { closeSheet, isSheetOpen } from './ui.js';
-import { dismissAlarm } from './alarms.js';
 import { isNative, exitApp } from './native.js';
 
 const PARENT = {
@@ -21,11 +20,26 @@ const PARENT = {
   '/start': '/home',
 };
 
+/* Modules that own a full-screen surface (the beta alarm card today) register
+   a guard instead of being imported here. That keeps them out of the boot
+   graph: nothing that is switched off is ever parsed. Each guard returns a
+   truthy label when it handled the press, or false to pass it on. */
+const guards = new Set();
+
+/** Register a back handler. Returns a function that removes it again. */
+export function addBackGuard(fn) {
+  guards.add(fn);
+  return () => guards.delete(fn);
+}
+
 let bound = false;
 
 /** One press, one step. Exported so tests can drive it directly. */
 export function handleBack() {
-  if (dismissAlarm()) return 'alarm';
+  for (const guard of guards) {
+    const handled = guard();
+    if (handled) return handled;
+  }
   if (isSheetOpen()) { closeSheet(); return 'sheet'; }
 
   if (Router.depth > 0) { Router.back('/home'); return 'history'; }
