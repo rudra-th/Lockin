@@ -137,6 +137,8 @@ and Lockin says so plainly.
 
 `tests.html` runs the pure-logic asserts (task storage, session minutes, daily-target maths, goal history, the 20-second free stop, block-session length, nudge rules, the weekly summary, schedule occurrences, skip-aware alarms and alarm events) against your actual browser. `npm run check` covers the repository-level checks that do not need a browser; `npm run qa:extension` loads the packed extension in a real Chromium and checks the panel, popup, options and blocked page plus a live DNR redirect.
 
+`npm run design:check` drives a headless browser over the app at 390/320 and the landing page: the 12px type floor, 44px targets, no horizontal overflow, the walkthrough, the beta section, and the landing chart/hero/story. It starts the first browser it can (Chrome, Edge or Chromium; set `CHROME_PATH` or `EDGE_PATH` to choose one) and reports the last lines a browser printed when none starts, so a hosted runner failure is diagnosable. `--require-browser` turns a missing browser into a failure instead of a skip, and `DESIGN_CPU_THROTTLE=6` reproduces a slow CI runner locally.
+
 ## Structure
 
 ```
