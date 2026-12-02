@@ -16,7 +16,7 @@
 
 import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm, stat } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, openSync, closeSync, readFileSync } from 'node:fs';
 import { spawn, execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, extname, dirname } from 'node:path';
@@ -46,13 +46,24 @@ const MIME = {
 
 /* ---------- a tiny static server for app/ and site/ ---------- */
 
-function serve(root = APP) {
+/* `mounts` mirrors the deployed layout: the landing page lives at /, the app
+   at /app/. Without the /app/ mount the landing page's fonts (served from
+   /app/assets/fonts/) 404 and every measurement is taken on a fallback face. */
+function serve(root = APP, mounts = {}) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     let path = decodeURIComponent(url.pathname);
     if (path.endsWith('/')) path += 'index.html';
-    const file = join(root, path);
-    if (!file.startsWith(root)) {
+    let base = root;
+    for (const [prefix, dir] of Object.entries(mounts)) {
+      if (path.startsWith(prefix)) {
+        base = dir;
+        path = path.slice(prefix.length - 1);
+        break;
+      }
+    }
+    const file = join(base, path);
+    if (!file.startsWith(base)) {
       res.writeHead(403).end();
       return;
     }
@@ -77,7 +88,10 @@ function serve(root = APP) {
 
 /* ---------- browser discovery ---------- */
 
-function findBrowser() {
+/* Every plausible browser, in the order we would rather use them. Returning
+   the whole list lets the launcher fall back when the first one exists but
+   refuses to start (a snap stub shadowing Chrome, for instance). */
+function findBrowsers() {
   const candidates = [
     process.env.CHROME_PATH,
     process.env.EDGE_PATH,
@@ -91,18 +105,17 @@ function findBrowser() {
     '/usr/bin/chromium-browser',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ].filter(Boolean);
-  const found = candidates.find((p) => existsSync(p));
-  if (found) return found;
+  const found = candidates.filter((p) => existsSync(p));
   /* CI images usually put the browser on PATH but not where we guessed. */
   for (const name of ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'msedge']) {
     try {
       const out = execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], {
         stdio: ['ignore', 'pipe', 'ignore'],
       }).toString().trim().split(/\r?\n/)[0];
-      if (out && existsSync(out)) return out;
+      if (out && existsSync(out) && !found.includes(out)) found.push(out);
     } catch { /* not on PATH */ }
   }
-  return null;
+  return found;
 }
 
 /* ---------- a very small CDP client ---------- */
@@ -316,9 +329,56 @@ function browserArgs(profile) {
   ];
 }
 
+/* Launch one browser and wait for its DevTools port. Returns the browser and
+   a connected client, or the reason it did not come up — including the last
+   lines it printed, which is the only way to know why a hosted runner's
+   browser refuses to start. */
+async function startBrowser(exe, profile) {
+  const portFile = join(profile, 'DevToolsActivePort');
+  const logFile = join(profile, `browser-${Date.now()}.log`);
+  await rm(portFile, { force: true }).catch(() => {});
+  const log = openSync(logFile, 'a');
+  let logClosed = false;
+  const shut = () => {
+    if (logClosed) return;
+    logClosed = true;
+    try { closeSync(log); } catch { /* already closed */ }
+  };
+  const browser = spawn(exe, browserArgs(profile), {
+    stdio: ['ignore', log, log],
+    windowsHide: true,
+  });
+  let exited = null;
+  browser.on('exit', (code, signal) => { exited = signal || `code ${code}`; });
+
+  try {
+    /* A cold runner can take a while to unpack and start Chrome; 30s is
+       generous enough that a slow start is not reported as a broken setup. */
+    await waitFor(() => existsSync(portFile) || exited !== null, 'browser to start', 30000).catch(() => {});
+    if (!existsSync(portFile)) {
+      const said = readFileSync(logFile, 'utf8').trim().split(/\r?\n/).slice(-3).join(' | ');
+      shut();
+      try { browser.kill(); } catch { /* already gone */ }
+      return { error: `${exe} did not open a debugging port${exited ? ` (exited ${exited})` : ''}${said ? `: ${said.slice(0, 300)}` : ''}` };
+    }
+    const [debugPort, wsPath] = (await readFile(portFile, 'utf8')).trim().split('\n');
+    const cdp = new CDP(new WebSocket(`ws://127.0.0.1:${debugPort}${wsPath.trim()}`));
+    await new Promise((resolve, reject) => {
+      cdp.ws.addEventListener('open', resolve, { once: true });
+      cdp.ws.addEventListener('error', reject, { once: true });
+    });
+    shut();
+    return { browser, cdp };
+  } catch (error) {
+    shut();
+    try { browser.kill(); } catch { /* already gone */ }
+    return { error: `${exe}: ${error.message}` };
+  }
+}
+
 async function main() {
-  const exe = findBrowser();
-  if (!exe) {
+  const exes = findBrowsers();
+  if (!exes.length) {
     const message = 'design check skipped - no Chrome, Edge or Chromium found (set CHROME_PATH)';
     if (requireBrowser) {
       fail(message);
@@ -329,21 +389,28 @@ async function main() {
   }
 
   const { server, port } = await serve();
-  const profile = await mkdtemp(join(tmpdir(), 'lockin-design-'));
-  const browser = spawn(exe, browserArgs(profile), { stdio: 'ignore', windowsHide: true });
 
   let cdp;
+  let browser;
+  let profile = null;
   let siteServer = null;
-  try {
-    const portFile = join(profile, 'DevToolsActivePort');
-    await waitFor(() => existsSync(portFile), 'browser to start');
-    const [debugPort, wsPath] = (await readFile(portFile, 'utf8')).trim().split('\n');
-    cdp = new CDP(new WebSocket(`ws://127.0.0.1:${debugPort}${wsPath.trim()}`));
-    await new Promise((resolve, reject) => {
-      cdp.ws.addEventListener('open', resolve, { once: true });
-      cdp.ws.addEventListener('error', reject, { once: true });
-    });
+  const launchProblems = [];
+  /* A fresh profile per attempt: a browser that died on startup can leave a
+     SingletonLock behind, and the next one would refuse to use the directory. */
+  for (const exe of exes) {
+    const dir = await mkdtemp(join(tmpdir(), 'lockin-design-'));
+    const started = await startBrowser(exe, dir);
+    if (started.browser) { browser = started.browser; cdp = started.cdp; profile = dir; break; }
+    launchProblems.push(started.error);
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+  if (!browser) {
+    fail(`no browser would start - ${launchProblems.join('; ')}`);
+    await new Promise((resolve) => server.close(resolve));
+    return;
+  }
 
+  try {
     const open = async (contextId, reduce = true) => {
       const params = { url: 'about:blank' };
       if (contextId) params.browserContextId = contextId;
@@ -355,6 +422,12 @@ async function main() {
         await cdp.send('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
         }, sessionId);
+      }
+      /* DESIGN_CPU_THROTTLE=6 reproduces a slow CI runner locally, so a
+         timing assumption that only holds on a fast laptop shows up here. */
+      const throttle = Number(process.env.DESIGN_CPU_THROTTLE || 0);
+      if (throttle > 1) {
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle }, sessionId);
       }
       return { targetId, sessionId };
     };
@@ -540,7 +613,7 @@ async function main() {
     /* 4. The landing page: an honest demo chart, a headline that paints on
        frame one, and links that go where they say. Run without reduced motion,
        because this section is testing the motion itself. */
-    const site = await serve(join(ROOT, 'site'));
+    const site = await serve(join(ROOT, 'site'), { '/app/': APP });
     siteServer = site.server;
     const landing = await open(null, false);
     await metrics(landing.sessionId, 390);
@@ -551,7 +624,7 @@ async function main() {
     const landingAudit = await evaluate(landing.sessionId, `(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const MAX = 310 * 1.08;
-      const out = { bars: [], goal: null, headline: null, actions: null, badLinks: [], source: null, total: [], overlap: 0 };
+      const out = { bars: [], goal: null, headline: null, actions: null, steps: null, badLinks: [], source: null, total: [], overlap: 0 };
 
       for (const day of document.querySelectorAll('.cp-day')) {
         const label = (day.querySelector('b') || {}).textContent || '';
@@ -584,9 +657,32 @@ async function main() {
 
       const span = document.querySelector('.hero h1 .line > span');
       out.headline = span ? getComputedStyle(span).animationName : 'missing';
-      await sleep(420);
+
+      /* Assert the contract, not the clock: a 240ms rise on a 40ms delay is
+         inside 400ms on any machine, where reading the opacity at a fixed
+         moment only proves the runner was fast enough. getComputedStyle
+         reports durations in seconds ("0.24s"), so read them as ms. */
+      const num = (v) => Math.max(...String(v).split(',').map((x) => {
+        const n = parseFloat(x) || 0;
+        return /ms\\s*$/.test(x.trim()) ? n : n * 1000;
+      }));
       const acts = document.querySelector('.hero-actions');
-      out.actions = acts ? Number(getComputedStyle(acts).opacity) : null;
+      if (acts) {
+        const cs = getComputedStyle(acts);
+        const total = num(cs.animationDuration) + num(cs.animationDelay);
+        let shown = Number(cs.opacity);
+        for (let i = 0; i < 60 && shown < 0.99; i++) { await sleep(50); shown = Number(getComputedStyle(acts).opacity); }
+        out.actions = { ms: Math.round(total), opacity: shown };
+      }
+
+      /* The leaving step must finish before the entering one starts, or two
+         bodies of copy are legible at once. Compare the computed numbers
+         rather than sampling mid-transition. */
+      const active = document.querySelector('.step.is-active');
+      const idle = document.querySelector('.step:not(.is-active)');
+      out.steps = active && idle
+        ? { leave: num(getComputedStyle(idle).transitionDuration), enter: num(getComputedStyle(active).transitionDelay) }
+        : null;
 
       for (const a of document.querySelectorAll('a[href^="#"]')) {
         const href = a.getAttribute('href');
@@ -608,9 +704,12 @@ async function main() {
       if (story) {
         const steps = [...document.querySelectorAll('.step')];
         const top = story.getBoundingClientRect().top + scrollY;
-        for (let k = 0; k <= 16; k++) {
-          scrollTo(0, Math.max(0, top + (story.offsetHeight - innerHeight) * (k / 16)));
-          await sleep(45);
+        /* Read each position after the 300ms handover has settled: a step that
+           is still fading out is not "visible" to a reader, but a step that
+           stays legible at rest is. */
+        for (let k = 0; k <= 10; k++) {
+          scrollTo(0, Math.max(0, top + (story.offsetHeight - innerHeight) * (k / 10)));
+          await sleep(320);
           const on = steps.filter((s) => parseFloat(getComputedStyle(s).opacity) > 0.1).length;
           out.overlap = Math.max(out.overlap, on);
         }
@@ -636,8 +735,17 @@ async function main() {
     if (landingAudit.headline !== 'none') fail(`landing hero: headline still animates (${landingAudit.headline})`);
     else pass('landing hero: headline paints on frame one');
 
-    if (!(landingAudit.actions >= 0.9)) fail(`landing hero: actions at opacity ${landingAudit.actions} after 420ms`);
-    else pass('landing hero: actions visible within 420ms');
+    const acts = landingAudit.actions;
+    if (!acts || acts.ms > 400 || acts.opacity < 0.99) {
+      fail(`landing hero: actions ${acts ? `take ${acts.ms}ms and settle at opacity ${acts.opacity}` : 'are missing'}`);
+    } else {
+      pass(`landing hero: actions arrive in ${acts.ms}ms`);
+    }
+
+    const handover = landingAudit.steps;
+    if (!handover) fail('landing story: no active step to measure');
+    else if (handover.leave >= handover.enter) fail(`landing story: the leaving step (${handover.leave}ms) outlasts the incoming delay (${handover.enter}ms)`);
+    else pass(`landing story: leaves in ${handover.leave}ms, enters at ${handover.enter}ms`);
 
     if (landingAudit.badLinks.length) fail(`landing links: no target for ${landingAudit.badLinks.join(', ')}`);
     else pass('landing links: every in-page anchor resolves');
