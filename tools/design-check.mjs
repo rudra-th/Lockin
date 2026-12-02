@@ -434,17 +434,24 @@ async function main() {
       const style = await evaluate(main.sessionId, `(() => {
         const node = document.querySelector(${JSON.stringify(selector)});
         const cs = getComputedStyle(node);
-        return { width: parseFloat(cs.outlineWidth), color: cs.outlineColor };
+        return {
+          width: parseFloat(cs.outlineWidth),
+          color: cs.outlineColor,
+          offset: parseFloat(cs.outlineOffset),
+        };
       })()`);
       await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }, main.sessionId);
       return style;
     };
-    for (const selector of ['.tabbar button', '#view .btn-primary']) {
+    /* The tab bar insets its ring so the bar's edge cannot clip it; everything
+       else keeps the global 2px offset. */
+    const wantRing = { '.tabbar button': -3, '#view .btn-primary': 2 };
+    for (const [selector, offset] of Object.entries(wantRing)) {
       const style = await ringOf(selector);
-      if (!style || style.width < 2 || style.color !== 'rgb(198, 242, 78)') {
-        fail(`focus ring: ${selector} has ${style ? `${style.width}px ${style.color}` : 'no node'}`);
+      if (!style || style.width < 2 || style.color !== 'rgb(198, 242, 78)' || style.offset !== offset) {
+        fail(`focus ring: ${selector} has ${style ? `${style.width}px ${style.color} at ${style.offset}px` : 'no node'}, expected 2px lime at ${offset}px`);
       } else {
-        pass(`focus ring: ${selector} 2px lime`);
+        pass(`focus ring: ${selector} 2px lime at ${offset}px`);
       }
     }
 
