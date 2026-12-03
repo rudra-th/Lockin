@@ -144,6 +144,18 @@ that screen: **You → Beta features** turns plan alarms on and asks for exact
 alarms, and the screen-time and Android cards in You ask for the rest at the
 moment the feature is opened, each saying what stays off until it is granted.
 
+**Installing outside Play.** Play Protect scans a sideloaded APK before the
+installer runs and says it can take sensitive data. That warning is about the
+declared surface above — an accessibility service, usage access and the
+self-updater — and it cannot be removed while app blocking exists, because an
+accessibility service has to be declared in the manifest. Declaring it is not
+granting it: Usage access and the accessibility service are enabled separately,
+inside the app, and the updater only hands a signed APK to the system installer.
+Choose *More details*, then *Install anyway*; if that button is missing, turn
+off *Scan apps with Play Protect* in Play Store settings for the install and turn
+it back on afterwards. Published builds are signed with the same key, and the
+APK's SHA-256 is published in `downloads/site.json`.
+
 Per-app limits count foreground time only while that service is on, and the
 counters stay in device-local `SharedPreferences`. The kiosk is a separate
 opt-in from Focus: device owner is the only mode that can truly hold the
