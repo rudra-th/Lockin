@@ -3,13 +3,20 @@
 .taste-skill/
 .freebuff/
 .qa-ext/
+.opencode/
+.aider*
 
 ## internal working docs (not part of the public repo)
 /docs/superpowers/
+/docs/drafts/
+/docs/notes/
+/docs/roadmap-*.md
+/docs/store/*-issue.md
 
 ## editors / OS
 .vscode/
 .idea/
+*.iml
 Thumbs.db
 desktop.ini
 .DS_Store
@@ -18,12 +25,27 @@ desktop.ini
 __pycache__/
 *.pyc
 
+## temporary files
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+*~
+
 ## dependencies & build output
 node_modules/
 dist/
 build/
 .stage/
 coverage/
+.cache/
+.eslintcache
+*.tsbuildinfo
+playwright-report/
+test-results/
 *.log
 npm-debug.log*
 yarn-error.log*
