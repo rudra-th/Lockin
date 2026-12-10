@@ -196,6 +196,10 @@ export function showUpdateSheet(result) {
       notesList(manifest),
       el('p', { class: 'upd-meta' },
         (isNative && size ? `APK ${size} · ` : '') + 'Installs over this build — nothing is lost.'),
+      isNative
+        ? el('p', { class: 'upd-meta' },
+          'Android may warn that Lockin can take sensitive data. That is because it installs outside Play, not because of what it reads: tap More details, then Install anyway. If that button is missing, turn off Scan apps with Play Protect for this install, then turn it back on.')
+        : null,
       el('div', { class: 'btn-stack', style: 'margin-top:14px' },
         fromBrowser,
         isNative ? here : null,

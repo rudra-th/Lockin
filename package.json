@@ -1,6 +1,6 @@
 {
   "name": "lockin",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "A study-first focus app: recurring schedule blocks, alarms, wake-locked Study Mode and a daily target built from real minutes.",
@@ -10,6 +10,7 @@
     "precache": "node tools/precache.mjs",
     "cosmetics": "node tools/gen-cosmetics.mjs",
     "design:check": "node tools/design-check.mjs",
+    "store:shots": "node tools/store-shots.mjs",
     "test": "node tools/run-tests.mjs",
     "lint": "eslint .",
     "bump": "node tools/version.mjs",

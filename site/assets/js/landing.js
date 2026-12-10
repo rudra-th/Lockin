@@ -305,7 +305,7 @@ if (primary && secondary) {
     secondary.textContent = 'Open the browser trial instead';
     secondary.removeAttribute('download');
     if (lede) lede.textContent = 'The full instrument: app blocking, screen time and the strict kiosk. This is the build the browser cannot replace.';
-    if (note) note.textContent = 'Android may ask you to allow installs from this browser once. The APK is signed and installs directly.';
+    if (note) note.textContent = 'Android may ask you to allow installs from this browser once. The APK is signed and installs directly. Play Protect may then warn that the app can take sensitive data - that is what installing outside Play looks like, not what Lockin does with it. Tap More details, then Install anyway; if that button is missing, open Play Store, Play Protect, the settings gear, and turn off Scan apps with Play Protect for this install, then turn it back on.';
   } else if (os === 'ios') {
     primary.href = '/app/?trial=1';
     primary.textContent = 'Open the browser trial';

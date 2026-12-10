@@ -167,7 +167,6 @@ function ringNode() {
 }
 
 function heroCard() {
-  const goal = Store.goalToday();
   const suggested = Store.state.settings.pomo?.focus || 25;
   const ring = ringNode();
 

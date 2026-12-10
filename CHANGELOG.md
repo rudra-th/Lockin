@@ -3,6 +3,57 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 3.0.0 – 2026-12-11
+
+### A room, not a dashboard
+
+The app has a visual system instead of a set of screens. It is built on four
+looks — **Study**, **Warm**, **Nocturne** and **Momentum** — and six accents,
+chosen in Settings and carried across devices with the rest of your settings.
+Study is the default: paper-warm, an italic serif for the things you say to
+yourself, and one frosted surface per screen instead of a stack of cards.
+
+### Home
+
+Home is now a greeting, a ring and what is next. The date sits small above an
+italic line, the daily target lives inside a single frosted hero with a hairline
+progress ring, and the block after this one, the week strip and everything you
+already finished today sit underneath it, in that order. The number is the same
+number; it no longer shares the screen with four other panels.
+
+### Focus
+
+Focus keeps the timer and the subject in balance instead of stacking them: the
+start action stays pinned within thumb reach, and a compact pass at 320×568
+drops the decoration rather than the controls.
+
+### Settings
+
+Settings is grouped hairline panels. Each look has a live preview and an accent
+dot, the theme is a three-way segment again, and the Android permission notes
+collapse to one line each. Nothing gained a step.
+
+### A dock that floats
+
+The tab bar is a floating, icon-only pill that keeps the safe-area spacing, the
+tab dots and the `data-nav` contract every view already relied on. It sits over
+the content rather than in a band at the bottom, so a long list ends under the
+thumb instead of above a gap.
+
+### App names get a mark
+
+The browser build drew a letter badge for every app because only Android has
+launcher icons. Fifteen common apps now ship brand tiles as local SVG data URLs,
+so the trial, Screen time, the blocking sheet, the top-app tile and the
+walkthrough read as the app itself. Anything unknown keeps the letter badge, and
+a real launcher icon still wins when there is one.
+
+### Fixed
+
+- Share cards follow the active look instead of the old fixed palette.
+- The focus ring keeps its inset at 200% text, and the design floors now cover
+  320–390 px for every new surface.
+
 ## 2.3.0 – 2026-12-02
 
 ### Plan alarms move to beta
