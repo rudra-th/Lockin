@@ -155,7 +155,7 @@ export const SCALAR_NAMES = ['profile'];
    merged one last-write-wins each. `strictMode`/`lastMode`/`lastMin` and
    `pairCode` are written at runtime, so they are not in SETTINGS_DEFAULTS. */
 export const SETTINGS_KEYS = {
-  ui: ['theme', 'screenExclude'],
+  ui: ['theme', 'look', 'accent', 'screenExclude'],
   focus: [
     'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
     'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'betaAlarms', 'pomo', 'kiosk',

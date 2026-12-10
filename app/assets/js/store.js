@@ -37,6 +37,8 @@ const SELF_PACKAGES = new Set(['com.lockin.app']);
    slice would quietly stop travelling between devices. */
 export const SETTINGS_DEFAULTS = {
   theme: 'dark',
+  look: 'study',
+  accent: 'lime',
   wakelock: true,
   notifs: false,
   goalMin: DEFAULT_GOAL_MIN,

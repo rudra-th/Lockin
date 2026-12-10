@@ -52,14 +52,24 @@ if (isTrial) mountTrialBar();
 
 /* ---------- theme ---------- */
 
+const LOOKS = new Set(['study', 'warm', 'nocturne', 'momentum']);
+const ACCENTS = new Set(['lime', 'brass', 'violet', 'amber', 'cyan', 'rose']);
+const CANVAS = { study: '#08090b', warm: '#121311', nocturne: '#08090b', momentum: '#060907' };
+
 function applyTheme() {
-  const pref = Store.state.settings.theme || 'dark';
+  const s = Store.state.settings;
+  const pref = s.theme || 'dark';
   const dim = pref === 'dim'
     || (pref === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dim ? 'dim' : 'dark';
-  document.documentElement.style.colorScheme = 'dark';
-  document.documentElement.style.background = dim ? '#121311' : '#07080a';
-  const color = dim ? '#121311' : '#07080a';
+  const look = LOOKS.has(s.look) ? s.look : 'study';
+  const accent = ACCENTS.has(s.accent) ? s.accent : 'lime';
+  const root = document.documentElement;
+  root.dataset.theme = dim ? 'dim' : 'dark';
+  root.dataset.look = look;
+  root.dataset.accent = accent;
+  root.style.colorScheme = 'dark';
+  const color = dim ? '#121311' : CANVAS[look] || CANVAS.study;
+  root.style.background = color;
   $$('meta[name="theme-color"]').forEach((m) => { m.content = color; });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

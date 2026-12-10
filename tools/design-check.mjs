@@ -494,7 +494,10 @@ async function main() {
       return out;
     })()`);
     if (type.width !== 390) fail(`type probe: viewport is ${type.width}px, expected 390px`);
-    const wantType = { label: 12, tab: 12, hero: 58, title: 28 };
+    /* The 3.0 study look: 12px eyebrows, a 50px Fraunces figure and a 30px
+       greeting. Exact values, because these four are where a missing token
+       silently falls back to 16px. */
+    const wantType = { label: 12, tab: 12, hero: 50, title: 30 };
     for (const [name, size] of Object.entries(wantType)) {
       if (type[name] !== size) fail(`type probe: ${name} computes ${type[name]}px, expected ${size}px`);
       else pass(`type probe: ${name} ${size}px`);
@@ -521,12 +524,14 @@ async function main() {
       await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }, main.sessionId);
       return style;
     };
-    /* The tab bar insets its ring so the bar's edge cannot clip it; everything
-       else keeps the global 2px offset. */
-    const wantRing = { '.tabbar button': -3, '#view .btn-primary': 2 };
+    /* The dock insets its ring so the floating pill's edge cannot clip it;
+       everything else keeps the global 2px offset. The accent is the 3.0
+       factory lime. */
+    const wantRing = { '.tabbar button': -4, '#view .btn-primary': 2 };
+    const wantRingColor = 'rgb(200, 247, 90)';
     for (const [selector, offset] of Object.entries(wantRing)) {
       const style = await ringOf(selector);
-      if (!style || style.width < 2 || style.color !== 'rgb(198, 242, 78)' || style.offset !== offset) {
+      if (!style || style.width < 2 || style.color !== wantRingColor || style.offset !== offset) {
         fail(`focus ring: ${selector} has ${style ? `${style.width}px ${style.color} at ${style.offset}px` : 'no node'}, expected 2px lime at ${offset}px`);
       } else {
         pass(`focus ring: ${selector} 2px lime at ${offset}px`);

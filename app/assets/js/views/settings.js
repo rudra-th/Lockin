@@ -657,26 +657,90 @@ function keepInstalledCard() {
   );
 }
 
+const LOOKS = [
+  { id: 'study', name: 'Study', desc: 'Fraunces, black glass. The default.' },
+  { id: 'warm', name: 'Warm', desc: 'Brass light, warm charcoal.' },
+  { id: 'nocturne', name: 'Nocturne', desc: 'Inter and mono, tighter radii.' },
+  { id: 'momentum', name: 'Momentum', desc: 'A big ring, pill controls, more glow.' },
+];
+const ACCENTS = ['lime', 'brass', 'violet', 'amber', 'cyan', 'rose'];
+
+const checkIcon = () => el('svg', { viewBox: '0 0 12 12', 'aria-hidden': 'true' },
+  el('path', { d: 'M2.5 6.2 5 8.7l4.5-5' }));
+
 function lookCard(opts = {}) {
   const s = Store.state.settings;
   const theme = s.theme || 'dark';
+  const currentLook = LOOKS.some((l) => l.id === s.look) ? s.look : 'study';
+  const currentAccent = ACCENTS.includes(s.accent) ? s.accent : 'lime';
+
+  const lookGrid = el('div', { class: 'look-grid', role: 'group', 'aria-label': 'Look' },
+    LOOKS.map((look) => el('button', {
+      class: 'look-opt', type: 'button',
+      dataset: { lookPick: look.id },
+      'aria-pressed': String(currentLook === look.id),
+      onclick: () => {
+        Store.set((st) => { st.settings.look = look.id; });
+        syncLooks();
+      },
+    },
+      el('span', { class: 'look-thumb', dataset: { preview: look.id }, 'aria-hidden': 'true' }),
+      el('span', { class: 'look-copy' },
+        el('b', {}, look.name),
+        el('span', {}, look.desc),
+      ),
+      look.id === 'study' ? el('span', { class: 'look-tag' }, 'Default') : null,
+    )),
+  );
+
+  const accentRow = el('div', { class: 'accent-row', role: 'group', 'aria-label': 'Accent' },
+    ACCENTS.map((accent) => el('button', {
+      class: 'accent-dot', type: 'button',
+      dataset: { pick: accent, accentPick: accent },
+      'aria-label': accent.charAt(0).toUpperCase() + accent.slice(1),
+      'aria-pressed': String(currentAccent === accent),
+      onclick: () => {
+        Store.set((st) => { st.settings.accent = accent; });
+        syncLooks();
+      },
+    }, checkIcon())),
+  );
+
   const seg = el('div', { class: 'segmented' },
     ['system', 'dark', 'dim'].map((t) => el('button', {
       class: 'seg-btn', dataset: { theme: t },
       'aria-pressed': String(theme === t),
-      onclick: () => { Store.set((st) => { st.settings.theme = t; }); sync(); },
-    }, t)));
-  function sync() {
-    const now = Store.state.settings.theme || 'dark';
+      onclick: () => { Store.set((st) => { st.settings.theme = t; }); syncLooks(); },
+    }, t.charAt(0).toUpperCase() + t.slice(1))));
+
+  function syncLooks() {
+    const now = Store.state.settings;
+    const look = LOOKS.some((l) => l.id === now.look) ? now.look : 'study';
+    const accent = ACCENTS.includes(now.accent) ? now.accent : 'lime';
+    const th = now.theme || 'dark';
+    lookGrid.querySelectorAll('[data-look-pick]').forEach((c) => {
+      c.setAttribute('aria-pressed', String(c.dataset.lookPick === look));
+    });
+    accentRow.querySelectorAll('[data-accent-pick]').forEach((c) => {
+      c.setAttribute('aria-pressed', String(c.dataset.accentPick === accent));
+    });
     seg.querySelectorAll('[data-theme]').forEach((c) => {
-      c.setAttribute('aria-pressed', String(c.dataset.theme === now));
+      c.setAttribute('aria-pressed', String(c.dataset.theme === th));
     });
     slideThumb(seg);
   }
+
   slideThumb(seg);
-  return el('div', { class: 'card' },
+
+  return el('div', { class: 'card appearance-card' },
     opts.head !== false ? el('h2', {}, 'Appearance') : null,
-    setrow('Theme', null, seg),
+    lookGrid,
+    el('div', { class: 'appear-preview' },
+      el('p', { class: 'accent-label' }, 'Accent'),
+      accentRow,
+      el('p', { class: 'accent-note' }, 'Six accents. Lime stays the factory default.'),
+      setrow('Canvas', null, seg),
+    ),
   );
 }
 
@@ -1164,14 +1228,25 @@ function menuRow(meta, target) {
 }
 
 function hub() {
-  const rows = SECTIONS.map((meta) => menuRow(meta, `/settings?section=${meta.id}`));
+  const pick = (id) => SECTIONS.find((meta) => meta.id === id);
+  /* Three groups, not seven identical cards: the room, the handset, the
+     record. Each row still routes to the same section screen. */
+  const groups = [
+    { label: 'This room', ids: ['appearance', 'focus'] },
+    { label: 'The handset', ids: ['android'] },
+    { label: 'The record', ids: ['account', 'data', 'beta', 'about'] },
+  ].map((group) => el('section', { class: 'you-group' },
+    el('h2', { class: 'you-label' }, group.label),
+    el('div', { class: 'menu menu-group' },
+      group.ids.map((id) => menuRow(pick(id), `/settings?section=${id}`))),
+  ));
 
   return el('section', { class: 'view-anim' },
     el('header', { class: 'app-head' },
       el('div', { class: 'grow' }, el('h1', {}, 'You')),
     ),
     profileRow(),
-    el('div', { class: 'menu' }, rows),
+    groups,
   );
 }
 

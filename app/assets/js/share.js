@@ -28,11 +28,11 @@ const WEEK_W = 1080;
 const WEEK_H = 1350;
 const PAD = 84;
 
-const LIME = '#c6f24e';
-const BG = '#08090c';
-const TX = '#eef0e6';
-const MUTED = '#a7ac9e';
-const DIM = '#7f857a';
+const LIME = '#c8f75a';
+const BG = '#08090b';
+const TX = '#f2f6ef';
+const MUTED = '#9aa39a';
+const DIM = '#7c857d';
 
 const SERIF = 'Fraunces, Georgia, serif';
 const SANS = 'Inter, system-ui, sans-serif';
