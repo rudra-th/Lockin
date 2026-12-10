@@ -22,6 +22,7 @@ import {
   expectedYear, formatExamMonth,
 } from '../exams.js';
 import { normalizeStudy } from '../../../shared/core/study.js';
+import { brandIcon } from '../app-icons.js';
 import { distractionSections } from '../distractions.js';
 import { searchApps } from '../appsearch.js';
 
@@ -169,7 +170,7 @@ function readout(main, sub) {
 }
 
 function appTile(app) {
-  const icon = state.icons[app.package];
+  const icon = state.icons[app.package] || brandIcon(app.package, app.label);
   if (icon) {
     return el('span', { class: 'film-app-icon' },
       el('img', { src: icon, alt: '', loading: 'lazy' }));

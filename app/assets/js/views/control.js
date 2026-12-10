@@ -15,6 +15,7 @@ import {
   requestWidgetPin, screenWidgets, setScreenWidgetStyle, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
+import { brandIcon } from '../app-icons.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
 import { haptic, slideThumb } from '../motion.js';
 import { searchApps } from '../appsearch.js';
@@ -48,6 +49,20 @@ function appLabel(pkg) {
   if (found) return found.label;
   const tail = String(pkg).split('.').filter(Boolean).pop() || String(pkg);
   return tail.charAt(0).toUpperCase() + tail.slice(1);
+}
+
+/* A bundled mark, so the web build and a missing launcher icon still read as
+   the app rather than a letter. */
+function appBadge(pkg, label) {
+  const name = label || appLabel(pkg);
+  const url = brandIcon(pkg, name);
+  return el('span', {
+    class: `app-badge${url ? ' has-icon' : ''}`,
+    style: `--h:${appHue(name)}`,
+    'aria-hidden': 'true',
+  }, url
+    ? el('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' })
+    : name.charAt(0).toUpperCase());
 }
 
 async function loadApps() {
@@ -505,6 +520,7 @@ function blockingCard(opts = {}) {
               class: 'app-row is-protected', title: app.package,
             },
               el('span', { class: 'app-check' }, svg('lock', 12)),
+              appBadge(app.package, app.label),
               el('span', { class: 'app-name' }, app.label),
               el('span', { class: 'app-keep' }, 'Never blocked')));
             return;
@@ -518,6 +534,7 @@ function blockingCard(opts = {}) {
             ...(first ? { style: `--i:${Math.min(i, 14)}` } : {}),
           },
             el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
+            appBadge(app.package, app.label),
             el('span', { class: 'app-name' }, app.label));
 
           row.onclick = () => {
@@ -581,7 +598,7 @@ function blockingCard(opts = {}) {
         type: 'button', title: pkg,
         'aria-label': `Stop blocking ${label}`,
         onclick: () => togglePackage(pkg),
-      }, el('span', {}, label), svg('x', 11)));
+      }, appBadge(pkg, label), el('span', {}, label), svg('x', 11)));
     }
     shown = next;
   }
@@ -719,7 +736,9 @@ function limitsCard(opts = {}) {
     const cap = el('span', { class: 'ctl-limit-cap' });
     const val = el('span', { class: 'ctl-limit-val' });
     const node = el('div', { class: 'ctl-limit' },
-      el('div', { class: 'ctl-limit-top' }, name, time),
+      el('div', { class: 'ctl-limit-top' },
+        el('span', { class: 'ctl-limit-name' }, appBadge(pkg), name),
+        time),
       bar,
       el('div', { class: 'ctl-limit-controls' },
         cap,
@@ -778,6 +797,7 @@ function limitsCard(opts = {}) {
             ...(first ? { style: `--i:${Math.min(i, 14)}` } : {}),
           },
             el('span', { class: 'app-check' }, limit ? svg('check', 13) : ''),
+            appBadge(app.package, app.label),
             el('span', { class: 'app-name' }, app.label),
             el('span', { class: 'app-limit-tag' }, limit ? fmtMin(limit) : ''));
           row.onclick = () => {
@@ -1071,6 +1091,7 @@ function strictCard(opts = {}) {
             },
           },
             el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
+            appBadge(app.package, app.label),
             el('span', { class: 'app-name' }, app.label)));
         }
         first = false;
@@ -1222,7 +1243,7 @@ function widgetCard(opts = {}) {
 
   function iconNode(app) {
     const label = String(app.label || app.package || 'App');
-    const url = app.package ? icons[app.package] : '';
+    const url = (app.package ? icons[app.package] : '') || brandIcon(app.package, label);
     if (url) {
       return el('span', { class: 'wp-icon' },
         el('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }));

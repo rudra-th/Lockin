@@ -18,6 +18,7 @@ import {
   blockingStatus, saveBlocking, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
+import { brandIcon } from '../app-icons.js';
 import { fmtDur, appHue, recentDays } from '../usage-format.js';
 import { slideThumb, haptic } from '../motion.js';
 
@@ -27,7 +28,7 @@ const iconIndex = new Map();
 
 function badge(pkg, label) {
   const name = label || appLabel(pkg);
-  const url = pkg ? iconIndex.get(String(pkg)) : '';
+  const url = (pkg ? iconIndex.get(String(pkg)) : '') || brandIcon(pkg, name);
   return el('span', {
     class: `app-badge${url ? ' has-icon' : ''}`,
     style: `--h:${appHue(name)}`,
@@ -60,9 +61,11 @@ function appLabel(pkg) {
   return tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
-function tile(label, value, caption) {
+function tile(label, value, caption, app = null) {
   return el('div', { class: 'tile' },
-    el('div', { class: 'tlabel' }, label),
+    el('div', { class: `tlabel${app ? ' has-app' : ''}` },
+      app ? badge(app.package, app.label) : null,
+      label),
     el('div', { class: 'tvalue' }, value),
     caption ? el('div', { class: 'tcaption' }, caption) : null);
 }
@@ -235,6 +238,7 @@ function mount(host) {
           ...(first ? { style: `--i:${Math.min(i, 14)}` } : {}),
         },
           el('span', { class: 'app-check' }, on ? svg('check', 13) : ''),
+          badge(app.package, app.label),
           el('span', { class: 'app-name' }, app.label));
         row.onclick = () => {
           if (draft.has(app.package)) draft.delete(app.package);
@@ -606,7 +610,7 @@ function mount(host) {
       tile('Daily average', chartAverage ? fmtDur(chartAverage) : '—'),
       tile('Biggest day', biggest.ms ? fmtDur(biggest.ms) : '—', biggest.ms ? dayName(biggest.day) : ''),
       tile('Top app', topToday ? (topToday.label || appLabel(topToday.package)) : '—',
-        topToday ? fmtDur(topToday.ms) : ''));
+        topToday ? fmtDur(topToday.ms) : '', topToday || null));
 
     const shownCount = selectedApps.length;
     const note = !shownCount

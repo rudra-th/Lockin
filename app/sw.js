@@ -42,6 +42,7 @@ const PRECACHE = [
   './shared/core/update.js',
   './shared/core/week.js',
   './assets/js/account.js',
+  './assets/js/app-icons.js',
   './assets/js/app.js',
   './assets/js/appsearch.js',
   './assets/js/back.js',

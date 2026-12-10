@@ -597,11 +597,65 @@ a.btn { text-decoration: none; }
 
 .day-col span { font-size: 12px; }
 
+/* A pill radius on the 2×2 data strip clips the corner text; keep it a card. */
+:root[data-look='momentum'] .tilestrip { border-radius: var(--r-card-sm); }
+
 .tile .tvalue,
 .tvalue {
   font-family: var(--font-figure);
   letter-spacing: var(--figure-tracking);
   word-spacing: 0.06em;
+}
+
+/* A named app in a tile keeps its mark beside the label, leaving the value
+   line whole at 320px. */
+.tile .tlabel.has-app { display: flex; align-items: center; gap: 6px; height: 12px; }
+.tlabel.has-app .app-badge {
+  flex: none;
+  position: relative;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  margin-block: -3px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* App marks wherever an app is named: pickers, chips and limit cards. */
+.app-row .app-badge {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.app-pick-chip .app-badge {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.ctl-limit-top { align-items: center; }
+.ctl-limit-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ctl-limit-name .app-badge {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.ctl-limit-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .detail-hero .phone-total b { font-size: clamp(44px, 13vw, 54px); }

@@ -79,6 +79,7 @@ import {
 } from '../../shared/core/space-sync.js';
 import { sha256Hex } from './pairing.js';
 import { normalizeAppText, searchApps } from './appsearch.js';
+import { brandIcon, BRAND_KEYS } from './app-icons.js';
 import {
   mins, secs, countdown, left, ago, truncateHost, plural, daySplit, percent,
 } from '../../../extension/ui/format.js';
@@ -1193,6 +1194,35 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(searchApps(apps, '   ').length, 3);
     eq(searchApps(apps, '', 2).length, 2);
     eq(searchApps(null, 'x').length, 0);
+  });
+
+  group('App marks');
+  test('a known package or label returns a bundled mark', () => {
+    for (const pkg of ['com.google.android.youtube', 'com.instagram.android', 'com.android.chrome']) {
+      if (!brandIcon(pkg).startsWith('data:image/svg+xml')) throw new Error(`no mark for ${pkg}`);
+    }
+    for (const label of ['YouTube', 'Instagram', 'WhatsApp', 'Chrome', 'Spotify']) {
+      if (!brandIcon('', label).startsWith('data:image/svg+xml')) throw new Error(`no mark for ${label}`);
+    }
+  });
+  test('labels are folded before lookup', () => {
+    eq(brandIcon('', '  PRIME   video '), brandIcon('', 'Prime Video'));
+    eq(brandIcon('', 'YouTube®'), brandIcon('', 'YouTube'));
+  });
+  test('the package wins over a stale label', () => {
+    eq(brandIcon('com.google.android.youtube', 'Instagram'), brandIcon('', 'YouTube'));
+  });
+  test('an unknown app keeps the letter fallback', () => {
+    eq(brandIcon('com.example.notes', 'Notes'), '');
+    eq(brandIcon('', ''), '');
+  });
+  test('every bundled mark decodes to an svg', () => {
+    for (const key of BRAND_KEYS) {
+      const url = brandIcon('', key.replace('primevideo', 'prime video'));
+      if (!url.startsWith('data:image/svg+xml;charset=utf-8,')) throw new Error(`bad url for ${key}`);
+      const decoded = decodeURIComponent(url.split(',').slice(1).join(','));
+      if (!decoded.startsWith('<svg') || !decoded.endsWith('</svg>')) throw new Error(`bad svg for ${key}`);
+    }
   });
 
   group('Sync merge math');
