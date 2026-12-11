@@ -34,6 +34,12 @@ jobs:
 
       - run: npm run pack:extension
 
+      - name: Release notes from the changelog
+        id: notes
+        run: |
+          node tools/release-notes.mjs
+          echo "name=$(cat dist/release-name.txt)" >> "$GITHUB_OUTPUT"
+
       - name: Zip the extension
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -91,8 +97,9 @@ jobs:
       - name: Create the GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ steps.notes.outputs.name }}
+          body_path: dist/release-notes.md
           files: |
             dist/lockin-extension-v*.zip
             dist/lockin-*-release.apk
           fail_on_unmatched_files: true
-          generate_release_notes: true

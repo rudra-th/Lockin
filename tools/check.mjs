@@ -8,6 +8,7 @@ import { join, relative, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { versionCodeOf } from './version-code.mjs';
+import { releaseSection } from './release-notes.mjs';
 import { TOKENS, block, tokensCss } from './tokens.mjs';
 import { cosmeticFiles, studyFiles } from './cosmetics.mjs';
 import { buildBlock, START as PRECACHE_START, END as PRECACHE_END } from './precache.mjs';
@@ -323,6 +324,20 @@ try {
   else pass(`version ${pkg.version} agrees across package.json, lock, sw.js, index.html, build.gradle and extension manifest (versionCode ${gradleCode})`);
 } catch (err) {
   fail(`version check failed: ${err.message}`);
+}
+
+/* ---------- the changelog has a section for this version ---------- */
+
+try {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
+  if (releaseSection(pkg.version, changelog)) {
+    pass(`CHANGELOG.md has a ${pkg.version} section for the release`);
+  } else {
+    fail(`CHANGELOG.md has no ## ${pkg.version} section`);
+  }
+} catch (err) {
+  fail(`changelog check failed: ${err.message}`);
 }
 
 /* ---------- no stale Plan view references ---------- */
