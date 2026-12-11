@@ -11,6 +11,7 @@
     "cosmetics": "node tools/gen-cosmetics.mjs",
     "design:check": "node tools/design-check.mjs",
     "store:shots": "node tools/store-shots.mjs",
+    "store:issue": "node tools/orion-issue.mjs",
     "test": "node tools/run-tests.mjs",
     "lint": "eslint .",
     "bump": "node tools/version.mjs",
