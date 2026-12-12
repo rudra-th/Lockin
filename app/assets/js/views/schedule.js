@@ -1,351 +1,955 @@
-/* Lockin - Plan: recurring blocks, alarms, and the day's tasks.
-   A block is a local-time range plus days of the week. The alarm engine
-   lives in beta/alarms.js and reads the same store. The screen has one Add, one
-   empty state, and one list: today's occurrences or the repeating template. */
+/* Lockin — Plan: one day at a time.
+   A block is a local-time range plus either days of the week or a single
+   date. The page shows the selected day as a timeline of block rows and gap
+   rows; editing happens in one sheet. Weekly blocks are the template and live
+   behind the Weekly plan sheet. Alerts, blocking and the bedtime nudge read
+   the same store; `alarm-engine.js` owns ringing while the app is alive. */
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
+import { isTrial } from '../trial.js';
 import {
-  el, todayKey, addDays, prettyDate, fmtMin, dateKey,
-  spanMin, spanLabel, daysLabel, occurrencesOn, nextOccurrence, parseHM,
-  DAYS, WEEKDAYS,
+  el, todayKey, addDays, fmtMin, dateKey, parseKey, clockLabel,
+  spanMin, daysLabel, dayBlocks, plannedMinutes, kindMinutes,
+  parseHM, toHM, DAYS, LOCKS,
+  startOfWeek, weekDates, copyDayBlocks, repeatDayBlocks,
 } from '../util.js';
 import { svg } from '../icons.js';
 import { taskList } from '../tasks.js';
-import { openSheet, hint } from '../ui.js';
-import { toggle, stepper, setrow } from '../controls.js';
+import { openSheet, hint, isSheetOpen } from '../ui.js';
+import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
+import { ensureNotifyPermission } from '../nudge.js';
+import { isNative, nativeStatus } from '../native.js';
 
 export function initSchedule(router) {
   router.register('/schedule', { mount, unmount });
-  /* old bookmarks and the old tab still land somewhere sensible */
-  router.register('/plan', { mount: () => Router.go('/schedule'), unmount: null });
+  /* Old bookmarks and links land on the plan. */
+  router.register('/plan', { mount: () => { Router.go('/schedule'); }, unmount: null });
 }
 
-/* ---------- small time helpers ---------- */
+/* ---------- names, labels, state ---------- */
 
-const pad = (n) => String(n).padStart(2, '0');
-const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const WEEK_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEK_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/* The plan week is Monday-first; `days` stays Sunday-first for old data. */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const STRIP_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-function sameDay(a, b) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const KIND_META = [
+  ['study', 'Study', 'book'],
+  ['sleep', 'Sleep', 'moon'],
+  ['rest', 'Rest', 'cup'],
+  ['other', 'Other', 'dot'],
+];
+
+const KIND_LABEL = { study: 'Study', sleep: 'Sleep', rest: 'Rest', other: 'Other' };
+const lockLabel = (lock) => (lock === 'apps' ? 'apps' : lock === 'phone' ? 'phone' : '');
+
+let hostEl = null;
+let ticker = 0;
+let selected = todayKey();
+let lastToday = todayKey();
+let animateDay = false;
+let nativeInfo = null;
+let pendingFocus = '';
+let paintQueued = false;
+let offerTimer = 0;
+
+const monthShort = (d) => d.toLocaleDateString(undefined, { month: 'short' });
+const monthLong = (d) => d.toLocaleDateString(undefined, { month: 'long' });
+
+/** "Thu 12 Nov" — the day header, and the subject of every sheet. */
+function dayTitle(key) {
+  const d = parseKey(key);
+  return `${WEEK_SHORT[d.getDay()]} ${d.getDate()} ${monthShort(d)}`;
 }
 
-/* A dismissed occurrence stays on the calendar but stops being "next". */
-function nextBlock(schedules, now) {
-  return nextOccurrence(schedules, now,
-    (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)));
+function weekRange(start) {
+  const a = start;
+  const b = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  if (a.getMonth() === b.getMonth()) {
+    return `${a.getDate()} – ${b.getDate()} ${monthShort(a)}`;
+  }
+  return `${a.getDate()} ${monthShort(a)} – ${b.getDate()} ${monthShort(b)}`;
 }
 
-function untilText(next, now) {
-  const ms = next.ongoing ? next.end - now : next.start - now;
-  const mins = Math.max(0, Math.ceil(ms / 60000));
-  if (mins <= 1) return next.ongoing ? 'ends now' : 'starts now';
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  const body = h ? (m ? `${h}h ${pad(m)}m` : `${h}h`) : `${m} min`;
-  return next.ongoing ? `ends in ${body}` : `in ${body}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function pastDay(key) {
+  return key < todayKey();
 }
 
-function shortUntil(ms) {
-  const mins = Math.max(1, Math.ceil(ms / 60000));
-  if (mins < 60) return `${mins}m`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m ? `${h}h ${pad(m)}m` : `${h}h`;
+function skipsNow() {
+  return Store.skipCheck();
 }
 
-/* ---------- the day ring ---------- */
-
-const RING = { size: 220, cx: 110, cy: 110, r: 84 };
-
-function polar(frac, r = RING.r) {
-  const a = frac * Math.PI * 2 - Math.PI / 2;
-  return [RING.cx + r * Math.cos(a), RING.cy + r * Math.sin(a)];
+/* A weekly occurrence hidden because a day block on this date replaces it is
+   not a skip: showing both would be two rows for one block. An explicitly
+   skipped occurrence stays, dimmed, so it can be brought back. */
+function dayView(key) {
+  const all = dayBlocks(Store.schedules(), parseKey(key));
+  const replaced = new Set(all
+    .filter((o) => o.schedule.date && o.schedule.replaces)
+    .map((o) => o.schedule.replaces));
+  const rows = all.filter((o) => Boolean(o.schedule.date) || !replaced.has(o.schedule.id));
+  const counted = rows.filter((o) => !Store.isBlockSkipped(o.schedule.id, key));
+  return { rows, counted };
 }
 
-function arcPath(f0, f1) {
-  const span = Math.max(0.0001, Math.min(0.9999, f1 - f0));
-  const [x0, y0] = polar(f0);
-  const [x1, y1] = polar(f0 + span);
-  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${RING.r} ${RING.r} 0 ${span > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+/** Every row the timeline shows, including a skipped occurrence. */
+function occurrencesFor(key) {
+  return dayView(key).rows;
 }
 
-function fracOf(date) {
-  const mins = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
-  return mins / 1440;
+/** Only what still counts: no skipped occurrence. */
+function plannedFor(key) {
+  return dayView(key).counted;
 }
 
-function dayRing(occs, now, next) {
-  const graph = el('svg', {
-    class: 'dayring', viewBox: `0 0 ${RING.size} ${RING.size}`,
-    'aria-hidden': 'true', focusable: 'false',
-  });
+/* ---------- deep links and selection ---------- */
 
-  graph.append(el('circle', { cx: RING.cx, cy: RING.cy, r: RING.r, class: 'dr-track' }));
+function dayFromParam(value) {
+  if (!value) return null;
+  if (value === 'today') return todayKey();
+  if (value === 'tomorrow') return addDays(todayKey(), 1);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  return dateKey(parseKey(value)) === value ? value : null;
+}
+
+function rememberSelection() {
+  try {
+    history.replaceState(null, '', `#/schedule?day=${selected}`);
+  } catch (_) { /* a locked-down WebView may refuse; the page still works */ }
+}
+
+function selectDay(key) {
+  if (key === selected) return;
+  selected = key;
+  animateDay = true;
+  rememberSelection();
+  paint();
+  const status = document.getElementById('a11y-status');
+  if (status) {
+    const n = occurrencesFor(key).length;
+    status.textContent = `${WEEK_LONG[parseKey(key).getDay()]} ${parseKey(key).getDate()}, ${n ? plural(n, 'block') : 'empty'}`;
+  }
+}
+
+/* ---------- the page ---------- */
+
+function header(hasAny) {
+  return el('header', { class: 'app-head' },
+    el('div', { class: 'grow' }, el('h1', {}, 'Plan')),
+    hasAny ? el('button', {
+      class: 'iconbtn', type: 'button', 'aria-label': 'Add a block', title: 'Add a block',
+      dataset: { planAdd: '' },
+      innerHTML: svg('plus', 18),
+      onclick: () => openEditor(),
+    }) : null,
+  );
+}
+
+function weekStrip() {
+  const start = startOfWeek(parseKey(selected));
+  const days = weekDates(start);
+  const isThisWeek = dateKey(start) === dateKey(startOfWeek());
+
+  const rangeLabel = isThisWeek
+    ? el('span', { class: 'plan-range' }, weekRange(start))
+    : el('button', {
+      class: 'plan-range plan-range-today', type: 'button',
+      onclick: () => selectDay(todayKey()),
+    }, 'Today');
+
+  const strip = el('div', { class: 'plan-strip', role: 'group', 'aria-label': 'Week' },
+    days.map((d, i) => {
+      const key = dateKey(d);
+      const isSelected = key === selected;
+      const count = plannedFor(key).length;
+      return el('button', {
+        class: `plan-day${isSelected ? ' is-selected' : ''}${key === todayKey() ? ' is-today' : ''}`,
+        type: 'button',
+        'aria-pressed': String(isSelected),
+        'aria-label': `${WEEK_LONG[d.getDay()]} ${d.getDate()} ${monthLong(d)}, ${count ? plural(count, 'block') : 'empty'}${isSelected ? ', selected' : ''}`,
+        onclick: () => selectDay(key),
+      },
+        el('span', { class: 'plan-day-letter', 'aria-hidden': 'true' }, STRIP_LETTERS[i]),
+        el('span', { class: 'plan-day-num', 'aria-hidden': 'true' }, d.getDate()),
+        count ? el('i', { class: 'plan-day-dot', 'aria-hidden': 'true' }) : null);
+    }));
+
+  return el('div', { class: 'plan-week' },
+    el('div', { class: 'plan-week-top' },
+      rangeLabel,
+      el('div', { class: 'plan-week-nav' },
+        el('button', {
+          class: 'iconbtn', type: 'button', 'aria-label': 'Previous week',
+          innerHTML: svg('chevL', 18),
+          onclick: () => selectDay(addDays(selected, -7)),
+        }),
+        el('button', {
+          class: 'iconbtn', type: 'button', 'aria-label': 'Next week',
+          innerHTML: svg('chevR', 18),
+          onclick: () => selectDay(addDays(selected, 7)),
+        }))),
+    strip,
+  );
+}
+
+function minimumsLine(occs) {
+  const s = Store.state.settings;
+  if (!s.minimums?.on || !occs.length) return null;
+
+  const sleep = kindMinutes(occs, 'sleep');
+  const study = kindMinutes(occs, 'study');
+
+  const part = (label, minutes, floor) => el('span', { class: `plan-min-part${minutes >= floor ? ' is-met' : ''}` },
+    el('span', {}, `${label} ${minutes ? fmtMin(minutes) : '–'} / ${fmtMin(floor)}`),
+    minutes >= floor ? el('span', { class: 'plan-min-check', innerHTML: svg('check', 11) }) : null);
+
+  return el('button', {
+    class: 'plan-min', type: 'button',
+    'aria-label': `Minimums. Sleep ${fmtMin(sleep)} of ${fmtMin(s.minimums.sleep)} planned. Study ${fmtMin(study)} of ${fmtMin(s.minimums.study)} planned.`,
+    onclick: openMinimums,
+  },
+    part('Sleep', sleep, s.minimums.sleep),
+    el('span', { class: 'plan-min-dot', 'aria-hidden': 'true' }, '·'),
+    part('Study', study, s.minimums.study));
+}
+
+function dayHeader(occs) {
+  const s = Store.state.settings;
+  const paused = s.planOn === false;
+  const sum = occs.length
+    ? `${plural(occs.length, 'block')} · ${fmtMin(plannedMinutes(occs))}`
+    : 'Nothing planned';
+
+  const warnings = [];
+  if (paused) {
+    warnings.push(el('p', { class: 'plan-note' }, 'Plan paused · alerts and app blocking are off'));
+  }
+  if (occs.length && !s.scheduleAlarms) {
+    warnings.push(el('div', { class: 'plan-alertrow' },
+      el('span', {}, 'Alerts are off'),
+      el('button', {
+        class: 'plan-link', type: 'button', 'aria-label': 'Turn plan alerts on',
+        onclick: () => openPlanSetup(),
+      }, 'Turn on')));
+  }
+  if (isNative && s.scheduleAlarms && nativeInfo && nativeInfo.exact === false) {
+    warnings.push(el('button', {
+      class: 'plan-note plan-note-link', type: 'button',
+      onclick: () => Router.go('/settings?section=plan'),
+    }, 'Alerts may be late · Fix'));
+  }
+
+  return el('div', { class: 'plan-dayhead' },
+    el('div', { class: 'plan-dayhead-top' },
+      el('h2', {}, dayTitle(selected)),
+      el('span', { class: 'plan-sum' }, sum)),
+    warnings,
+    minimumsLine(occs));
+}
+
+function blockRow(occ, now, paused) {
+  const s = occ.schedule;
+  const skipped = Store.isBlockSkipped(s.id, selected);
+  const live = !paused && !skipped && now >= occ.start && now < occ.end;
+  const past = !live && now >= occ.end;
+  const state = skipped ? 'skipped' : live ? 'live' : past ? 'past' : 'next';
+  const lock = lockLabel(s.lock);
+  const alerts = Store.state.settings.scheduleAlarms
+    && (s.alarm !== false || s.endAlert !== false || s.remind > 0);
+
+  let meta = `${KIND_LABEL[s.kind] || 'Other'} · ${fmtMin(spanMin(s))}`;
+  if (s.date) meta = `Once · ${meta}`;
+  if (lock) meta += ` · ${lock}`;
+  if (skipped) meta += ' · skipped';
+  if (live) meta = `${s.date ? 'Once · ' : ''}Now · ends ${clockLabel(occ.end)}`;
+
+  return el('button', {
+    class: `plan-row is-${state}${paused ? ' is-paused' : ''}`,
+    type: 'button',
+    dataset: { planRow: s.id },
+    'aria-label': `Edit ${s.name}, ${clockLabel(occ.start)} to ${clockLabel(occ.end)}, ${KIND_LABEL[s.kind] || 'Other'}${alerts ? ', alerts on' : ''}${lock ? `, ${lock} locked` : ''}${skipped ? ', skipped' : ''}`,
+    onclick: () => openEditor(s),
+  },
+    el('span', { class: 'plan-times' },
+      el('span', { class: 'plan-t1' }, clockLabel(occ.start)),
+      el('span', { class: 'plan-t2' }, clockLabel(occ.end))),
+    el('span', { class: 'plan-rail', 'aria-hidden': 'true' }),
+    el('span', { class: 'plan-body' },
+      el('span', { class: 'plan-title' }, s.name),
+      el('span', { class: 'plan-meta' }, meta)),
+    alerts ? el('span', { class: 'plan-bell', 'aria-hidden': 'true', innerHTML: svg('bell', 16) }) : null,
+    el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 16) }));
+}
+
+function gapRow(start, end) {
+  const a = clockLabel(start);
+  const b = clockLabel(end);
+  return el('button', {
+    class: 'plan-gap', type: 'button',
+    'aria-label': `Add a block from ${a} to ${b}`,
+    onclick: () => openEditor(null, { start: a, end: b }),
+  },
+    el('span', { class: 'plan-gap-line', 'aria-hidden': 'true' }),
+    el('span', { class: 'plan-gap-label' }, `+ ${a} - ${b}`),
+    el('span', { class: 'plan-gap-line', 'aria-hidden': 'true' }));
+}
+
+function overnightRow(occ) {
+  return el('button', {
+    class: 'plan-overnight', type: 'button',
+    'aria-label': `${occ.schedule.name} until ${clockLabel(occ.end)}, from yesterday`,
+    /* A weekly block is edited as the template; a one-date block as itself. */
+    onclick: () => openEditor(occ.schedule, occ.schedule.date ? {} : { scope: 'week' }),
+  },
+    el('span', { class: 'plan-overnight-glyph', innerHTML: svg('moon', 15) }),
+    el('span', {}, `${occ.schedule.name} · until ${clockLabel(occ.end)}`));
+}
+
+function nowRow() {
+  return el('div', { class: 'plan-now', 'aria-hidden': 'true' }, el('i', {}));
+}
+
+function timeline(occs, now, paused) {
+  const nodes = [];
+
+  /* A block from yesterday still running is part of this morning. */
+  if (selected === todayKey()) {
+    const yesterday = addDays(selected, -1);
+    const carry = plannedFor(yesterday).filter((o) => o.start <= now && o.end > now);
+    for (const occ of carry) nodes.push(overnightRow(occ));
+  }
+
+  const entries = [];
+  let prevEnd = null;
+  let prevName = '';
+  let prevMaxEnd = 0;
 
   for (const occ of occs) {
-    const startFrac = fracOf(occ.start);
-    const endFrac = fracOf(occ.end);
-    const state = now >= occ.end ? 'past' : now >= occ.start ? 'now' : 'next';
-    const cls = `dr-block is-${state}`;
-    if (!sameDay(occ.start, occ.end)) {
-      graph.append(el('path', { d: arcPath(startFrac, 1), class: cls }));
-      graph.append(el('path', { d: arcPath(0, endFrac), class: cls }));
-    } else {
-      graph.append(el('path', { d: arcPath(startFrac, endFrac), class: cls }));
+    if (prevEnd && occ.start - prevEnd >= 15 * 60000) {
+      entries.push({ kind: 'gap', start: prevEnd, end: occ.start });
+    }
+    const overlaps = prevMaxEnd > occ.start.getTime();
+    entries.push({
+      kind: 'block', occ, overlaps, overlapName: overlaps ? prevName : '',
+    });
+    prevEnd = prevEnd ? new Date(Math.max(prevEnd.getTime(), occ.end.getTime())) : occ.end;
+    if (occ.end.getTime() > prevMaxEnd) {
+      prevMaxEnd = occ.end.getTime();
+      prevName = occ.schedule.name;
     }
   }
 
-  const deg = fracOf(now) * 360;
-  graph.append(el('g', { 'data-now-hand': '', transform: `rotate(${deg} ${RING.cx} ${RING.cy})` },
-    el('line', { x1: RING.cx, y1: RING.cy, x2: RING.cx, y2: RING.cy - (RING.r - 11), class: 'dr-hand' }),
-    el('circle', { cx: RING.cx, cy: RING.cy - (RING.r - 11), r: 2.5, class: 'dr-hand-dot' })));
-
-  const center = el('div', { class: 'dr-center' },
-    el('b', {}, hhmm(next ? next.start : now)));
-
-  const label = occs.length
-    ? `${occs.length} block${occs.length === 1 ? '' : 's'} today. ${next ? `Next: ${next.schedule.name} at ${hhmm(next.start)}.` : ''}`
-    : 'No blocks today.';
-
-  return el('div', { class: 'dayring-wrap', role: 'img', 'aria-label': label }, graph, center);
-}
-
-/* ---------- the plan ---------- */
-
-/* Empty on purpose: the ring is the shape the screen is asking for, and the
-   one Add below it is the only way out. */
-function planEmpty(now) {
-  return el('div', { class: 'card plan-empty' },
-    el('div', { class: 'plan-empty-ring' }, dayRing([], now, null)),
-    el('h2', { class: 'plan-empty-title' }, 'Give the day a shape.'),
-    el('p', { class: 'plan-empty-copy' },
-      'A block is a time range that repeats on the days you pick.'),
-    el('button', {
-      class: 'btn btn-primary btn-block', type: 'button',
-      onclick: () => openEditor(),
-    }, svg('plus', 16), 'Add a block'),
-  );
-}
-
-/* One line for the next block. The timeline below carries the block itself;
-   this is only the countdown the screen is watched for. */
-function nextLine(now) {
-  const next = nextBlock(Store.schedules(), now);
-  if (!next) {
-    return el('div', { class: 'plan-next is-empty' },
-      el('span', { class: 'plan-next-body' },
-        el('b', {}, 'Nothing ahead.'),
-        el('span', { class: 'plan-next-meta' }, 'Switch the plan back on below.')));
+  /* The now line belongs above the row that is live or next. Rows are not
+     proportional to time, so this is the honest place for it. */
+  const nowAt = selected === todayKey() && !paused ? now.getTime() : 0;
+  let nowPlaced = false;
+  for (const entry of entries) {
+    if (nowAt && !nowPlaced) {
+      const endAt = entry.kind === 'block' ? entry.occ.end.getTime() : entry.end.getTime();
+      if (endAt > nowAt) {
+        nodes.push(nowRow());
+        nowPlaced = true;
+      }
+    }
+    if (entry.kind === 'gap') {
+      nodes.push(gapRow(entry.start, entry.end));
+    } else {
+      nodes.push(blockRow(entry.occ, now, paused));
+      if (entry.overlaps) {
+        nodes.push(el('p', { class: 'plan-overlap' }, `Overlaps ${entry.overlapName}`));
+      }
+    }
   }
+  if (nowAt && !nowPlaced) nodes.push(nowRow());
 
+  return el('div', { class: 'plan-timeline' }, nodes);
+}
+
+function tomorrowLine(now) {
+  const s = Store.state.settings;
+  if (!s.planNudge || selected !== todayKey() || now.getHours() < 18) return null;
+  const key = addDays(selected, 1);
+  const planned = plannedFor(key);
+  const open = !planned.length;
   return el('button', {
-    class: 'plan-next', type: 'button',
-    onclick: () => openEditor(next.schedule),
-    'aria-label': `Edit ${next.schedule.name}`,
+    class: `plan-tomorrow${open ? ' is-open' : ''}`, type: 'button',
+    onclick: () => selectDay(key),
   },
-    el('span', { class: 'plan-next-kicker' }, next.ongoing ? 'Now' : 'Next'),
-    el('span', { class: 'plan-next-body' },
-      el('b', {}, next.schedule.name),
-      el('span', { class: 'plan-next-meta' },
-        el('span', { 'data-next-in': '' }, untilText(next, now)),
-        el('span', { class: 'plan-next-dot', 'aria-hidden': 'true' }, '·'),
-        el('span', { 'data-next-sub': '' }, next.ongoing ? `ends ${hhmm(next.end)}` : `at ${hhmm(next.start)}`))),
-    el('span', { class: 'plan-next-go', innerHTML: svg('chevR', 16) }),
-  );
-}
-
-/** The page-level pause switch: it controls every block, so it sits outside
-    the list. */
-function masterRow() {
-  const schedules = Store.schedules();
-  if (!schedules.length) return null;
-  const enabled = schedules.filter((s) => s.enabled).length;
-  return el('div', { class: 'sched-master' },
-    el('span', { class: 'sched-master-label' }, enabled
-      ? 'Plan on'
-      : 'Plan paused'),
-    toggle(() => enabled > 0, () => setAllSchedules(!(enabled > 0)), 'Pause or resume every block'));
-}
-
-/** Pause or resume every recurring block at once. */
-function setAllSchedules(on) {
-  Store.set((st) => {
-    st.schedules.forEach((s) => { s.enabled = on; });
-  });
-}
-
-/* ---------- today ---------- */
-
-/* The visible list is one of two views of the same blocks. The choice is
-   module-level so a toggle or a boundary repaint does not throw it away. */
-let planView = 'today';
-
-function todayList(now) {
-  const occs = occurrencesOn(Store.schedules(), now);
-  if (!occs.length) {
-    return el('div', { class: 'sched-empty' },
-      el('div', { class: 'sched-empty-glyph', innerHTML: svg('calendar', 25) }),
-      el('div', { class: 'sched-empty-txt' },
-        el('b', {}, 'Nothing today.'),
-        el('span', {}, 'Blocks repeat on their own days. Add one, or open Blocks to see the template.')));
-  }
-
-  return el('div', { class: 'sched-daylist' }, occs.map((occ) => {
-    const skipped = Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start));
-    const state = skipped ? 'skipped' : now >= occ.end ? 'past' : now >= occ.start ? 'now' : 'next';
-    const stateText = skipped ? 'Skipped' : state === 'now' ? 'Now' : state === 'past' ? '' : shortUntil(occ.start - now);
-    return el('button', {
-      class: `sched-slot is-${state}`,
-      onclick: () => openEditor(occ.schedule),
-      'aria-label': `Edit ${occ.schedule.name}, ${spanLabel(occ.schedule)}${skipped ? ', skipped today' : ''}`,
-    },
-      el('span', { class: 'slot-time' }, occ.schedule.start),
-      el('span', { class: 'slot-rail' }, el('i', {})),
-      el('span', { class: 'slot-body' },
-        el('b', {}, occ.schedule.name),
-        el('span', {}, `${occ.schedule.end} · ${fmtMin(spanMin(occ.schedule))}`)),
-      stateText ? el('span', { class: 'slot-state' }, stateText) : null);
-  }));
-}
-
-/* ---------- repeating blocks ---------- */
-
-function scheduleRow(sch) {
-  const sw = toggle(() => sch.enabled, () => Store.toggleSchedule(sch.id));
-  sw.setAttribute('aria-label', `${sch.enabled ? 'Disable' : 'Enable'} ${sch.name}`);
-  sw.setAttribute('title', `${sch.enabled ? 'Disable' : 'Enable'} ${sch.name}`);
-
-  return el('div', { class: `sched-row${sch.enabled ? '' : ' is-off'}` },
-    el('button', {
-      class: 'sched-row-main',
-      onclick: () => openEditor(sch),
-      'aria-label': `Edit ${sch.name}`,
-    },
-      el('span', { class: 'sched-row-mark' }),
-      el('span', { class: 'sched-row-txt' },
-        el('b', {}, sch.name),
-        el('span', {}, `${spanLabel(sch)} · ${daysLabel(sch.days)}`))),
-    el('div', { class: 'sched-row-side' }, sw));
-}
-
-function blocksList() {
-  return el('div', { class: 'sched-rows' }, Store.schedules().map(scheduleRow));
-}
-
-/* Today and Blocks are the same data seen two ways, so they share one
-   segment instead of stacking as two sections that both describe the plan. */
-function planList(now) {
-  const todayBtn = el('button', {
-    class: 'seg-btn', type: 'button', 'aria-pressed': String(planView === 'today'),
-    onclick: () => { planView = 'today'; paint(); },
-  }, 'Today');
-  const blocksBtn = el('button', {
-    class: 'seg-btn', type: 'button', 'aria-pressed': String(planView === 'blocks'),
-    onclick: () => { planView = 'blocks'; paint(); },
-  }, 'Blocks');
-  const body = el('div', { class: 'plan-body' });
-
-  function paint() {
-    todayBtn.setAttribute('aria-pressed', String(planView === 'today'));
-    blocksBtn.setAttribute('aria-pressed', String(planView === 'blocks'));
-    body.replaceChildren(planView === 'today' ? todayList(now) : blocksList());
-  }
-
-  paint();
-  return el('div', { class: 'plan-list' },
-    el('div', { class: 'segmented plan-seg', role: 'group', 'aria-label': 'Plan view' }, todayBtn, blocksBtn),
-    body,
-  );
-}
-
-/* ---------- tasks ---------- */
-
-function taskDayCard(day) {
-  const tasks = Store.tasksOn(day);
-  const done = tasks.filter((t) => t.doneAt).length;
-
-  return el('div', { class: 'card' },
-    el('div', { class: 'taskdayhead' },
-      el('h2', {}, prettyDate(day)),
-      el('span', { class: `pill${tasks.length && done === tasks.length ? ' acc' : ''}` },
-        tasks.length ? `${done}/${tasks.length} done` : 'nothing yet')),
-    taskList(day, tasks, {
-      emptyText: day === todayKey()
-        ? 'No tasks yet. Add the first thing you want to finish.'
-        : 'Tomorrow is open. Add what you want waiting for you.',
-      placeholder: day === todayKey() ? 'Add a task for today…' : 'Add a task for tomorrow…',
-      onChange: rerender,
-    }));
+    el('span', {}, open ? 'Tomorrow is open · Plan it' : `Tomorrow: ${plural(planned.length, 'block')} · ${fmtMin(plannedMinutes(planned))}`),
+    el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 16) }));
 }
 
 function tasksSection() {
+  const tasks = Store.tasksOn(selected);
+  const done = tasks.filter((t) => t.doneAt).length;
+  const today = selected === todayKey();
+
+  return el('section', { class: 'plan-sec' },
+    el('div', { class: 'plan-sec-head' },
+      el('h2', { class: 'plan-kicker' }, 'Tasks'),
+      tasks.length ? el('span', { class: 'pill' }, `${done}/${tasks.length} done`) : null),
+    el('div', { class: 'card plan-tasks' },
+      taskList(selected, tasks, {
+        emptyText: 'No tasks for this day yet.',
+        placeholder: today ? 'Add a task for today…' : `Add a task for ${dayTitle(selected)}…`,
+        onChange: repaint,
+      })));
+}
+
+function footerActions() {
+  const weekly = Store.schedules().filter((s) => !s.date).length;
+  const hasDay = plannedFor(selected).length > 0;
+  return el('div', { class: 'plan-actions' },
+    hasDay ? el('button', {
+      class: 'plan-act', type: 'button', onclick: openCopy,
+    }, 'Copy this day') : null,
+    el('button', {
+      class: 'plan-act', type: 'button', onclick: openWeekly,
+    }, `Weekly plan${weekly ? ` · ${weekly}` : ''}`,
+      el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })));
+}
+
+function masterRow() {
+  if (!Store.schedules().length) return null;
+  return el('div', { class: 'plan-master' },
+    el('span', {}, 'Plan on'),
+    toggle(() => Store.planOn(), () => {
+      Store.set((st) => { st.settings.planOn = st.settings.planOn === false; });
+    }, 'Plan on'));
+}
+
+function emptyAll() {
+  return el('div', { class: 'card plan-empty' },
+    el('h2', {}, 'Give the day a shape.'),
+    el('p', {}, 'Plan blocks. Lockin tells you when each one starts and ends.'),
+    el('button', {
+      class: 'btn btn-primary btn-block', type: 'button',
+      onclick: () => openEditor(),
+    }, 'Add a block'),
+    el('button', {
+      class: 'plan-textbtn', type: 'button',
+      onclick: openWeekly,
+    }, 'Use a weekly plan'));
+}
+
+function emptyDay() {
+  return el('div', { class: 'plan-none' },
+    el('p', {}, `Nothing planned for ${dayTitle(selected)}.`),
+    el('div', { class: 'plan-none-actions' },
+      el('button', {
+        class: 'plan-textbtn', type: 'button',
+        onclick: () => openEditor(),
+      }, 'Add a block'),
+      el('button', {
+        class: 'plan-textbtn', type: 'button',
+        onclick: openCopyFrom,
+      }, 'Copy a day')));
+}
+
+function render(host) {
+  const now = new Date();
+  const schedules = Store.schedules();
+  const rows = occurrencesFor(selected);
+  const counted = plannedFor(selected);
+  const paused = !Store.planOn();
+
+  const day = el('div', { class: `plan-dayflow${animateDay ? ' is-entering' : ''}` },
+    dayHeader(counted),
+    schedules.length
+      ? (rows.length ? timeline(rows, now, paused) : emptyDay())
+      : emptyAll(),
+    schedules.length ? tomorrowLine(now) : null);
+
+  host.append(el('section', { class: 'view-anim plan' },
+    header(schedules.length > 0),
+    weekStrip(),
+    day,
+    tasksSection(),
+    footerActions(),
+    masterRow(),
+  ));
+}
+
+/* ---------- repaint and live updates ---------- */
+
+function paint() {
+  if (!hostEl || Router.parse().path !== '/schedule') return;
+  const scroll = hostEl.scrollTop;
+  /* A repaint must not take keyboard focus off a row. */
+  const active = document.activeElement;
+  const keep = active && hostEl.contains(active) && active.dataset ? active.dataset.planRow : '';
+  hostEl.textContent = '';
+  render(hostEl);
+  hostEl.scrollTop = scroll;
+  animateDay = false;
+  const target = pendingFocus || keep;
+  if (pendingFocus) pendingFocus = '';
+  if (target) {
+    const selector = target === '+' ? '[data-plan-add]' : `[data-plan-row="${target}"]`;
+    requestAnimationFrame(() => {
+      hostEl?.querySelector(selector)?.focus({ preventScroll: true });
+    });
+  }
+}
+
+function repaint() {
+  if (paintQueued) return;
+  paintQueued = true;
+  queueMicrotask(() => { paintQueued = false; paint(); });
+}
+
+function onStoreChange() {
+  repaint();
+}
+
+function tick() {
+  if (!hostEl || Router.parse().path !== '/schedule') return;
   const t = todayKey();
-  return el('section', { class: 'sched-sec' },
-    el('div', { class: 'sched-sec-head' },
-      el('h2', {}, 'Tasks')),
-    taskDayCard(t),
-    taskDayCard(addDays(t, 1)));
+  if (t !== lastToday) {
+    if (selected === lastToday) selected = t;
+    lastToday = t;
+    paint();
+    return;
+  }
+  /* A sheet or a typed task owns the screen; do not rebuild under it. */
+  if (isSheetOpen()) return;
+  const active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+  paint();
 }
 
-/* ---------- the editor ---------- */
-
-/* "9:30" reads fine to a person; the store and the block rows want "09:30". */
-const padHour = (value) => String(value || '').replace(/^(\d):/, '0$1:');
-
-/* Native time fields follow the phone's locale, which shows AM/PM on an
-   en-US device while every label in the app reads 24-hour. A masked field
-   keeps one format everywhere: type the digits and the colon writes itself,
-   so 930 is 9:30 and 0930 is 09:30. */
-function timeField(label, value) {
-  const inp = el('input', {
-    class: 'inp', type: 'text', inputmode: 'numeric',
-    value, placeholder: '09:00', autocomplete: 'off', spellcheck: 'false',
-    'aria-label': `${label}, 24-hour time`,
-  });
-  inp.addEventListener('input', () => {
-    const typed = inp.value.slice(0, inp.selectionStart).replace(/\D/g, '').length;
-    const digits = inp.value.replace(/\D/g, '').slice(0, 4);
-    let text = digits;
-    if (digits.length === 3) {
-      /* 930 can only be 9:30; 093 can only be 09:3. */
-      text = Number(digits.slice(0, 2)) <= 23
-        ? `${digits.slice(0, 2)}:${digits.slice(2)}`
-        : `${digits[0]}:${digits.slice(1)}`;
-    } else if (digits.length === 4) {
-      text = `${digits.slice(0, 2)}:${digits.slice(2)}`;
-    }
-    inp.value = text;
-    /* Leave the caret after the same digit it was after, so changing one
-       digit in the middle does not throw the caret to the end. */
-    let pos = 0;
-    let seen = 0;
-    while (pos < text.length && seen < typed) {
-      if (/\d/.test(text[pos])) seen += 1;
-      pos += 1;
-    }
-    inp.setSelectionRange(pos, pos);
-  });
-  /* A single-digit hour is natural to type, but it is not HH:MM yet: pad it
-     once the field is done being edited. */
-  inp.addEventListener('blur', () => {
-    const padded = padHour(inp.value.trim());
-    if (padded === inp.value) return;
-    inp.value = padded;
-    inp.dispatchEvent(new Event('input'));
-  });
-  return inp;
+async function loadNativeInfo() {
+  if (!isNative) return;
+  const st = await nativeStatus();
+  nativeInfo = st;
+  if (hostEl && Router.parse().path === '/schedule') paint();
 }
 
-function openEditor(schedule = null) {
+function maybeOfferSetup() {
+  if (isTrial) return;
+  if (Store.state.settings.planSetupDone) return;
+  if (!Store.schedules().length) return;
+  offerTimer = setTimeout(() => {
+    offerTimer = 0;
+    if (Router.parse().path !== '/schedule' || isSheetOpen()) return;
+    Store.set((st) => { st.settings.planSetupDone = true; });
+    openPlanSetup();
+  }, 700);
+}
+
+function mount(host, params = {}) {
+  hostEl = host;
+  selected = dayFromParam(params.day) || todayKey();
+  lastToday = todayKey();
+  pendingFocus = '';
+  animateDay = false;
+  render(host);
+  clearInterval(ticker);
+  ticker = setInterval(tick, 30000);
+  document.addEventListener('lockin:changed', onStoreChange);
+  addEventListener('visibilitychange', loadNativeInfo);
+  loadNativeInfo();
+  maybeOfferSetup();
+}
+
+function unmount() {
+  clearInterval(ticker);
+  ticker = 0;
+  clearTimeout(offerTimer);
+  offerTimer = 0;
+  hostEl = null;
+  nativeInfo = null;
+  document.removeEventListener('lockin:changed', onStoreChange);
+  removeEventListener('visibilitychange', loadNativeInfo);
+}
+
+/* ---------- alert setup ---------- */
+
+/** The one-time "Make Plan yours" sheet; also reachable from You > Plan. */
+export function openPlanSetup() {
+  const s = Store.state.settings;
+  let alerts = s.scheduleAlarms === true;
+  let floors = s.minimums?.on === true;
+
+  openSheet('Make Plan yours', (close) => {
+    const floorsBody = el('div', { class: 'sheet-rows plan-floors' });
+    const paintFloors = () => {
+      floorsBody.replaceChildren(
+        setrow('Sleep', 'A floor for planned sleep.',
+          stepper(() => Store.state.settings.minimums.sleep,
+            (v) => Store.set((st) => { st.settings.minimums.sleep = v; }),
+            { lo: 360, hi: 600, step: 30, fmt: (v) => fmtMin(v) })),
+        setrow('Study', 'A floor for planned study.',
+          stepper(() => Store.state.settings.minimums.study,
+            (v) => Store.set((st) => { st.settings.minimums.study = v; }),
+            { lo: 60, hi: 600, step: 30, fmt: (v) => fmtMin(v) })),
+        el('p', { class: 'tiny plan-sheet-note' }, 'Tag blocks as Sleep or Study to count them.'),
+      );
+      floorsBody.hidden = !floors;
+    };
+
+    const save = el('button', { class: 'btn btn-primary btn-block plan-save', type: 'button' }, 'Save');
+    save.addEventListener('click', () => {
+      Store.set((st) => {
+        st.settings.scheduleAlarms = alerts;
+        st.settings.minimums = { ...st.settings.minimums, on: floors };
+        st.settings.planSetupDone = true;
+      });
+      if (alerts) ensureNotifyPermission();
+      close();
+      hint('Plan saved.');
+    });
+
+    paintFloors();
+    return [
+      el('p', { class: 'sheet-lede' }, 'Start and end alerts for your blocks, and quiet floors for the plan.'),
+      setrow('Alerts', 'Start and end, quiet at the end.',
+        toggle(() => alerts, () => {
+          alerts = !alerts;
+          paintFloors();
+        }, 'Plan alerts')),
+      setrow('Daily minimums', 'A floor, not a target. Optional.',
+        toggle(() => floors, () => { floors = !floors; paintFloors(); }, 'Daily minimums')),
+      floorsBody,
+      el('div', { class: 'plan-sheet-foot' },
+        save,
+        el('button', {
+          class: 'plan-textbtn', type: 'button',
+          onclick: () => {
+            Store.set((st) => {
+              st.settings.planSetupDone = true;
+              st.settings.minimums = { ...st.settings.minimums, on: false };
+            });
+            close();
+          },
+        }, 'Not now')),
+    ];
+  });
+}
+
+function openMinimums() {
+  openSheet('Daily minimums', (close) => {
+    const body = el('div', { class: 'sheet-rows plan-floors' });
+
+    const paintFloors = () => {
+      body.replaceChildren(
+        setrow('Sleep', null,
+          stepper(() => Store.state.settings.minimums.sleep,
+            (v) => Store.set((st) => { st.settings.minimums.sleep = v; }),
+            { lo: 360, hi: 600, step: 30, fmt: (v) => fmtMin(v) })),
+        setrow('Study', null,
+          stepper(() => Store.state.settings.minimums.study,
+            (v) => Store.set((st) => { st.settings.minimums.study = v; }),
+            { lo: 60, hi: 600, step: 30, fmt: (v) => fmtMin(v) })),
+        el('p', { class: 'tiny plan-sheet-note' }, 'Counts the blocks you tag as Sleep or Study. A floor, not a target.'),
+      );
+      body.hidden = !(Store.state.settings.minimums.on === true);
+    };
+
+    const hasSleep = (() => {
+      const week = weekDates(startOfWeek(parseKey(selected)));
+      return week.some((d) => dayBlocks(Store.schedules(), d)
+        .some((o) => (o.schedule.kind || 'other') === 'sleep'));
+    })();
+
+    paintFloors();
+    return [
+      setrow('Daily minimums', 'Off means no minimums line on the plan.',
+        toggle(() => Store.state.settings.minimums.on === true, () => {
+          Store.set((st) => { st.settings.minimums.on = !(st.settings.minimums.on === true); });
+          paintFloors();
+        }, 'Daily minimums')),
+      body,
+      hasSleep ? null : el('button', {
+        class: 'plan-textbtn plan-textbtn-wide', type: 'button',
+        onclick: () => {
+          close();
+          openEditor(null, { kind: 'sleep', scope: 'week', start: '23:00', end: '07:00' });
+        },
+      }, 'Add a sleep block'),
+      el('div', { class: 'plan-sheet-foot' },
+        el('button', { class: 'btn btn-primary btn-block plan-save', type: 'button', onclick: () => close() }, 'Done')),
+    ];
+  });
+}
+
+/* ---------- copy, copy-from, repeat ---------- */
+
+/** Save drafts and offer one undo for exactly the rows created. */
+function copyWithUndo(drafts, label) {
+  const ids = [];
+  for (const draft of drafts) {
+    const id = Store.saveSchedule(draft);
+    if (id) ids.push(id);
+  }
+  if (!ids.length) {
+    hint('Nothing new to copy.');
+    return ids;
+  }
+  hint(label, {
+    action: {
+      label: 'Undo',
+      run: () => {
+        for (const id of ids) Store.deleteSchedule(id);
+        hint('Copy undone.');
+      },
+    },
+  });
+  return ids;
+}
+
+function openCopy() {
+  const occs = plannedFor(selected);
+  if (!occs.length) return;
+
+  const weekday = parseKey(selected).getDay();
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(selected, i + 1));
+  const picked = new Set();
+
+  openSheet(`Copy ${WEEK_LONG[weekday]}`, (close) => {
+    const grid = el('div', { class: 'plan-copydays' });
+    const copyBtn = el('button', { class: 'btn btn-primary btn-block plan-save', type: 'button', disabled: true }, 'Copy');
+    const weekBtn = el('button', { class: 'plan-textbtn plan-weekdays', type: 'button' }, 'Mon - Fri');
+
+    const weekdays = dates.filter((k) => {
+      const d = parseKey(k).getDay();
+      return d >= 1 && d <= 5;
+    });
+
+    const paintButtons = () => {
+      for (const btn of grid.querySelectorAll('button')) {
+        btn.setAttribute('aria-pressed', String(picked.has(btn.dataset.day)));
+      }
+      const n = picked.size;
+      copyBtn.disabled = n === 0;
+      copyBtn.textContent = n ? `Copy to ${plural(n, 'day')}` : 'Copy';
+      const allWeek = weekdays.length > 0 && weekdays.every((k) => picked.has(k));
+      weekBtn.textContent = allWeek ? 'Clear weekdays' : 'Mon - Fri';
+      weekBtn.setAttribute('aria-pressed', String(allWeek));
+    };
+
+    for (const key of dates) {
+      const d = parseKey(key);
+      const btn = el('button', {
+        class: 'plan-copyday', type: 'button',
+        dataset: { day: key },
+        'aria-pressed': 'false',
+        'aria-label': `${WEEK_LONG[d.getDay()]} ${d.getDate()}`,
+        onclick: () => {
+          if (picked.has(key)) picked.delete(key);
+          else picked.add(key);
+          paintButtons();
+        },
+      },
+        el('span', { class: 'plan-copybox', 'aria-hidden': 'true', innerHTML: svg('check', 12) }),
+        el('span', {}, `${WEEK_SHORT[d.getDay()]} ${d.getDate()}`));
+      grid.append(btn);
+    }
+
+    weekBtn.addEventListener('click', () => {
+      const allWeek = weekdays.every((k) => picked.has(k));
+      for (const k of weekdays) {
+        if (allWeek) picked.delete(k);
+        else picked.add(k);
+      }
+      paintButtons();
+    });
+
+    copyBtn.addEventListener('click', () => {
+      const drafts = copyDayBlocks(Store.schedules(), parseKey(selected),
+        [...picked].map(parseKey), skipsNow());
+      close();
+      copyWithUndo(drafts, `Copied to ${plural(picked.size, 'day')}.`);
+    });
+
+    const weekly = Store.schedules().filter((s) => !s.date && s.days.includes(weekday)).length;
+    const repeat = el('button', { class: 'plan-textbtn plan-repbtn', type: 'button' }, 'Repeat weekly');
+    repeat.addEventListener('click', () => {
+      const plan = repeatDayBlocks(Store.schedules(), parseKey(selected), skipsNow());
+      for (const id of plan.dayBlockIds) Store.deleteSchedule(id);
+      for (const u of plan.updates) {
+        const schedule = Store.schedule(u.id);
+        if (schedule) Store.saveSchedule({ ...schedule, days: u.days, date: null });
+      }
+      for (const id of plan.deletes) Store.deleteSchedule(id);
+      for (const c of plan.creates) Store.saveSchedule(c);
+      const skipIds = new Set((Store.state.blockSkips || [])
+        .filter((row) => row.day === selected).map((row) => row.scheduleId));
+      for (const id of skipIds) Store.unskipBlock(id, selected);
+      close();
+      hint(`${WEEK_LONG[weekday]} now repeats weekly.`);
+    });
+
+    const live = ['running', 'break', 'paused'].includes(Store.state.session?.phase);
+
+    return [
+      el('p', { class: 'sheet-lede' },
+        `${plural(occs.length, 'block')} · ${fmtMin(plannedMinutes(occs))}. Pick the days to copy them to.`),
+      grid,
+      weekBtn,
+      el('p', { class: 'tiny plan-sheet-note' }, 'Blocks only. Tasks stay put.'),
+      el('div', { class: 'plan-repeat' },
+        el('h3', {}, `Repeat every ${WEEK_LONG[weekday]}`),
+        el('p', {}, `Use these ${plural(occs.length, 'block')} as the ${WEEK_LONG[weekday]} plan.`),
+        el('p', {}, weekly
+          ? `This replaces the ${plural(weekly, 'block')} currently repeating on ${WEEK_LONG[weekday]}s.`
+          : `Nothing repeats on ${WEEK_LONG[weekday]}s yet.`),
+        live ? el('p', { class: 'tiny' }, 'Your live session is not affected.') : null,
+        repeat),
+      el('div', { class: 'plan-sheet-foot' }, copyBtn),
+    ];
+  });
+}
+
+function openCopyFrom() {
+  const past = Array.from({ length: 7 }, (_, i) => addDays(selected, -(i + 1)));
+  const sources = past
+    .map((key) => ({ key, occs: plannedFor(key) }))
+    .filter((row) => row.occs.length);
+
+  openSheet('Copy a day', (close) => {
+    const rows = sources.map(({ key, occs }) => {
+      const d = parseKey(key);
+      return el('button', {
+        class: 'plan-source', type: 'button',
+        onclick: () => {
+          const drafts = copyDayBlocks(Store.schedules(), parseKey(key), [parseKey(selected)], skipsNow());
+          close();
+          copyWithUndo(drafts, `Copied from ${dayTitle(key)}.`);
+        },
+      },
+        el('span', { class: 'plan-source-day' }, `${WEEK_SHORT[d.getDay()]} ${d.getDate()} ${monthShort(d)}`),
+        el('span', { class: 'plan-source-meta' }, `${plural(occs.length, 'block')} · ${fmtMin(plannedMinutes(occs))}`),
+        el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) }));
+    });
+
+    return [
+      el('p', { class: 'sheet-lede' }, `Bring an earlier day into ${dayTitle(selected)}.`),
+      rows.length ? el('div', { class: 'plan-sources' }, rows)
+        : el('p', { class: 'plan-weekly-empty' }, 'No earlier day has blocks yet.'),
+      el('div', { class: 'plan-sheet-foot' },
+        el('button', { class: 'btn btn-subtle btn-block plan-save', type: 'button', onclick: () => close() }, 'Close')),
+    ];
+  });
+}
+
+/* ---------- the weekly template ---------- */
+
+function weeklyRow(schedule) {
+  const meta = `${KIND_LABEL[schedule.kind] || 'Other'} · ${fmtMin(spanMin(schedule))}${lockLabel(schedule.lock) ? ` · ${lockLabel(schedule.lock)}` : ''}`;
+  let on = schedule.enabled !== false;
+  const row = el('div', { class: `plan-wrow${on ? '' : ' is-off'}` });
+  row.append(
+    el('button', {
+      class: 'plan-wmain', type: 'button',
+      'aria-label': `Edit ${schedule.name}, ${schedule.start} to ${schedule.end}, ${daysLabel(schedule.days)}`,
+      onclick: () => openEditor(schedule, { scope: 'week' }),
+    },
+      el('span', { class: 'plan-wtime' }, schedule.start),
+      el('span', { class: 'plan-wbody' },
+        el('span', { class: 'plan-wtitle' }, schedule.name),
+        el('span', { class: 'plan-wmeta' }, meta)),
+      el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })),
+    toggle(() => on, () => {
+      Store.toggleSchedule(schedule.id);
+      on = !on;
+      row.classList.toggle('is-off', !on);
+    }, `Enable ${schedule.name}`),
+  );
+  return row;
+}
+
+function openWeekly() {
+  openSheet('Weekly plan', (close) => {
+    const body = el('div', { class: 'plan-weekly' });
+    const all = Store.schedules().filter((s) => !s.date);
+    const nodes = [el('p', { class: 'plan-weekly-sub' }, 'These repeat every week.')];
+
+    if (!all.length) {
+      nodes.push(el('p', { class: 'plan-weekly-empty' },
+        'The week is open. Add a weekly block, or copy a day from the plan.'));
+    }
+
+    for (const weekday of WEEK_ORDER) {
+      const blocks = all
+        .filter((s) => s.days.includes(weekday))
+        .sort((a, b) => a.start.localeCompare(b.start));
+      nodes.push(el('h3', { class: 'plan-wday' }, WEEK_SHORT[weekday]));
+      if (!blocks.length) {
+        nodes.push(el('button', {
+          class: 'plan-wopen', type: 'button',
+          'aria-label': `Add a ${WEEK_LONG[weekday]} block`,
+          onclick: () => {
+            close();
+            openEditor(null, { scope: 'week', days: [weekday] });
+          },
+        }, el('span', {}, 'Open'), el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })));
+      } else {
+        for (const schedule of blocks) nodes.push(weeklyRow(schedule));
+      }
+    }
+
+    body.append(...nodes);
+    return [
+      body,
+      el('div', { class: 'plan-sheet-foot' },
+        el('button', {
+          class: 'btn btn-primary btn-block plan-save', type: 'button',
+          onclick: () => { close(); openEditor(null, { scope: 'week' }); },
+        }, 'Add a weekly block')),
+    ];
+  });
+}
+
+/* ---------- the block editor ---------- */
+
+/* Default start/end for a new block: the next quarter hour and ninety
+   minutes, only while today still has a usable evening. */
+function defaultTimes() {
+  const now = new Date();
+  if (selected === todayKey() && now.getHours() < 21) {
+    let mins = now.getHours() * 60 + now.getMinutes();
+    mins = Math.min(23 * 60 + 30, Math.ceil((mins + 1) / 15) * 15);
+    return [toHM(mins), toHM(Math.min(23 * 60 + 59, mins + 90))];
+  }
+  return ['09:00', '10:30'];
+}
+
+function openEditor(schedule = null, opts = {}) {
   const editing = Boolean(schedule);
-  const betaOn = Store.state.settings.betaAlarms === true;
-  const draft = schedule
+  const fromWeekly = editing && !schedule.date;
+  const dayBlock = editing && Boolean(schedule.date);
+  /* A day block is edited where it lives; a weekly block is edited through
+     the day in front of the user. */
+  const subject = dayBlock ? schedule.date : selected;
+  const weekday = parseKey(subject).getDay();
+  const scopeLocked = dayBlock || opts.scope === 'week';
+  let scope = scopeLocked ? 'week' : 'day';
+  if (dayBlock) scope = 'day';
+
+  const defaults = opts.start && opts.end ? [opts.start, opts.end] : defaultTimes();
+  const settings = Store.state.settings;
+
+  const draft = editing
     ? { ...schedule, days: [...schedule.days] }
     : {
-        name: '', start: '09:00', end: '10:30', days: [...WEEKDAYS],
-        enabled: true, alarm: betaOn, remind: Store.state.settings.remindDefault ?? 5,
-      };
+      name: '',
+      start: defaults[0],
+      end: defaults[1],
+      days: opts.days ? [...opts.days] : [weekday],
+      enabled: true,
+      alarm: true,
+      endAlert: true,
+      remind: Number(settings.remindDefault) || 0,
+      kind: opts.kind || 'study',
+      lock: 'off',
+      date: subject,
+      replaces: null,
+    };
 
   openSheet(editing ? 'Edit block' : 'New block', (close) => {
     const nameInp = el('input', {
@@ -356,180 +960,360 @@ function openEditor(schedule = null) {
     const startInp = timeField('Start time', draft.start);
     const endInp = timeField('End time', draft.end);
 
-    const dayBtns = DAYS.map((label, i) => {
-      const b = el('button', {
-        type: 'button', class: 'daypick-btn', 'aria-pressed': String(draft.days.includes(i)),
-        'aria-label': label,
-        onclick: () => {
+    const daysPicker = el('div', { class: 'daypick' },
+      DAYS.map((label, i) => el('button', {
+        type: 'button', class: 'daypick-btn',
+        'aria-pressed': String(draft.days.includes(i)),
+        'aria-label': WEEK_LONG[i],
+        onclick: (ev) => {
           const on = draft.days.includes(i);
           draft.days = on ? draft.days.filter((d) => d !== i) : [...draft.days, i].sort();
-          b.setAttribute('aria-pressed', String(!on));
-          updatePreview();
+          ev.currentTarget.setAttribute('aria-pressed', String(!on));
+          update();
         },
-      }, label);
-      return b;
-    });
+      }, label)));
+    const daysWrap = el('div', { class: 'field plan-days' }, el('span', {}, 'Days'), daysPicker);
 
-    const preview = el('div', { class: 'sched-preview' });
-    const save = el('button', { class: 'btn btn-primary', type: 'button' }, editing ? 'Save changes' : 'Add block');
+    const scopeSeg = el('div', { class: 'segmented plan-scope-seg', role: 'group', 'aria-label': 'Applies to' },
+      el('button', {
+        class: 'seg-btn', type: 'button', dataset: { scope: 'day' }, 'aria-pressed': String(scope === 'day'),
+        onclick: () => { scope = 'day'; syncScope(); },
+      }, 'This day'),
+      el('button', {
+        class: 'seg-btn', type: 'button', dataset: { scope: 'week' }, 'aria-pressed': String(scope === 'week'),
+        onclick: () => { scope = 'week'; syncScope(); },
+      }, `Every ${WEEK_LONG[weekday]}`));
+    const scopeWrap = el('div', { class: 'field plan-scope' },
+      el('span', {}, 'Applies to'), scopeSeg);
 
-    function updatePreview() {
-      const startValue = padHour(startInp.value);
-      const endValue = padHour(endInp.value);
-      const start = parseHM(startValue);
-      const end = parseHM(endValue);
-      const span = spanMin({ start: startValue, end: endValue });
-      const overnight = start != null && end != null && span > 0 && end < start;
-      const valid = span > 0 && draft.days.length > 0;
-
-      preview.replaceChildren(...[
-        el('span', {}, span ? `${startValue} – ${endValue}` : 'Pick a start and end'),
-        el('span', {}, span ? fmtMin(span) : '—'),
-        el('span', {}, daysLabel(draft.days)),
-        overnight ? el('span', { class: 'sched-overnight' }, 'crosses midnight') : null,
-      ].filter(Boolean));
-      preview.classList.toggle('is-bad', !valid);
-    }
-
-    save.addEventListener('click', () => {
-      draft.name = nameInp.value;
-      draft.start = padHour(startInp.value);
-      draft.end = padHour(endInp.value);
-      const id = Store.saveSchedule(draft);
-      if (!id) { hint('That block needs a start, an end and at least one day.'); return; }
-      close();
-      hint(editing ? 'Block updated.' : 'Block added.');
-    });
-
-    startInp.addEventListener('input', updatePreview);
-    endInp.addEventListener('input', updatePreview);
-    nameInp.addEventListener('input', () => { draft.name = nameInp.value; });
-
-    /* The alarm rows belong to the beta. With it off a block is a plan entry
-       only: no ring, no reminder, nothing to configure. */
-    const alarmRows = betaOn
-      ? el('div', { class: 'sheet-rows' },
-        setrow('Alarm at start',
-          'A full-screen alarm and a notification when the block begins.',
-          toggle(() => draft.alarm, () => { draft.alarm = !draft.alarm; })),
-        setrow('Reminder',
-          'A quieter warning before the block. Off means no early notice.',
-          stepper(() => draft.remind, (v) => { draft.remind = v; },
-            { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min`) })))
+    const makeWeekly = dayBlock
+      ? el('button', {
+        class: 'plan-textbtn plan-makeweekly', type: 'button',
+        onclick: () => { scope = 'week'; syncScope(); },
+      }, 'Make weekly')
       : null;
 
-    const parts = [
-      el('p', { class: 'sheet-lede' }, betaOn
-        ? 'A local-time block that repeats on the days you choose. It does not run a session — it rings, then you decide.'
-        : 'A local-time block that repeats on the days you choose.'),
+    const kindChips = el('div', { class: 'chips plan-kinds', role: 'group', 'aria-label': 'Kind' },
+      KIND_META.map(([id, label, icon]) => el('button', {
+        type: 'button', class: 'chip', 'aria-pressed': String(draft.kind === id),
+        dataset: { kind: id },
+        onclick: (ev) => {
+          draft.kind = id;
+          for (const chip of kindChips.children) {
+            chip.setAttribute('aria-pressed', String(chip.dataset.kind === id));
+          }
+          ev.currentTarget.blur();
+        },
+      }, el('span', { class: 'plan-chip-icon', innerHTML: svg(icon, 15) }), label)));
+
+    const lockSeg = el('div', { class: 'segmented plan-lockseg', role: 'group', 'aria-label': 'Lock during this block' },
+      LOCKS.map((id) => el('button', {
+        class: 'seg-btn', type: 'button', 'aria-pressed': String((draft.lock || 'off') === id),
+        dataset: { lock: id },
+        disabled: id === 'phone' && !isNative,
+        onclick: () => {
+          draft.lock = id;
+          for (const btn of lockSeg.children) {
+            btn.setAttribute('aria-pressed', String(btn.dataset.lock === id));
+          }
+          paintLockHelp();
+        },
+      }, id === 'off' ? 'Off' : id === 'apps' ? 'Apps' : 'Phone')));
+    const lockHelp = el('p', { class: 'plan-helper' });
+    const lockBlock = el('div', { class: 'field plan-lock' },
+      el('span', {}, 'Lock'), lockSeg, lockHelp);
+
+    const lede = el('p', { class: 'sheet-lede' });
+    const preview = el('div', { class: 'plan-preview' });
+    const save = el('button', { class: 'btn btn-primary btn-block plan-save', type: 'button' });
+
+    function currentFields() {
+      return {
+        name: nameInp.value,
+        start: padHour(startInp.value),
+        end: padHour(endInp.value),
+        days: scope === 'week' ? [...draft.days] : [weekday],
+        enabled: draft.enabled !== false,
+        alarm: draft.alarm !== false,
+        endAlert: draft.endAlert !== false,
+        remind: draft.remind,
+        kind: draft.kind,
+        lock: draft.lock || 'off',
+        date: scope === 'day' ? subject : null,
+      };
+    }
+
+    function paintLockHelp() {
+      const lock = draft.lock || 'off';
+      lockHelp.replaceChildren();
+      if (lock === 'off') {
+        lockHelp.append('Nothing is blocked.');
+        return;
+      }
+      if (lock === 'apps') {
+        lockHelp.append('Your blocked apps stay blocked until the block ends. ');
+        lockHelp.append(el('button', {
+          class: 'plan-link', type: 'button',
+          onclick: () => { close(); Router.go('/control?section=blocking'); },
+        }, 'Set up app blocking'));
+        return;
+      }
+      lockHelp.append(isNative
+        ? 'Apps stay blocked. Tap Start on the alert to pin the phone. '
+        : 'Phone lock is Android only. ');
+      if (isNative && nativeInfo && !nativeInfo.accessibility && !nativeInfo.deviceOwner) {
+        lockHelp.append(el('button', {
+          class: 'plan-link', type: 'button',
+          onclick: () => { close(); Router.go('/control?section=kiosk'); },
+        }, 'Set up phone lock'));
+      }
+    }
+
+    function previewBits(fields) {
+      const bits = [];
+      const start = parseHM(fields.start);
+      const end = parseHM(fields.end);
+      const span = spanMin({ start: fields.start, end: fields.end });
+      const valid = start != null && end != null && start !== end;
+
+      bits.push(valid ? `${fields.start} – ${fields.end} · ${fmtMin(span)}` : 'Pick a real start and end');
+
+      if (fields.date) {
+        bits.push('Once');
+        bits.push(dayTitle(subject));
+      } else {
+        bits.push(daysLabel(fields.days));
+      }
+      if (valid && start > end) bits.push('crosses midnight');
+
+      if (editing) {
+        if (schedule.date && schedule.replaces && fields.date) {
+          const replaced = Store.schedule(schedule.replaces);
+          bits.push(`Replaces the weekly ${replaced?.name || 'block'} block.`);
+        }
+        if (!schedule.date && fields.date) {
+          bits.push(`Replaces the weekly ${schedule.name} block.`);
+        }
+        if (schedule.date && !fields.date && fields.days.includes(weekday)) {
+          bits.push('This becomes the weekly plan.');
+        }
+      }
+
+      if (pastDay(subject)) bits.push('This day is in the past. Alerts will not ring.');
+
+      if (valid) {
+        const day = parseKey(subject);
+        const dStart = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(start / 60), start % 60);
+        const dEnd = new Date(dStart.getTime() + span * 60000);
+        const other = dayBlocks(Store.schedules(), day)
+          .find((o) => o.schedule.id !== schedule?.id
+            && o.start < dEnd && o.end > dStart);
+        if (other) bits.push(`Overlaps ${other.schedule.name} ${other.schedule.start} - ${other.schedule.end}`);
+      }
+
+      if (fromWeekly && scope === 'week' && schedule.days.includes(weekday)
+        && !fields.days.includes(weekday)) {
+        bits.push(`This removes ${WEEK_LONG[weekday]} from the block.`);
+      }
+
+      return bits;
+    }
+
+    function update() {
+      const fields = currentFields();
+      preview.replaceChildren(...previewBits(fields).map((text) => el('span', {}, text)));
+      const bad = parseHM(fields.start) == null || parseHM(fields.end) == null
+        || fields.start === fields.end;
+      preview.classList.toggle('is-bad', bad);
+      save.textContent = editing ? 'Save changes'
+        : scope === 'week' ? 'Add weekly block' : 'Add to this day';
+      lede.textContent = scope === 'week'
+        ? 'A local-time block that repeats every week.'
+        : 'A local-time block for this day. It does not change the weekly plan.';
+    }
+
+    function syncScope() {
+      for (const btn of scopeSeg.children) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.scope === scope));
+      }
+      daysWrap.hidden = scope !== 'week';
+      if (makeWeekly) makeWeekly.hidden = scope === 'week';
+      if (scope === 'week' && !draft.days.length) draft.days = [weekday];
+      for (let i = 0; i < daysPicker.children.length; i += 1) {
+        daysPicker.children[i].setAttribute('aria-pressed', String(draft.days.includes(i)));
+      }
+      update();
+    }
+
+    const alertsBox = el('div', { class: 'sheet-rows plan-alerts' });
+    function renderAlerts() {
+      if (!Store.state.settings.scheduleAlarms) {
+        alertsBox.replaceChildren(setrow('Alerts are off',
+          'Start and end alerts for your plan.',
+          el('button', {
+            class: 'plan-link', type: 'button', 'aria-label': 'Turn plan alerts on',
+            onclick: () => {
+              Store.set((st) => { st.settings.scheduleAlarms = true; });
+              ensureNotifyPermission();
+              renderAlerts();
+            },
+          }, 'Turn on')));
+        return;
+      }
+      const rows = [
+        setrow('Start alert', 'Full-screen on Android.',
+          toggle(() => draft.alarm !== false, () => { draft.alarm = draft.alarm === false; }, 'Start alert')),
+      ];
+      if (Store.state.settings.endAlerts !== false) {
+        rows.push(setrow('End alert', 'Quiet.',
+          toggle(() => draft.endAlert !== false, () => { draft.endAlert = draft.endAlert === false; }, 'End alert')));
+      } else {
+        rows.push(setrow('End alerts are off', 'Turn them on in Plan settings.',
+          el('button', {
+            class: 'plan-link', type: 'button',
+            onclick: () => { close(); Router.go('/settings?section=plan'); },
+          }, 'Fix')));
+      }
+      rows.push(setrow('Remind', 'A quieter warning before the block.',
+        stepper(() => draft.remind, (v) => { draft.remind = v; },
+          { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min`) })));
+      alertsBox.replaceChildren(...rows);
+    }
+    renderAlerts();
+
+    const deleteBtn = editing ? (() => {
+      const label = el('span', {}, 'Delete block');
+      const btn = el('button', {
+        class: 'plan-delete', type: 'button',
+        onclick: () => {
+          if (btn.dataset.armed !== '1') {
+            btn.dataset.armed = '1';
+            label.textContent = 'Tap again to delete';
+            setTimeout(() => {
+              if (!btn.isConnected) return;
+              btn.dataset.armed = '';
+              label.textContent = 'Delete block';
+            }, 4000);
+            return;
+          }
+          const rows = [...(hostEl?.querySelectorAll('[data-plan-row]') || [])];
+          const at = rows.findIndex((n) => n.dataset.planRow === schedule.id);
+          const next = rows[at + 1]?.dataset.planRow || rows[at - 1]?.dataset.planRow || '+';
+          if (schedule.date && schedule.replaces) Store.unskipBlock(schedule.replaces, schedule.date);
+          Store.deleteSchedule(schedule.id);
+          close();
+          hint('Block deleted.');
+          pendingFocus = next;
+        },
+      }, svg('trash', 15), label);
+      return btn;
+    })() : null;
+
+    save.addEventListener('click', () => {
+      const fields = currentFields();
+      const start = parseHM(fields.start);
+      const end = parseHM(fields.end);
+      if (start == null || end == null || start === end) {
+        hint('That block needs a real start and end.');
+        return;
+      }
+      if (scope === 'week' && !fields.days.length) {
+        hint('Pick at least one day.');
+        return;
+      }
+
+      let id;
+      let replacesSource = false;
+      if (editing && scope === 'week' && dayBlock) {
+        /* Make weekly: this block becomes the template row for its weekday. */
+        id = Store.saveSchedule({ ...schedule, ...fields, id: schedule.id, date: null, replaces: null });
+        if (schedule.replaces) {
+          const source = Store.schedule(schedule.replaces);
+          if (source && fields.days.includes(weekday)) {
+            const days = source.days.filter((d) => d !== weekday);
+            if (days.length) Store.saveSchedule({ ...source, days, date: null });
+            else Store.deleteSchedule(source.id);
+          } else {
+            Store.unskipBlock(schedule.replaces, subject);
+          }
+        }
+        hint('Now repeats weekly.');
+      } else if (editing && scope === 'week') {
+        id = Store.saveSchedule({ ...schedule, ...fields, id: schedule.id, date: null });
+        hint('Weekly block updated.');
+      } else if (editing && dayBlock) {
+        id = Store.saveSchedule({ ...schedule, ...fields, id: schedule.id, date: subject, days: [weekday] });
+        hint('Block updated.');
+      } else if (editing) {
+        /* A weekly block edited for one day: a day block stands in for it, so
+           the template stays untouched. Editing again updates that stand-in. */
+        const standIn = Store.schedules()
+          .find((x) => x.date === subject && x.replaces === schedule.id);
+        id = Store.saveSchedule({ ...fields, id: standIn?.id, date: subject, days: [weekday], replaces: schedule.id });
+        replacesSource = Boolean(id) && !standIn;
+        hint('Block updated for this day.');
+      } else if (scope === 'week') {
+        id = Store.saveSchedule({ ...fields, date: null });
+        hint('Weekly block added.');
+      } else {
+        id = Store.saveSchedule({ ...fields, date: subject });
+        hint('Block added.');
+      }
+
+      if (!id) {
+        hint('That block needs a start, an end and at least one day.');
+        return;
+      }
+      if (replacesSource) Store.skipBlock(schedule.id, subject);
+      close();
+      pendingFocus = id;
+    });
+
+    if (!scopeLocked) scopeSeg.hidden = false;
+    if (makeWeekly) makeWeekly.hidden = scope === 'week';
+    daysWrap.hidden = scope !== 'week';
+    update();
+    paintLockHelp();
+
+    /* A skipped occurrence and a day block that stands in for a weekly one
+       are both states of this date, so they are stated plainly here. */
+    const standIn = fromWeekly
+      ? Store.schedules().find((x) => x.date === subject && x.replaces === schedule.id)
+      : null;
+    const skippedHere = editing && !standIn && Store.isBlockSkipped(schedule.id, subject);
+    const dayStateRow = standIn
+      ? setrow('Replaced this day', `${standIn.name} stands in on ${dayTitle(subject)}.`,
+        el('button', {
+          class: 'plan-link', type: 'button',
+          onclick: () => { close(); openEditor(standIn); },
+        }, 'Open'))
+      : skippedHere
+        ? setrow('Skipped', `No alerts or blocking on ${dayTitle(subject)}.`,
+          el('button', {
+            class: 'plan-link', type: 'button',
+            onclick: () => {
+              Store.unskipBlock(schedule.id, subject);
+              close();
+              hint('Block restored.');
+            },
+          }, 'Restore'))
+        : null;
+
+    return [
+      lede,
       el('label', { class: 'field' }, el('span', {}, 'Name'), nameInp),
       el('div', { class: 'timepair' },
         el('label', { class: 'field' }, el('span', {}, 'Starts'), startInp),
         el('label', { class: 'field' }, el('span', {}, 'Ends'), endInp)),
-      el('div', { class: 'field' }, el('span', {}, 'Days'), el('div', { class: 'daypick' }, dayBtns)),
+      scopeLocked ? null : scopeWrap,
+      makeWeekly,
+      daysWrap,
+      el('div', { class: 'field' }, el('span', {}, 'Kind'), kindChips),
+      alertsBox,
+      dayStateRow,
+      lockBlock,
       preview,
-      alarmRows,
-      el('div', { class: 'actions' },
-        el('button', { class: 'btn btn-subtle', type: 'button', onclick: () => close() }, 'Cancel'),
-        save),
+      el('div', { class: 'plan-sheet-foot' }, save, deleteBtn),
     ];
-
-    if (editing) {
-      const delLabel = el('span', {}, 'Delete block');
-      const del = el('button', {
-        class: 'btn btn-danger btn-block sched-delete', type: 'button',
-        onclick: () => {
-          if (del.dataset.armed !== '1') {
-            del.dataset.armed = '1';
-            delLabel.textContent = 'Click again to delete';
-            setTimeout(() => {
-              if (!del.isConnected) return;
-              del.dataset.armed = '';
-              delLabel.textContent = 'Delete block';
-            }, 4000);
-            return;
-          }
-          Store.deleteSchedule(schedule.id);
-          close();
-          hint('Block deleted.');
-        },
-      }, svg('trash', 15), delLabel);
-      parts.push(del);
-    }
-
-    updatePreview();
-    return parts;
   });
-}
-
-/* ---------- render / live updates ---------- */
-
-let hostEl = null;
-let ticker = 0;
-let liveKey = null;
-
-function nextKey(now) {
-  const next = nextBlock(Store.schedules(), now);
-  return next ? `${next.schedule.id}:${next.start.getTime()}:${next.ongoing ? 1 : 0}` : 'none';
-}
-
-function render(host) {
-  const now = new Date();
-  const schedules = Store.schedules();
-  host.append(el('section', { class: 'view-anim stagger' },
-    el('div', { class: 'app-head' },
-      el('div', { class: 'grow' }, el('h1', {}, 'Plan')),
-      /* One Add. While the plan is empty the card below owns it, so the
-         empty screen never offers the same action twice. */
-      schedules.length
-        ? el('button', {
-          class: 'iconbtn', 'aria-label': 'Add a block', title: 'Add a block',
-          innerHTML: svg('plus', 18), onclick: () => openEditor(),
-        })
-        : null),
-    schedules.length ? nextLine(now) : planEmpty(now),
-    schedules.length ? masterRow() : null,
-    schedules.length ? planList(now) : null,
-    tasksSection(),
-  ));
-  liveKey = nextKey(now);
-}
-
-function rerender() {
-  if (!hostEl || Router.parse().path !== '/schedule') return;
-  const scroll = hostEl.scrollTop;
-  hostEl.textContent = '';
-  render(hostEl);
-  hostEl.scrollTop = scroll;
-}
-
-function paintLive() {
-  if (!hostEl || Router.parse().path !== '/schedule') return;
-  const now = new Date();
-  const key = nextKey(now);
-  if (key !== liveKey) { rerender(); return; }
-
-  const next = nextBlock(Store.schedules(), now);
-  const inEl = hostEl.querySelector('[data-next-in]');
-  const subEl = hostEl.querySelector('[data-next-sub]');
-  if (next && inEl) inEl.textContent = untilText(next, now);
-  if (next && subEl) subEl.textContent = next.ongoing ? `ends ${hhmm(next.end)}` : `at ${hhmm(next.start)}`;
-
-  const hand = hostEl.querySelector('[data-now-hand]');
-  if (hand) hand.setAttribute('transform', `rotate(${fracOf(now) * 360} ${RING.cx} ${RING.cy})`);
-}
-
-function mount(host) {
-  hostEl = host;
-  liveKey = null;
-  render(host);
-  clearInterval(ticker);
-  ticker = setInterval(paintLive, 30000);
-  document.addEventListener('lockin:changed', rerender);
-}
-
-function unmount() {
-  clearInterval(ticker);
-  ticker = 0;
-  document.removeEventListener('lockin:changed', rerender);
 }
