@@ -3,23 +3,7 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## 3.0.0 – 2026-12-11
-
-### A room, not a dashboard
-
-The app has a visual system instead of a set of screens. It is built on four
-looks — **Study**, **Warm**, **Nocturne** and **Momentum** — and six accents,
-chosen in Settings and carried across devices with the rest of your settings.
-Study is the default: paper-warm, an italic serif for the things you say to
-yourself, and one frosted surface per screen instead of a stack of cards.
-
-### Home
-
-Home is now a greeting, a ring and what is next. The date sits small above an
-italic line, the daily target lives inside a single frosted hero with a hairline
-progress ring, and the block after this one, the week strip and everything you
-already finished today sit underneath it, in that order. The number is the same
-number; it no longer shares the screen with four other panels.
+## 3.1.0 – 2026-12-12
 
 ### Plan
 
@@ -52,6 +36,24 @@ row and a single **Allow all** that walks the missing ones in Android's own
 order. Nothing is requested before that screen, and skipping any of it leaves a
 working clock. The old first-session length and hold questions are gone; both
 settings still live where they belong, in Focus and You.
+
+## 3.0.0 – 2026-12-11
+
+### A room, not a dashboard
+
+The app has a visual system instead of a set of screens. It is built on four
+looks — **Study**, **Warm**, **Nocturne** and **Momentum** — and six accents,
+chosen in Settings and carried across devices with the rest of your settings.
+Study is the default: paper-warm, an italic serif for the things you say to
+yourself, and one frosted surface per screen instead of a stack of cards.
+
+### Home
+
+Home is now a greeting, a ring and what is next. The date sits small above an
+italic line, the daily target lives inside a single frosted hero with a hairline
+progress ring, and the block after this one, the week strip and everything you
+already finished today sit underneath it, in that order. The number is the same
+number; it no longer shares the screen with four other panels.
 
 ### Focus
 
