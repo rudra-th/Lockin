@@ -7,7 +7,7 @@
 
 import { Store } from './store.js';
 import { Router } from './router.js';
-import { eventsBetween, occurrencesBetween, spanLabel, daysLabel, dateKey } from './util.js';
+import { eventsBetween, occurrencesBetween, spanLabel, daysLabel, dateKey, addDays, todayKey, tomorrowUnplanned, nextOccurrence, fmtMin } from './util.js';
 import { hint } from './ui.js';
 import { normalizeStudy } from '../../shared/core/study.js';
 
@@ -26,24 +26,40 @@ let lastSignature = null;
 
 /* ---------- alarms ---------- */
 
+/** Is anything the shell schedules switched on? A paused plan holds nothing. */
+function planAlertsOn() {
+  const s = Store.state?.settings;
+  if (s?.planOn === false) return false;
+  return Boolean(s?.scheduleAlarms || s?.planNudge);
+}
+
+/**
+ * The next two weeks of alerts, as plain rows for the shell. Block events and
+ * the bedtime nudge share one queue: the receiver branches on `kind`.
+ */
 function alarmWindow() {
   const s = Store.state?.settings;
-  /* Plan alarms are a beta feature: when the switch is off the device holds
-     nothing, so an update that turns the beta off also empties the queue. */
-  if (s?.betaAlarms !== true || !s?.scheduleAlarms) return [];
+  /* Both switches off: the device holds nothing, so turning alerts off also
+     empties the queue. */
+  if (!s || !planAlertsOn()) return [];
   const from = new Date();
   const to = new Date(from.getTime() + HORIZON_DAYS * 86400000);
-  return eventsBetween(Store.schedules(), from, to)
-    /* "Alarm at start" is per block; the reminder stays useful either way. */
-    .filter((ev) => ev.kind === 'remind' || ev.occ.schedule.alarm !== false)
-    .map((ev) => {
+  const skip = Store.skipCheck();
+  const schedules = Store.planSchedules();
+  const rows = [];
+
+  if (s.scheduleAlarms) {
+    for (const ev of eventsBetween(schedules, from, to, skip)) {
       const schedule = ev.occ.schedule;
-      return {
+      const oneOff = schedule.date ? `${daysLabel(schedule.days)} · once` : daysLabel(schedule.days);
+      rows.push({
         id: `${schedule.id}|${ev.occ.start.getTime()}|${ev.kind}`,
         at: ev.at.getTime(),
         kind: ev.kind,
-        title: ev.kind === 'remind' ? `${schedule.name} soon` : `${schedule.name} starts now`,
-        body: `${spanLabel(schedule)} · ${daysLabel(schedule.days)}`,
+        title: ev.kind === 'remind' ? `${schedule.name} soon`
+          : ev.kind === 'end' ? `${schedule.name} ends now`
+            : `${schedule.name} starts now`,
+        body: ev.kind === 'end' ? endBody(ev, schedules, skip) : `${spanLabel(schedule)} · ${oneOff}`,
         /* Enough for the notification's Start/Skip actions to act without
            re-deriving the block on the native side. */
         scheduleId: schedule.id,
@@ -51,16 +67,59 @@ function alarmWindow() {
         name: schedule.name,
         start: ev.occ.start.getTime(),
         end: ev.occ.end.getTime(),
-      };
-    });
+      });
+    }
+  }
+
+  const nudge = nudgeAlarm(from);
+  if (nudge) rows.push(nudge);
+  return rows;
+}
+
+/* "1h 30m · Next: Maths at 14:00", or the last one today. A block tomorrow
+   is not "next" on a body that is about today. */
+function endBody(ev, schedules, skip) {
+  const next = nextOccurrence(schedules, ev.occ.end, skip);
+  const span = fmtMin((ev.occ.end - ev.occ.start) / 60000);
+  const sameDay = next && dateKey(next.start) === dateKey(ev.occ.end);
+  return sameDay
+    ? `${span} · Next: ${next.schedule.name} at ${next.schedule.start}`
+    : `${span} · Last block today`;
+}
+
+/**
+ * One silent bedtime nudge, and only when tomorrow is open. It is placed at
+ * the chosen time today; a plan made tomorrow morning makes the next sync
+ * drop it, and the receiver re-checks nothing because the nudge is harmless.
+ */
+function nudgeAlarm(from) {
+  const s = Store.state?.settings;
+  if (!s?.planNudge) return null;
+  const at = Number(s.planNudgeAt);
+  if (!Number.isFinite(at)) return null;
+
+  const day = new Date(from.getFullYear(), from.getMonth(), from.getDate(),
+    Math.floor(at / 60), at % 60, 0, 0);
+  if (day <= from) return null;
+  if (!tomorrowUnplanned(Store.planSchedules(), from, Store.skipCheck())) return null;
+
+  const tomorrow = addDays(todayKey(), 1);
+  return {
+    id: `nudge|${tomorrow}`,
+    at: day.getTime(),
+    kind: 'nudge',
+    title: 'Tomorrow is open',
+    body: 'Give it a shape before bed.',
+    day: tomorrow,
+  };
 }
 
 let alarmsCleared = false;
 
 async function pushAlarms(force = false) {
   if (!isNative) return null;
-  /* Beta off: clear anything the shell still holds, once. */
-  if (Store.state?.settings?.betaAlarms !== true) {
+  /* Everything off: clear anything the shell still holds, once. */
+  if (!planAlertsOn()) {
     if (!alarmsCleared) {
       alarmsCleared = true;
       lastSignature = null;
@@ -96,7 +155,7 @@ export async function cancelNativeAlarms() {
  */
 export async function scheduledAlarms() {
   if (!isNative) return [];
-  if (Store.state?.settings?.betaAlarms !== true) return [];
+  if (!Store.state?.settings?.scheduleAlarms) return [];
   try {
     const res = await plugin.scheduledAlarms();
     return Array.isArray(res?.alarms)
@@ -136,8 +195,8 @@ async function consumeAlarmAlerts() {
     return;
   }
   if (!alerts.length) return;
-  /* Beta off: drain the queue so a stale alert cannot reappear later. */
-  if (Store.state?.settings?.betaAlarms !== true) return;
+  /* Alerts off: drain the queue so a stale alert cannot reappear later. */
+  if (!Store.state?.settings?.scheduleAlarms) return;
   const first = alerts[alerts.length - 1];
   const what = alerts.length === 1
     ? `"${String(first?.title || 'An alarm')}"`
@@ -163,8 +222,8 @@ async function consumeAlarmActions() {
     return;
   }
   if (!actions.length) return;
-  /* Beta off: drain the queue so a stale Start/Skip cannot act later. */
-  if (Store.state?.settings?.betaAlarms !== true) return;
+  /* Alerts off: drain the queue so a stale Start/Skip cannot act later. */
+  if (!Store.state?.settings?.scheduleAlarms) return;
   /* Loaded lazily: focus.js already imports this bridge, so a static import
      would close the cycle. */
   const { startSessionForBlock, skipBlockOccurrence } = await import('./views/focus.js');
@@ -335,11 +394,18 @@ function liveSessionWindow() {
 function blockingWindows() {
   const from = new Date();
   const to = new Date(from.getTime() + HORIZON_DAYS * 86400000);
-  const windows = occurrencesBetween(Store.schedules(), from, to).map((occ) => ({
-    start: occ.start.getTime(),
-    end: occ.end.getTime(),
-    label: occ.schedule.name,
-  }));
+  /* A block blocks when it asked to: `off` never, `apps`/`phone` yes, and a
+     block that predates per-block locks (`null`) keeps the old global
+     behaviour. Paused plan and skipped occurrences block nothing. */
+  const skip = Store.skipCheck();
+  const windows = occurrencesBetween(Store.planSchedules(), from, to)
+    .filter((occ) => !skip(occ))
+    .filter((occ) => occ.schedule.lock !== 'off')
+    .map((occ) => ({
+      start: occ.start.getTime(),
+      end: occ.end.getTime(),
+      label: occ.schedule.name,
+    }));
 
   const live = liveSessionWindow();
   if (live) windows.push(live);

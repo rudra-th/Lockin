@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
-import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 
@@ -28,8 +27,15 @@ import org.json.JSONObject;
  */
 public class AlarmReceiver extends BroadcastReceiver {
 
-    public static final String CHANNEL_ALARM = "lockin-alarms";
+    public static final String CHANNEL_ALARM = "lockin-alarms-v2";
     public static final String CHANNEL_REMIND = "lockin-reminders";
+    public static final String CHANNEL_END = "lockin-ends-v1";
+    public static final String CHANNEL_NUDGE = "lockin-nudges";
+
+    /** The app's own tone, so a start does not borrow an OEM alarm sound. */
+    private static Uri bundledTone(Context context, int res) {
+        return Uri.parse("android.resource://" + context.getPackageName() + "/" + res);
+    }
 
     /** Android 14+ can withhold full-screen intents; older versions allow them. */
     public static boolean canUseFullScreen(Context context) {
@@ -50,6 +56,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (body == null) body = "";
         String kind = intent.getStringExtra("kind");
         boolean reminder = "remind".equals(kind);
+        boolean ending = "end".equals(kind);
+        boolean nudge = "nudge".equals(kind);
+        /* Anything that is not one of the quiet kinds is a block start. */
+        boolean start = !reminder && !ending && !nudge;
 
         /* Skip tapped from the notification: no app launch, just remember it
            for the next time the web bridge drains the queue. */
@@ -77,7 +87,13 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        open.putExtra("openSchedule", true);
+        String day = intent.getStringExtra("day");
+        if ((ending || nudge) && day != null && !day.isEmpty()) {
+            /* An end or a bedtime nudge is about one day: open that day. */
+            open.putExtra("openRoute", "/schedule?day=" + day);
+        } else {
+            open.putExtra("openSchedule", true);
+        }
 
         PendingIntent content = PendingIntent.getActivity(
                 context,
@@ -85,10 +101,10 @@ public class AlarmReceiver extends BroadcastReceiver {
                 open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        /* Start alarms may take the lock screen. Android 14+ can deny that at
-           runtime; when it does, this stays an ordinary (still loud) heads-up. */
+        /* Only a block start may take the lock screen. Android 14+ can deny
+           that at runtime; when it does, this stays an ordinary heads-up. */
         PendingIntent fullScreen = null;
-        if (!reminder && canUseFullScreen(context)) {
+        if (start && canUseFullScreen(context)) {
             Intent alarm = new Intent(context, AlarmActivity.class);
             alarm.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             alarm.putExtra("id", id);
@@ -102,15 +118,21 @@ public class AlarmReceiver extends BroadcastReceiver {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(
-                context, reminder ? CHANNEL_REMIND : CHANNEL_ALARM)
+        String channel = start ? CHANNEL_ALARM
+                : reminder ? CHANNEL_REMIND
+                : ending ? CHANNEL_END
+                : CHANNEL_NUDGE;
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_lockin)
                 .setColor(0xFFC6F24E)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(reminder ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_MAX)
-                .setCategory(reminder ? NotificationCompat.CATEGORY_REMINDER : NotificationCompat.CATEGORY_ALARM)
+                .setPriority(start ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(start ? NotificationCompat.CATEGORY_ALARM
+                        : ending ? NotificationCompat.CATEGORY_STATUS
+                        : NotificationCompat.CATEGORY_REMINDER)
                 .setAutoCancel(true)
                 .setContentIntent(content)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
@@ -118,14 +140,15 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (fullScreen != null) builder.setFullScreenIntent(fullScreen, true);
 
         /* Start and Skip live on the notification itself, so the block can be
-           taken or dismissed without unlocking first. Reminders stay quiet. */
-        if (!reminder) {
+           taken or dismissed without unlocking first. Everything else stays
+           quiet: an end is information, a nudge is a question. */
+        if (start) {
             Intent startIntent = new Intent(context, MainActivity.class);
             startIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startIntent.setData(Uri.parse("lockin://alarm-start/" + Uri.encode(id)));
             startIntent.putExtra("alarmAction", "start");
             copyActionExtras(intent, startIntent);
-            PendingIntent start = PendingIntent.getActivity(
+            PendingIntent startAction = PendingIntent.getActivity(
                     context,
                     id.hashCode() + 2000,
                     startIntent,
@@ -137,21 +160,25 @@ public class AlarmReceiver extends BroadcastReceiver {
             skipIntent.putExtra("id", id);
             skipIntent.putExtra("alarmAction", "skip");
             copyActionExtras(intent, skipIntent);
-            PendingIntent skip = PendingIntent.getBroadcast(
+            PendingIntent skipAction = PendingIntent.getBroadcast(
                     context,
                     id.hashCode() + 3000,
                     skipIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-            builder.addAction(0, context.getString(R.string.alarm_start), start);
-            builder.addAction(0, context.getString(R.string.alarm_skip), skip);
+            builder.addAction(0, context.getString(R.string.alarm_start), startAction);
+            builder.addAction(0, context.getString(R.string.alarm_skip), skipAction);
         }
 
-        /* Pre-O ignores channels, so the alarm needs its own sound/vibration. */
-        if (!reminder) {
-            builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+        /* Pre-O ignores channels, so each kind carries its own sound. */
+        if (start) {
+            builder.setSound(bundledTone(context, R.raw.lockin_bell))
                     .setVibrate(new long[] { 0, 180, 80, 180, 80, 260 });
+        } else if (ending) {
+            /* A softer tone than an alarm, and no vibration pattern to fight. */
+            builder.setSound(bundledTone(context, R.raw.lockin_end));
         }
+        /* Reminders and nudges are silent: a nudge has nothing to interrupt. */
 
         try {
             NotificationManagerCompat.from(context).notify(id.hashCode(), builder.build());
@@ -185,9 +212,19 @@ public class AlarmReceiver extends BroadcastReceiver {
         AlarmActions.push(context, row);
     }
 
-    private void createChannels(Context context) {        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+    private void createChannels(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
+
+        AudioAttributes alarmSound = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        AudioAttributes noticeSound = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
 
         NotificationChannel alarms = new NotificationChannel(
                 CHANNEL_ALARM,
@@ -196,11 +233,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         alarms.setDescription(context.getString(R.string.channel_alarms_desc));
         alarms.enableVibration(true);
         alarms.setVibrationPattern(new long[] { 180, 80, 180, 80, 260 });
-        AudioAttributes alarmSound = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build();
-        alarms.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmSound);
+        alarms.setSound(bundledTone(context, R.raw.lockin_bell), alarmSound);
 
         NotificationChannel reminders = new NotificationChannel(
                 CHANNEL_REMIND,
@@ -210,7 +243,30 @@ public class AlarmReceiver extends BroadcastReceiver {
         reminders.enableVibration(true);
         reminders.setVibrationPattern(new long[] { 120 });
 
+        /* A block ending is information, so it gets the notification stream and
+           a default importance: no lock-screen takeover, no alarm volume. */
+        NotificationChannel ends = new NotificationChannel(
+                CHANNEL_END,
+                context.getString(R.string.channel_ends),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        ends.setDescription(context.getString(R.string.channel_ends_desc));
+        ends.enableVibration(true);
+        ends.setVibrationPattern(new long[] { 60 });
+        ends.setSound(bundledTone(context, R.raw.lockin_end), noticeSound);
+
+        /* The bedtime nudge never makes a sound: it is a question about
+           tomorrow, and silence is the point. */
+        NotificationChannel nudges = new NotificationChannel(
+                CHANNEL_NUDGE,
+                context.getString(R.string.channel_nudges),
+                NotificationManager.IMPORTANCE_LOW);
+        nudges.setDescription(context.getString(R.string.channel_nudges_desc));
+        nudges.setSound(null, null);
+        nudges.enableVibration(false);
+
         manager.createNotificationChannel(alarms);
         manager.createNotificationChannel(reminders);
+        manager.createNotificationChannel(ends);
+        manager.createNotificationChannel(nudges);
     }
 }

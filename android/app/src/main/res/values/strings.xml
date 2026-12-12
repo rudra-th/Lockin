@@ -6,12 +6,16 @@
     <string name="package_name">com.lockin.app</string>
     <string name="custom_url_scheme">com.lockin.app</string>
 
-    <string name="channel_alarms">Schedule alarms</string>
-    <string name="channel_alarms_desc">Rings when a scheduled block starts.</string>
-    <string name="channel_reminders">Schedule reminders</string>
+    <string name="channel_alarms">Plan alerts</string>
+    <string name="channel_alarms_desc">Rings when a plan block starts.</string>
+    <string name="channel_reminders">Plan reminders</string>
     <string name="channel_reminders_desc">A quiet warning before a block starts.</string>
+    <string name="channel_ends">Block endings</string>
+    <string name="channel_ends_desc">A quiet note when a block ends. Never rings like an alarm.</string>
+    <string name="channel_nudges">Bedtime nudge</string>
+    <string name="channel_nudges_desc">One silent reminder when tomorrow has no plan.</string>
 
-    <string name="alarm_kicker">Schedule alarm</string>
+    <string name="alarm_kicker">Plan · now</string>
     <string name="alarm_default_title">Time to focus</string>
     <string name="alarm_dismiss">Dismiss</string>
     <string name="alarm_open">Open Lockin</string>

@@ -414,6 +414,14 @@ public class LockinNativePlugin extends Plugin {
                     alarm.put("title", item.getString("title", "Lockin"));
                     alarm.put("body", item.getString("body", ""));
                     alarm.put("kind", item.getString("kind", "start"));
+                    /* The identity behind the row. Start/Skip actions and the
+                       "open this day" route are useless without it, and it is
+                       already in the alarm the web layer sends. */
+                    alarm.put("scheduleId", item.getString("scheduleId", ""));
+                    alarm.put("day", item.getString("day", ""));
+                    alarm.put("name", item.getString("name", item.getString("title", "Lockin")));
+                    alarm.put("start", item.optLong("start", 0L));
+                    alarm.put("end", item.optLong("end", 0L));
                     alarms.put(alarm);
                 } catch (Exception ignored) {
                     /* skip a malformed alarm, keep the rest */

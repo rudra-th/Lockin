@@ -183,8 +183,10 @@ export function resumeFromSnapshot() {
 /* ---------- kiosk (Android opt-in) ---------- */
 
 /* The session's room choice is the Focus switch; the legacy Phone kiosk switch
-   still arms it for people who set it up there. */
-const kioskOn = () => isNative && (!!Store.state.settings.strictMode || !!Store.state.settings.kiosk);
+   still arms it for people who set it up there. A Phone-locked plan block arms
+   it for that one session — the start alert's tap was the consent. */
+const kioskOn = () => isNative && (Session.cfg?.lock === 'phone'
+  || !!Store.state.settings.strictMode || !!Store.state.settings.kiosk);
 
 /** Keep the fail-open deadline at least two minutes ahead of the clock. */
 function kioskUntil() {
@@ -704,6 +706,9 @@ export function startSessionForBlock(schedule, day = todayKey()) {
     mode: 'timer',
     label: schedule.name,
     scheduleId: schedule.id,
+    /* A Phone-locked block asks for the kiosk; every other block never arms
+       it. Tapping Start is the consent, so there is no silent pinning. */
+    lock: schedule.lock === 'phone' ? 'phone' : null,
   };
   begin();
   Router.go('/focus');
