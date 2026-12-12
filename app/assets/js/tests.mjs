@@ -19,6 +19,7 @@ import {
   afterRound, chainMinutes, pomoConfig, pruneSessions,
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
+  startOfWeek, weekDates, dayBlocks, plannedMinutes, kindMinutes, tomorrowUnplanned, inferKind,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
   weekdayKey, normalizeGoalRule, goalForDay, freezeGoalRule,
   parseNudgeAt, nudgeAtHM, nudgeDue, nudgeBody, reminderBody, weekSummary,
@@ -1024,6 +1025,83 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   });
   test('normalizeSchedule keeps an overnight end as written', () => {
     eq(normalizeSchedule({ start: '23:00', end: '01:30', days: [1] }).end, '01:30');
+  });
+
+  group('Plan day flow');
+  test('the plan week starts on Monday', () => {
+    const monday = startOfWeek(new Date(2026, 10, 5, 14, 30)); // Thu 5 Nov
+    eq([monday.getDay(), monday.getDate(), monday.getHours()], [1, 2, 0]);
+    const week = weekDates(monday);
+    eq(week.length, 7);
+    eq([week[0].getDate(), week[6].getDate(), week[6].getDay()], [2, 8, 0]);
+  });
+  test('a one-date block lives on its date only', () => {
+    const once = normalizeSchedule({ name: 'Chemistry', start: '09:00', end: '10:30', date: '2026-11-05' });
+    eq(once.date, '2026-11-05');
+    eq(once.days, [4]); // Thursday, derived from the date
+    eq(occursOn(once, new Date(2026, 10, 5)), true);
+    eq(occursOn(once, new Date(2026, 10, 12)), false);
+    /* A malformed date falls back to the weekly days instead of losing the block. */
+    const fallback = normalizeSchedule({ start: '09:00', end: '10:00', days: [2], date: '2026-02-31' });
+    eq([fallback.date, fallback.days], [null, [2]]);
+  });
+  test('normalizeSchedule keeps the plan fields and refuses a bad lock', () => {
+    const full = normalizeSchedule({
+      name: 'Maths', start: '09:00', end: '10:00', days: [4],
+      kind: 'sleep', lock: 'phone', endAlert: false, replaces: 's1',
+    });
+    eq([full.kind, full.lock, full.endAlert, full.replaces], ['sleep', 'phone', false, 's1']);
+    eq(normalizeSchedule({ start: '09:00', end: '10:00', days: [4], lock: 'everything' }).lock, null);
+    /* No lock field at all is a legacy block, not a new one. */
+    eq(normalizeSchedule({ start: '09:00', end: '10:00', days: [4] }).lock, null);
+  });
+  test('a kind is inferred from the name once, then kept', () => {
+    eq(inferKind('Sleep'), 'sleep');
+    eq(inferKind('Deep work'), 'study');
+    eq(inferKind('Lunch'), 'other');
+    eq(normalizeSchedule({ name: 'Revision', start: '09:00', end: '10:00', days: [1] }).kind, 'study');
+  });
+  test('dayBlocks mixes weekly and one-date blocks, and skips', () => {
+    const once = normalizeSchedule({ id: 'o1', name: 'Chemistry', start: '09:00', end: '10:00', date: '2026-11-05' });
+    eq(dayBlocks([DEEP, once], new Date(2026, 10, 5)).map((o) => o.schedule.id), ['o1']);
+    eq(dayBlocks([DEEP, once], new Date(2026, 10, 3)).map((o) => o.schedule.id), ['s1']);
+    eq(dayBlocks([DEEP], new Date(2026, 10, 3), (occ) => occ.start.getDate() === 3).length, 0);
+  });
+  test('planned minutes count an overlap once', () => {
+    const a = { ...DEEP, id: 'a', start: '09:00', end: '11:00', kind: 'study' };
+    const b = { ...DEEP, id: 'b', start: '10:00', end: '12:00', kind: 'study' };
+    const day = new Date(2026, 10, 3);
+    const occs = [occurrenceOn(a, day), occurrenceOn(b, day)];
+    eq(plannedMinutes(occs), 180); // 09:00–12:00, not 240
+    eq(kindMinutes(occs, 'study'), 180);
+    eq(kindMinutes(occs, 'sleep'), 0);
+  });
+  test('tomorrowUnplanned only counts a real, unskipped block', () => {
+    eq(tomorrowUnplanned([DEEP], new Date(2026, 10, 2)), false); // Monday -> Tuesday planned
+    eq(tomorrowUnplanned([DEEP], new Date(2026, 10, 3)), true); // Tuesday -> Wednesday open
+    eq(tomorrowUnplanned([{ ...DEEP, enabled: false }], new Date(2026, 10, 2)), true);
+    eq(tomorrowUnplanned([DEEP], new Date(2026, 10, 2), (occ) => occ.start.getDate() === 3), true);
+    const onceTue = normalizeSchedule({ start: '09:00', end: '10:00', date: '2026-11-03' });
+    eq(tomorrowUnplanned([onceTue], new Date(2026, 10, 2)), false);
+  });
+  test('eventsBetween emits a quiet end after the start', () => {
+    const evs = eventsBetween([DEEP], new Date(2026, 10, 3, 6, 24), new Date(2026, 10, 3, 8, 1));
+    eq(evs.map((e) => e.kind), ['remind', 'start', 'end']);
+    eq([evs[2].at.getHours(), evs[2].at.getMinutes()], [8, 0]);
+    eq(eventsBetween([{ ...DEEP, endAlert: false }],
+      new Date(2026, 10, 3, 7, 59), new Date(2026, 10, 3, 8, 1)).length, 0);
+  });
+  test('a skipped occurrence rings nothing at all', () => {
+    const evs = eventsBetween([DEEP], new Date(2026, 10, 3, 6, 24), new Date(2026, 10, 3, 8, 1),
+      (occ) => occ.start.getDate() === 3);
+    eq(evs.length, 0);
+  });
+  test('a start owns its reminder but not its end', () => {
+    const all = eventsBetween([DEEP], new Date(2026, 10, 3, 6, 24), new Date(2026, 10, 3, 8, 1));
+    const startEv = all.find((e) => e.kind === 'start');
+    eq(sameOccurrence(all, startEv).map((e) => e.kind), ['remind', 'start']);
+    const due = pickDueEvents(all, () => false);
+    eq([due.start.kind, due.end.kind, due.remind.kind], ['start', 'end', 'remind']);
   });
 
   group('Data in / out');

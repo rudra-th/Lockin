@@ -1,18 +1,26 @@
 /* Lockin core — pure schedule math.
-   A schedule is a recurring local-time block:
+   A schedule is a local-time block:
 
      { id, name, start: '06:30', end: '08:00', days: [1,2,3,4,5],
-       enabled: true, alarm: true, remind: 5 }
+       enabled: true, alarm: true, endAlert: true, remind: 5,
+       date: null, kind: 'study', lock: 'apps' }
 
    days are 0=Sunday … 6=Saturday. end < start crosses midnight.
+   A weekly block recurs on `days`; a one-date block sets `date`
+   ("YYYY-MM-DD") and then occurs on that date only.
+
    No DOM, no storage, no timezone library: this file is shared by the web
    app, the browser extension and the Android shell. */
 
-import { fmtMin } from './time.js';
+import { dateKey, fmtMin, parseKey } from './time.js';
 
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WEEKDAYS = [1, 2, 3, 4, 5];
 export const WEEKEND = [0, 6];
+
+/** What a block counts toward, and what it is allowed to lock. */
+export const KINDS = ['study', 'sleep', 'rest', 'other'];
+export const LOCKS = ['off', 'apps', 'phone'];
 
 /** "HH:MM" → minutes after midnight, or null when malformed. */
 export function parseHM(value) {
@@ -38,6 +46,9 @@ export function spanMin(schedule) {
 export function occursOn(schedule, date) {
   if (!schedule || schedule.enabled === false) return false;
   if (spanMin(schedule) <= 0) return false;
+  /* A one-date block is pinned to its date; `days` is only kept so old
+     labels and validation keep working. */
+  if (schedule.date) return schedule.date === dateKey(date);
   return Array.isArray(schedule.days) && schedule.days.includes(date.getDay());
 }
 
@@ -51,11 +62,11 @@ export function occurrenceOn(schedule, date) {
   return { schedule, start, end };
 }
 
-/** All occurrences that begin on `date`, earliest first. */
-export function occurrencesOn(schedules, date) {
+/** All occurrences that begin on `date`, earliest first. `isSkipped(occ)` hides one. */
+export function occurrencesOn(schedules, date, isSkipped = null) {
   return (schedules || [])
     .map((s) => occurrenceOn(s, date))
-    .filter(Boolean)
+    .filter((occ) => occ && !(isSkipped && isSkipped(occ)))
     .sort((a, b) => a.start - b.start);
 }
 
@@ -124,9 +135,11 @@ export function reminderAt(occ, minutes) {
 /**
  * Alarm events between two instants, inclusive of `from`, exclusive of `to`.
  * Used by the web alarm loop and by the Android bridge to seed its alarms.
- * Returns [{ kind: 'remind' | 'start', at: Date, occ }].
+ * Returns [{ kind: 'remind' | 'start' | 'end', at: Date, occ }] in time order.
+ * Per-block choice is applied here: `remind` > 0, `alarm !== false`,
+ * `endAlert !== false`. `isSkipped(occ)` drops a dismissed occurrence.
  */
-export function eventsBetween(schedules, from, to) {
+export function eventsBetween(schedules, from, to, isSkipped = null) {
   const events = [];
   const cursor = new Date(from.getFullYear(), from.getMonth(), from.getDate() - 1);
   const last = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
@@ -135,13 +148,17 @@ export function eventsBetween(schedules, from, to) {
     for (const schedule of schedules || []) {
       const occ = occurrenceOn(schedule, cursor);
       if (!occ) continue;
+      if (isSkipped && isSkipped(occ)) continue;
 
       const remind = reminderAt(occ, schedule.remind);
       if (remind && remind >= from && remind < to) {
         events.push({ kind: 'remind', at: remind, occ });
       }
-      if (occ.start >= from && occ.start < to) {
+      if (schedule.alarm !== false && occ.start >= from && occ.start < to) {
         events.push({ kind: 'start', at: occ.start, occ });
+      }
+      if (schedule.endAlert !== false && occ.end >= from && occ.end < to) {
+        events.push({ kind: 'end', at: occ.end, occ });
       }
     }
   }
@@ -150,30 +167,106 @@ export function eventsBetween(schedules, from, to) {
 }
 
 /**
- * The newest unfired start and the newest unfired reminder in one batch.
- * The caller defines "fired"; a start still wins over its own reminder.
+ * The newest unfired event of each kind in one batch.
+ * The caller defines "fired".
  */
 export function pickDueEvents(events, isFired) {
-  let start = null;
-  let remind = null;
+  const due = { start: null, end: null, remind: null };
   for (const ev of events) {
     if (isFired(ev)) continue;
-    if (ev.kind === 'start') {
-      if (!start || ev.at > start.at) start = ev;
-    } else if (!remind || ev.at > remind.at) {
-      remind = ev;
-    }
+    const slot = ev.kind === 'start' || ev.kind === 'end' ? ev.kind : 'remind';
+    if (!due[slot] || ev.at > due[slot].at) due[slot] = ev;
   }
-  return { start, remind };
+  return due;
 }
 
-/** Every event in the batch that belongs to the same occurrence as `chosen`. */
+/**
+ * Every event in the batch that belongs to the same occurrence as `chosen`,
+ * and is not later than it. A start absorbs the reminder that was already
+ * due behind it; it must not absorb the block's own end.
+ */
 export function sameOccurrence(events, chosen) {
   if (!chosen) return [];
   const id = chosen.occ.schedule.id;
   const startMs = chosen.occ.start.getTime();
   return events.filter((ev) => ev.occ.schedule.id === id
-    && ev.occ.start.getTime() === startMs);
+    && ev.occ.start.getTime() === startMs
+    && ev.at <= chosen.at);
+}
+
+/**
+ * Monday 00:00 of the week containing `date`. The plan week is Monday-first
+ * everywhere, even where `days` is Sunday-first.
+ */
+export function startOfWeek(date = new Date()) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const back = (d.getDay() + 6) % 7; // Mon = 0 … Sun = 6
+  d.setDate(d.getDate() - back);
+  return d;
+}
+
+/** The seven Dates of the week starting at `start`, Monday first. */
+export function weekDates(start = startOfWeek()) {
+  const base = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    return d;
+  });
+}
+
+/** One day's blocks: weekly ones that land on it, day blocks pinned to it. */
+export function dayBlocks(schedules, date, isSkipped = null) {
+  return occurrencesOn(schedules, date, isSkipped);
+}
+
+/** Minutes covered by a set of occurrences, with overlaps counted once. */
+function unionMinutes(occs) {
+  const spans = (occs || [])
+    .filter((o) => o && o.start instanceof Date && o.end instanceof Date)
+    .map((o) => [o.start.getTime(), o.end.getTime()])
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0]);
+
+  let total = 0;
+  let from = null;
+  let to = null;
+  for (const [a, b] of spans) {
+    if (from == null) { from = a; to = b; continue; }
+    if (a > to) { total += to - from; from = a; to = b; } else if (b > to) to = b;
+  }
+  if (from != null) total += to - from;
+  return Math.round(total / 60000);
+}
+
+/** Planned minutes for a day, however many blocks overlap. */
+export function plannedMinutes(occs) {
+  return unionMinutes(occs);
+}
+
+/** Planned minutes of one kind, so a floor can not be met by double-counting. */
+export function kindMinutes(occs, kind) {
+  return unionMinutes((occs || []).filter((o) => (o.schedule?.kind || 'other') === kind));
+}
+
+/** True when tomorrow has no enabled, unskipped block. */
+export function tomorrowUnplanned(schedules, today = new Date(), isSkipped = null) {
+  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  return occurrencesOn(schedules, t, isSkipped).length === 0;
+}
+
+const SLEEP_NAME = /sleep|bed|night|nap/i;
+const STUDY_NAME = /study|revis|homework|lecture|class|lesson|course|exam|paper|essay|read|math|chem|phys|bio|\bwork\b|\bfocus\b/i;
+
+/**
+ * A conservative first guess for a block's kind, used once on migration and
+ * as the editor's default. Always editable; never trusted over a real value.
+ */
+export function inferKind(name) {
+  const s = String(name || '');
+  if (SLEEP_NAME.test(s)) return 'sleep';
+  if (STUDY_NAME.test(s)) return 'study';
+  return 'other';
 }
 
 /** Human label for a day set: "Every day", "Weekdays", "Mon–Sat", "Mon · Wed · Fri". */
@@ -199,9 +292,18 @@ export function spanLabel(schedule) {
   return `${schedule.start} – ${schedule.end}${span ? ` · ${fmtMin(span)}` : ''}`;
 }
 
-/** Is `date` one of the schedule's days? (enabled state ignored) */
+/** Is `date` one of the schedule's days, or its pinned date? (enabled state ignored) */
 export function dayOn(schedule, date) {
+  if (schedule?.date) return schedule.date === dateKey(date);
   return Array.isArray(schedule?.days) && schedule.days.includes(date.getDay());
+}
+
+/** "YYYY-MM-DD" when it is a real local date, otherwise null. */
+function cleanDateKey(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return dateKey(d) === `${m[1]}-${m[2]}-${m[3]}` ? dateKey(d) : null;
 }
 
 /**
@@ -215,22 +317,38 @@ export function normalizeSchedule(raw) {
   const end = parseHM(raw.end);
   if (start == null || end == null || start === end) return null;
 
-  const days = [...new Set((Array.isArray(raw.days) ? raw.days : [])
-    .map(Number)
-    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
-    .sort();
-  if (!days.length) return null;
+  const name = String(raw.name || '').trim().slice(0, 40) || 'Untitled block';
+
+  /* A one-date block is pinned to its date and its weekday follows from it.
+     A bad date falls back to the weekly days rather than losing the block. */
+  const date = cleanDateKey(raw.date);
+  let days;
+  if (date) {
+    days = [parseKey(date).getDay()];
+  } else {
+    days = [...new Set((Array.isArray(raw.days) ? raw.days : [])
+      .map(Number)
+      .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
+      .sort();
+    if (!days.length) return null;
+  }
 
   const remind = Math.round(Number(raw.remind));
   return {
     id: typeof raw.id === 'string' ? raw.id : '',
-    name: String(raw.name || '').trim().slice(0, 40) || 'Untitled block',
+    name,
     start: toHM(start),
     end: toHM(end),
     days,
+    date,
     enabled: raw.enabled !== false,
     alarm: raw.alarm !== false,
+    endAlert: raw.endAlert !== false,
     remind: Number.isFinite(remind) ? Math.max(0, Math.min(60, remind)) : 5,
+    kind: KINDS.includes(raw.kind) ? raw.kind : inferKind(name),
+    /* null means "predates per-block locks": keep the old global blocking. */
+    lock: LOCKS.includes(raw.lock) ? raw.lock : null,
+    replaces: typeof raw.replaces === 'string' && raw.replaces ? raw.replaces : null,
     createdAt: Number(raw.createdAt) || Date.now(),
   };
 }
