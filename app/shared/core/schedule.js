@@ -220,6 +220,91 @@ export function dayBlocks(schedules, date, isSkipped = null) {
   return occurrencesOn(schedules, date, isSkipped);
 }
 
+/** The fields a copy carries; id, date and replaces belong to the caller. */
+function blockFields(schedule) {
+  return {
+    name: schedule.name,
+    start: schedule.start,
+    end: schedule.end,
+    enabled: schedule.enabled !== false,
+    alarm: schedule.alarm !== false,
+    endAlert: schedule.endAlert !== false,
+    remind: Math.max(0, Number(schedule.remind) || 0),
+    kind: KINDS.includes(schedule.kind) ? schedule.kind : 'other',
+    lock: LOCKS.includes(schedule.lock) ? schedule.lock : null,
+  };
+}
+
+/**
+ * Draft day blocks for putting one day onto other dates. Copying is local:
+ * every draft is a one-date block, never a template change. A weekly block
+ * already covering a destination is not copied, and a day block already there
+ * (same name, times and kind) is not doubled. The caller saves the drafts.
+ */
+export function copyDayBlocks(schedules, from, dates, isSkipped = null) {
+  const source = dayBlocks(schedules, from, isSkipped);
+  const fromKey = dateKey(from);
+  const out = [];
+
+  for (const dest of dates || []) {
+    const destKey = dateKey(dest);
+    if (destKey === fromKey) continue;
+    const existing = dayBlocks(schedules, dest);
+
+    for (const occ of source) {
+      const schedule = occ.schedule;
+      if (schedule.date) {
+        const dup = existing.some((o) => {
+          const t = o.schedule;
+          return t.name === schedule.name && t.start === schedule.start
+            && t.end === schedule.end
+            && (t.kind || 'other') === (schedule.kind || 'other');
+        });
+        if (dup) continue;
+      } else if (existing.some((o) => o.schedule.id === schedule.id)) {
+        continue; // the template already reaches this date
+      }
+      out.push({
+        ...blockFields(schedule),
+        date: destKey,
+        days: [dest.getDay()],
+        replaces: null,
+      });
+    }
+  }
+
+  return out;
+}
+
+/**
+ * The structural change behind "repeat this day weekly": strip the weekday
+ * from the weekly template, then offer the day's effective blocks as the
+ * template's fresh rows. Pure — the caller saves, deletes and clears skips.
+ */
+export function repeatDayBlocks(schedules, date, isSkipped = null) {
+  const weekday = date.getDay();
+  const occs = dayBlocks(schedules, date, isSkipped);
+  const dayBlockIds = occs.filter((o) => o.schedule.date).map((o) => o.schedule.id);
+
+  const updates = [];
+  const deletes = [];
+  for (const schedule of schedules || []) {
+    if (schedule.date || !Array.isArray(schedule.days) || !schedule.days.includes(weekday)) continue;
+    const days = schedule.days.filter((d) => d !== weekday);
+    if (days.length) updates.push({ id: schedule.id, days });
+    else deletes.push(schedule.id);
+  }
+
+  const creates = occs.map((occ) => ({
+    ...blockFields(occ.schedule),
+    date: null,
+    days: [weekday],
+    replaces: null,
+  }));
+
+  return { weekday, updates, deletes, dayBlockIds, creates };
+}
+
 /** Minutes covered by a set of occurrences, with overlaps counted once. */
 function unionMinutes(occs) {
   const spans = (occs || [])

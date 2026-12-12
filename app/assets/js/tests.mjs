@@ -20,6 +20,7 @@ import {
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   startOfWeek, weekDates, dayBlocks, plannedMinutes, kindMinutes, tomorrowUnplanned, inferKind,
+  copyDayBlocks, repeatDayBlocks,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
   weekdayKey, normalizeGoalRule, goalForDay, freezeGoalRule,
   parseNudgeAt, nudgeAtHM, nudgeDue, nudgeBody, reminderBody, weekSummary,
@@ -1066,6 +1067,37 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(dayBlocks([DEEP, once], new Date(2026, 10, 5)).map((o) => o.schedule.id), ['o1']);
     eq(dayBlocks([DEEP, once], new Date(2026, 10, 3)).map((o) => o.schedule.id), ['s1']);
     eq(dayBlocks([DEEP], new Date(2026, 10, 3), (occ) => occ.start.getDate() === 3).length, 0);
+  });
+  test('copying a day writes one-date blocks and skips where the week already reaches', () => {
+    const once = normalizeSchedule({ id: 'o1', name: 'Chemistry', start: '09:00', end: '10:00', date: '2026-11-03' });
+    const drafts = copyDayBlocks([DEEP, once], new Date(2026, 10, 3),
+      [new Date(2026, 10, 4), new Date(2026, 10, 10)]);
+    eq(drafts.length, 3); // Wed: both; next Tue: only the one-date block
+    eq(drafts.map((d) => d.date), ['2026-11-04', '2026-11-04', '2026-11-10']);
+    eq(drafts.map((d) => d.days), [[3], [3], [2]]);
+    eq(drafts.map((d) => d.replaces), [null, null, null]);
+    eq(drafts.map((d) => d.id), [undefined, undefined, undefined]);
+    /* The copied block does not mutate the source. */
+    eq(once.date, '2026-11-03');
+  });
+  test('copying twice to the same empty date is not doubled by the next save', () => {
+    const once = normalizeSchedule({ id: 'o1', name: 'Chemistry', start: '09:00', end: '10:00', date: '2026-11-03' });
+    const dest = new Date(2026, 10, 4);
+    eq(copyDayBlocks([DEEP, once], new Date(2026, 10, 3), [dest]).length, 2);
+    /* A copy already on the destination has the same name, times and kind. */
+    const already = { ...copyDayBlocks([DEEP, once], new Date(2026, 10, 3), [dest])[1], id: 'c1' };
+    eq(copyDayBlocks([DEEP, once, already], new Date(2026, 10, 3), [dest]).length, 1); // only DEEP
+  });
+  test('repeating a day rewrites the weekday template and clears its day blocks', () => {
+    const once = normalizeSchedule({ id: 'o1', name: 'Chemistry', start: '09:00', end: '10:00', date: '2026-11-03' });
+    const monTue = { ...DEEP, id: 's2', name: 'Reading', days: [1, 2], alarm: true, remind: 5 };
+    const plan = repeatDayBlocks([DEEP, once, monTue], new Date(2026, 10, 3));
+    eq(plan.weekday, 2);
+    eq(plan.deletes, ['s1']); // Deep work had only Tuesday
+    eq(plan.updates, [{ id: 's2', days: [1] }]);
+    eq(plan.dayBlockIds, ['o1']);
+    eq(plan.creates.map((c) => [c.name, c.days, c.date, c.replaces]),
+      [['Deep work', [2], null, null], ['Reading', [2], null, null], ['Chemistry', [2], null, null]]);
   });
   test('planned minutes count an overlap once', () => {
     const a = { ...DEEP, id: 'a', start: '09:00', end: '11:00', kind: 'study' };
