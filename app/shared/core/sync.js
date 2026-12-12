@@ -160,6 +160,8 @@ export const SETTINGS_KEYS = {
     'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
     'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'betaAlarms', 'pomo', 'kiosk',
     'strictMode', 'lastMode', 'lastMin', 'study',
+    'planOn', 'endAlerts', 'alarmTone', 'planNudge', 'planNudgeAt', 'minimums',
+    'planSetupDone', 'planAlertsMigrated',
   ],
   pair: ['pairCode', 'ownerUid', 'extKey'],
 };

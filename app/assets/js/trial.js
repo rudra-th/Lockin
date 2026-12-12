@@ -176,11 +176,12 @@ export function trialSeed(now = new Date()) {
       theme: 'dark',
       goalMin: 120,
       goalHistory: [{ day: dateKey(new Date(nowMs - 14 * 86400000)), min: 120 }],
-      scheduleAlarms: true,
+      scheduleAlarms: false,
       alarmSound: true,
       alarmVibrate: true,
       remindDefault: 5,
       betaAlarms: false,
+      planSetupDone: true, // the demo has nothing to set up and must stay silent
       kiosk: false,
       pomo: { focus: 50, break: 10, cycles: 3 },
     },

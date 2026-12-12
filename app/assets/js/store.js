@@ -1,4 +1,4 @@
-import { todayKey, addDays, normalizeSchedule } from './util.js';
+import { todayKey, addDays, dateKey, normalizeSchedule } from './util.js';
 import { isTrial, TRIAL_KEY, trialSeed } from './trial.js';
 import { stampRestored } from '../../shared/core/sync.js';
 import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
@@ -45,11 +45,19 @@ export const SETTINGS_DEFAULTS = {
   goalRule: null, // weekday targets, dated; null = every day is the same
   nudge: true,
   nudgeAt: DEFAULT_NUDGE_AT,
-  scheduleAlarms: true,
+  scheduleAlarms: false, // plan alerts are opted into, never switched on silently
   alarmSound: true,
   alarmVibrate: true,
   remindDefault: 5,
-  betaAlarms: false, // plan alarms are beta: off until You -> Beta features
+  betaAlarms: false, // retired: kept so older documents still merge quietly
+  planOn: true, // the page-level gate: pause the plan without losing block choices
+  endAlerts: true, // the quiet end-of-block notification
+  alarmTone: 'bell', // the in-app start voice: bell | soft | pulse
+  planNudge: true, // the bedtime nudge, only when tomorrow is open
+  planNudgeAt: 21 * 60 + 30,
+  minimums: { on: false, sleep: 480, study: 360 }, // floors on planned blocks
+  planSetupDone: false, // the one-time "make Plan yours" sheet
+  planAlertsMigrated: false, // has this install been moved off the beta switch
   pomo: { focus: 25, break: 5, cycles: 3 },
   kiosk: false,
   study: normalizeStudy(STUDY_DEFAULTS),
@@ -80,6 +88,7 @@ function blankState() {
       /* Nested values are cloned per store: You mutates pomo in place,
          and a shared object would leak one reset into the next. */
       pomo: { ...SETTINGS_DEFAULTS.pomo },
+      minimums: { ...SETTINGS_DEFAULTS.minimums },
       study: normalizeStudy(STUDY_DEFAULTS),
       screenExclude: [],
       /* A fresh array per store, so two installs cannot share the first day. */
@@ -90,6 +99,12 @@ function blankState() {
       onboarded: false,
     },
   };
+}
+
+/** Minutes rounded to a half hour and kept inside a range. */
+function halfHour(value, lo, hi, fallback) {
+  const n = Math.round(Number(value) / 30) * 30;
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
 }
 
 function cleanBlockSkips(raw) {
@@ -110,7 +125,7 @@ function cleanBlockSkips(raw) {
   return [...map.values()].sort((a, b) => a.day.localeCompare(b.day));
 }
 
-function migrate(raw) {
+export function migrate(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== VERSION) return null;
   raw.profile = raw.profile || {}; // v1 stores predate the opening film
   if (typeof raw.profile.name !== 'string') raw.profile.name = '';
@@ -208,6 +223,30 @@ function migrate(raw) {
   /* v2.3: plan alarms became a beta feature, off for everyone including
      existing installs; the switch is the only way back on. */
   if (typeof raw.settings.betaAlarms !== 'boolean') raw.settings.betaAlarms = false;
+
+  /* v3.1: plan alerts leave beta. Nobody's phone starts ringing because an
+     update changed a default: an install inherits what the beta switch said,
+     and a fresh install starts with alerts off until the user turns them on. */
+  if (raw.settings.planAlertsMigrated !== true) {
+    raw.settings.scheduleAlarms = raw.settings.betaAlarms === true;
+    raw.settings.planAlertsMigrated = true;
+  }
+  if (typeof raw.settings.planOn !== 'boolean') raw.settings.planOn = true;
+  if (typeof raw.settings.endAlerts !== 'boolean') raw.settings.endAlerts = true;
+  if (!['bell', 'soft', 'pulse'].includes(raw.settings.alarmTone)) raw.settings.alarmTone = 'bell';
+  if (typeof raw.settings.planNudge !== 'boolean') raw.settings.planNudge = true;
+  const nudgeAt = Math.round(Number(raw.settings.planNudgeAt));
+  raw.settings.planNudgeAt = Number.isFinite(nudgeAt)
+    ? Math.max(0, Math.min(1439, nudgeAt)) : 21 * 60 + 30;
+  if (typeof raw.settings.planSetupDone !== 'boolean') raw.settings.planSetupDone = false;
+
+  /* Floors on the plan, not a second score: off until the user asks for them. */
+  const min = raw.settings.minimums || {};
+  raw.settings.minimums = {
+    on: min.on === true,
+    sleep: halfHour(min.sleep, 360, 600, 480),
+    study: halfHour(min.study, 60, 600, 360),
+  };
 
   /* v1.14: a daily target nudge and skip-today alarms. */
   if (typeof raw.settings.nudge !== 'boolean') raw.settings.nudge = true;
@@ -329,6 +368,22 @@ const Store = {
 
   schedule(id) {
     return this.state.schedules.find((s) => s.id === id) || null;
+  },
+
+  /* The plan gate. Pausing hides nothing and loses no block choice; it stops
+     alerts, blocking and the next-block line until the plan is back on. */
+  planOn() {
+    return this.state.settings.planOn !== false;
+  },
+
+  /** The schedules that still count. Empty while the plan is paused. */
+  planSchedules() {
+    return this.planOn() ? this.schedules() : [];
+  },
+
+  /** (occ) => has this occurrence been dismissed for its own day? */
+  skipCheck() {
+    return (occ) => this.isBlockSkipped(occ.schedule.id, dateKey(occ.start));
   },
 
   /** Create or update from a plain object; returns the schedule id. */

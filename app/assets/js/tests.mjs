@@ -11,7 +11,7 @@
    is shadowed by an in-memory sandbox, and under Node the runner already
    provides an isolated storage. */
 
-import { Store, SETTINGS_DEFAULTS } from './store.js';
+import { Store, SETTINGS_DEFAULTS, migrate } from './store.js';
 import {
   slotsToT, tToSlots, fmtClock, fmtWatch, fmtMin, clockLabel, todayKey, dateKey, addDays, daysUntil,
   sessionDay,
@@ -1102,6 +1102,33 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(sameOccurrence(all, startEv).map((e) => e.kind), ['remind', 'start']);
     const due = pickDueEvents(all, () => false);
     eq([due.start.kind, due.end.kind, due.remind.kind], ['start', 'end', 'remind']);
+  });
+
+  group('Plan settings');
+  test('an install inherits the beta switch instead of a new default', () => {
+    eq(migrate({ v: 1, settings: { betaAlarms: false, scheduleAlarms: true } }).settings.scheduleAlarms, false);
+    eq(migrate({ v: 1, settings: { betaAlarms: true, scheduleAlarms: true } }).settings.scheduleAlarms, true);
+    /* Once migrated, a later change to the beta flag cannot move it again. */
+    eq(migrate({ v: 1, settings: { scheduleAlarms: false, planAlertsMigrated: true, betaAlarms: true } })
+      .settings.scheduleAlarms, false);
+  });
+  test('a fresh install gets quiet but complete plan settings', () => {
+    const st = migrate({ v: 1, settings: {} });
+    eq([st.settings.planOn, st.settings.endAlerts, st.settings.planNudge], [true, true, true]);
+    eq(st.settings.alarmTone, 'bell');
+    eq(st.settings.planNudgeAt, 1290);
+    eq(st.settings.minimums, { on: false, sleep: 480, study: 360 });
+    eq([st.settings.planSetupDone, st.settings.scheduleAlarms], [false, false]);
+  });
+  test('a bad floor is clamped instead of trusted', () => {
+    const st = migrate({ v: 1, settings: { minimums: { on: 'yes', sleep: 5000, study: -2 } } });
+    eq(st.settings.minimums, { on: false, sleep: 600, study: 60 });
+    eq(migrate({ v: 1, settings: { minimums: { on: true, sleep: 450, study: 400 } } }).settings.minimums,
+      { on: true, sleep: 450, study: 390 });
+  });
+  test('a bad plan setting falls back to its safe value', () => {
+    const st = migrate({ v: 1, settings: { alarmTone: 'vuvuzela', planNudgeAt: 9999, planOn: 'no' } });
+    eq([st.settings.alarmTone, st.settings.planNudgeAt, st.settings.planOn], ['bell', 1439, true]);
   });
 
   group('Data in / out');
