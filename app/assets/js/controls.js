@@ -71,6 +71,47 @@ export function toggle(get, setfn, label) {
   return b;
 }
 
+/* "9:30" reads fine to a person; the store wants "09:30". */
+export const padHour = (value) => String(value || '').replace(/^(\d):/, '0$1:');
+
+/* A masked 24-hour field: type the digits, the colon writes itself. Native
+   time inputs follow the phone's locale and show AM/PM on an en-US device
+   while every label in the app reads 24-hour. */
+export function timeField(label, value) {
+  const inp = el('input', {
+    class: 'inp', type: 'text', inputmode: 'numeric',
+    value, placeholder: '09:00', autocomplete: 'off', spellcheck: 'false',
+    'aria-label': `${label}, 24-hour time`,
+  });
+  inp.addEventListener('input', () => {
+    const typed = inp.value.slice(0, inp.selectionStart).replace(/\D/g, '').length;
+    const digits = inp.value.replace(/\D/g, '').slice(0, 4);
+    let text = digits;
+    if (digits.length === 3) {
+      text = Number(digits.slice(0, 2)) <= 23
+        ? `${digits.slice(0, 2)}:${digits.slice(2)}`
+        : `${digits[0]}:${digits.slice(1)}`;
+    } else if (digits.length === 4) {
+      text = `${digits.slice(0, 2)}:${digits.slice(2)}`;
+    }
+    inp.value = text;
+    let pos = 0;
+    let seen = 0;
+    while (pos < text.length && seen < typed) {
+      if (/\d/.test(text[pos])) seen += 1;
+      pos += 1;
+    }
+    inp.setSelectionRange(pos, pos);
+  });
+  inp.addEventListener('blur', () => {
+    const padded = padHour(inp.value.trim());
+    if (padded === inp.value) return;
+    inp.value = padded;
+    inp.dispatchEvent(new Event('input'));
+  });
+  return inp;
+}
+
 export function stepper(get, setfn, opts) {
   const { lo, hi, step = 1, suffix = '', fmt = null } = opts;
   const show = (v) => (fmt ? fmt(v) : `${v}${suffix}`);

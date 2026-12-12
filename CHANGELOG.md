@@ -21,6 +21,23 @@ progress ring, and the block after this one, the week strip and everything you
 already finished today sit underneath it, in that order. The number is the same
 number; it no longer shares the screen with four other panels.
 
+### Plan
+
+Plan is one day at a time: a Monday-first week strip, the day's blocks in order,
+and the gaps between them as tappable rows. One tap edits a block or fills a
+gap; the sheet can apply the change to this day only or to every weekday. A
+Weekly plan sheet holds the repeating template, and a day can be copied to
+other dates (with Undo) or promoted to the weekly plan.
+
+Each block carries its own start alert, end alert and reminder, plus an optional
+Sleep/Study tag, an app lock, or a phone lock. Apps block at the block's start;
+the full phone only locks after **Start session** is tapped. End alerts are
+quiet, the bedtime nudge appears only when tomorrow is open, and optional daily
+minimums show planned sleep and study without pretending to measure focus.
+Alerts left beta: they are off until chosen in the one-time Plan setup, ring
+while the web app is open, and use exact alarms in the Android shell when it is
+closed.
+
 ### Focus
 
 Focus keeps the timer and the subject in balance instead of stacking them: the

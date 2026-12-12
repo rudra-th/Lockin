@@ -1,19 +1,20 @@
-/* Lockin — You: profile, appearance, focus, Android, account, data, about. */
+/* Lockin — You: profile, appearance, focus, plan, Android, account, data, about. */
 
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
-import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil, clockLabel } from '../util.js';
+import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint, accountAvatar } from '../ui.js';
 import { tryInstall } from '../install.js';
 import { examByName } from '../exams.js';
-import { setrow, toggle, stepper } from '../controls.js';
+import { setrow, toggle, stepper, timeField } from '../controls.js';
+import { previewTone } from '../sound.js';
 import { slideThumb } from '../motion.js';
 import { ensureNotifyPermission } from '../nudge.js';
 import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
-  openAccessibilitySettings, requestWidgetPin, scheduledAlarms, openStudyYouTube,
+  openAccessibilitySettings, requestWidgetPin, openStudyYouTube,
   syncStudy, strictStatus, setKeepInstalled,
 } from '../native.js';
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
@@ -52,6 +53,7 @@ function onCleanup(fn) {
 const SECTIONS = [
   { id: 'appearance', label: 'Appearance', icon: 'moon' },
   { id: 'focus', label: 'Focus', icon: 'book' },
+  { id: 'plan', label: 'Plan', icon: 'calendar' },
   { id: 'android', label: 'Android', icon: 'phone' },
   { id: 'account', label: 'Account', icon: 'cloud' },
   { id: 'data', label: 'Data', icon: 'copy' },
@@ -391,44 +393,34 @@ function openStudyListSheet(paintCard) {
   ]);
 }
 
-/* Beta features: real, working code that is not part of the product yet.
-   Today that is plan alarms, which used to be everywhere and are now one
-   switch. Everything below the switch is the old Plan alarms card. */
-function betaCard(opts = {}) {
-  const on = () => Store.state.settings.betaAlarms === true;
+/* Plan: the switches that outlive a day. The Plan page owns the day itself;
+   this screen holds alerts, the bedtime nudge and the optional floors. */
+const TONE_CHOICES = [
+  ['bell', 'Bell'],
+  ['soft', 'Soft'],
+  ['pulse', 'Pulse'],
+];
 
-  /* Native-only status: the shell holds a concrete list, each entry tagged
-     with the exactness it was set with. Showing it is the honest answer to
-     "will this ring on time?" */
-  const queued = isNative ? el('div', { class: 'native-alarms', 'aria-live': 'polite' }) : null;
-  const exactPill = pill(false, 'Exact', 'Inexact');
-  const fullPill = pill(false, 'On', 'Heads-up');
-  const exactBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openExactAlarmSettings() }, 'Settings');
-  const fullBtn = el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openFullScreenIntentSettings() }, 'Allow');
+function planCard(opts = {}) {
+  const s = () => Store.state.settings;
 
-  const paintNative = async () => {
+  /* The web can only ring while a page is alive; Android owns exact alarms
+     when the app is closed. Show the phone's state only where it exists. */
+  const exactPill = isNative ? pill(false, 'Exact', 'Inexact') : null;
+  const fullPill = isNative ? pill(false, 'On', 'Heads-up') : null;
+  const notifPill = isNative ? pill(false) : null;
+  const exactBtn = isNative
+    ? el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openExactAlarmSettings() }, 'Fix')
+    : null;
+  const fullBtn = isNative
+    ? el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openFullScreenIntentSettings() }, 'Fix')
+    : null;
+  const notifBtn = isNative ? el('button', { class: 'btn btn-subtle btn-sm' }, 'Allow') : null;
+
+  const refreshNative = async () => {
     if (!isNative || !document.contains(exactPill)) {
       removeEventListener('visibilitychange', onVisible);
       return;
-    }
-    if (queued) {
-      const list = await scheduledAlarms();
-      const rows = [];
-      if (!list.length) {
-        rows.push(el('p', { class: 'tiny' }, 'No alarms queued.'));
-      } else {
-        rows.push(el('p', { class: 'native-alarms-head' }, 'Queued on this phone'));
-        for (const alarm of list.slice(0, 4)) {
-          rows.push(el('div', { class: 'native-alarm-row' },
-            el('span', { class: 'native-alarm-name' },
-              `${clockLabel(new Date(alarm.at))} · ${alarm.title}`),
-            pill(alarm.exact, 'Exact', 'Inexact')));
-        }
-        if (list.length > 4) {
-          rows.push(el('p', { class: 'tiny' }, `+${list.length - 4} more`));
-        }
-      }
-      queued.replaceChildren(...rows);
     }
     const st = await nativeStatus();
     if (!st) return;
@@ -436,61 +428,157 @@ function betaCard(opts = {}) {
     exactPill.classList.toggle('on', st.exact);
     fullPill.textContent = st.fullScreen ? 'On' : 'Heads-up';
     fullPill.classList.toggle('on', st.fullScreen);
-    fullBtn.textContent = st.fullScreen ? 'Settings' : 'Allow';
+    fullBtn.textContent = st.fullScreen ? 'Settings' : 'Fix';
+    notifPill.textContent = st.notifications ? 'On' : 'Off';
+    notifPill.classList.toggle('on', st.notifications);
+    notifBtn.textContent = st.notifications ? 'Settings' : 'Allow';
+    notifBtn.onclick = st.notifications
+      ? () => openNotificationSettings()
+      : async () => { await requestNotifications(); refreshNative(); };
   };
 
-  const onVisible = () => { if (!document.hidden && on()) paintNative(); };
+  const onVisible = () => { if (!document.hidden) refreshNative(); };
   if (isNative) {
     addEventListener('visibilitychange', onVisible);
     onCleanup(() => removeEventListener('visibilitychange', onVisible));
-    setTimeout(paintNative, 0);
+    setTimeout(refreshNative, 0);
   }
 
-  const body = el('div', {},
-    setrow('Ring at block start',
-      null,
-      toggle(() => Store.state.settings.scheduleAlarms, () => {
+  const soundRows = el('div', {});
+  const paintSound = () => {
+    soundRows.hidden = !s().scheduleAlarms;
+  };
+
+  const toneSeg = el('div', { class: 'segmented plan-tones', role: 'group', 'aria-label': 'Alarm tone' },
+    TONE_CHOICES.map(([id, label]) => el('button', {
+      class: 'seg-btn', type: 'button', 'data-tone': id,
+      'aria-pressed': String((s().alarmTone || 'bell') === id),
+      onclick: (ev) => {
+        Store.set((st) => { st.settings.alarmTone = id; });
+        toneSeg.querySelectorAll('.seg-btn').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b.dataset.tone === id));
+        });
+        previewTone(id);
+        ev.currentTarget.blur();
+      },
+    }, label)));
+
+  const alertsBody = el('div', {},
+    setrow('Plan alerts',
+      'Start and end alerts for your blocks.',
+      toggle(() => s().scheduleAlarms, () => {
         Store.set((st) => { st.settings.scheduleAlarms = !st.settings.scheduleAlarms; });
-        if (Store.state.settings.scheduleAlarms) ensureNotifyPermission();
+        if (s().scheduleAlarms) ensureNotifyPermission();
+        paintSound();
       })),
-    setrow('Default reminder',
+    soundRows,
+  );
+
+  soundRows.append(
+    setrow('End alerts',
+      'A quiet notification when a block ends.',
+      toggle(() => s().endAlerts, () => Store.set((st) => { st.settings.endAlerts = !st.settings.endAlerts; }))),
+    setrow('Sound',
       null,
-      stepper(() => Store.state.settings.remindDefault,
-        (v) => Store.set((st) => { st.settings.remindDefault = v; }),
-        { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min before`) })),
-    setrow('Alarm sound',
-      null,
-      toggle(() => Store.state.settings.alarmSound,
-        () => Store.set((st) => { st.settings.alarmSound = !st.settings.alarmSound; }))),
+      toggle(() => s().alarmSound, () => Store.set((st) => { st.settings.alarmSound = !st.settings.alarmSound; }))),
     setrow('Vibrate',
       null,
-      toggle(() => Store.state.settings.alarmVibrate,
-        () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
-    queued,
-    isNative ? setrow('Alarms & reminders',
-      'Exact alarms ring on time even when Lockin is closed.',
+      toggle(() => s().alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
+    setrow('Tone', null, toneSeg),
+    setrow('Default reminder',
+      null,
+      stepper(() => s().remindDefault,
+        (v) => Store.set((st) => { st.settings.remindDefault = v; }),
+        { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min before`) })),
+    isNative ? setrow('Exact alarms',
+      'Rings on time even when Lockin is closed.',
       el('div', { class: 'native-ctrl' }, exactPill, exactBtn)) : null,
     isNative ? setrow('Full-screen alarm',
       'Takes over the lock screen on Android 14+.',
       el('div', { class: 'native-ctrl' }, fullPill, fullBtn)) : null,
+    isNative ? setrow('Notifications',
+      null,
+      el('div', { class: 'native-ctrl' }, notifPill, notifBtn)) : null,
     el('p', { class: 'tiny', style: 'margin:12px 0 0' },
-      'Web rings only while Lockin is open. Android rings when it is closed.'),
+      isNative
+        ? 'Rings when Lockin is closed. Blocked apps use the accessibility service.'
+        : 'Rings while Lockin is open. The Android app rings when closed.'),
   );
+  paintSound();
 
-  const paint = () => { body.hidden = !on(); };
-  paint();
+  const atInp = timeField('Bedtime nudge time', nudgeAtHM(s().planNudgeAt));
+  atInp.classList.add('plan-at-time');
+  const saveAt = () => {
+    const raw = atInp.value.trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(raw)) return;
+    const [h, m] = raw.split(':').map(Number);
+    const mins = h * 60 + m;
+    if (mins === s().planNudgeAt) return;
+    Store.set((st) => { st.settings.planNudgeAt = mins; });
+  };
+  atInp.addEventListener('input', saveAt);
+  atInp.addEventListener('change', saveAt);
 
+  const bedtimeBody = el('div', {},
+    setrow('Bedtime nudge',
+      'Only when tomorrow has no blocks.',
+      toggle(() => s().planNudge, () => {
+        Store.set((st) => { st.settings.planNudge = !st.settings.planNudge; });
+        paintBedtime();
+      })),
+    setrow('At', null, atInp),
+  );
+  const paintBedtime = () => { atInp.disabled = !s().planNudge; };
+  paintBedtime();
+
+  const floorsBody = el('div', {},
+    setrow('Sleep',
+      null,
+      stepper(() => s().minimums.sleep,
+        (v) => Store.set((st) => { st.settings.minimums.sleep = v; }),
+        { lo: 6 * 60, hi: 10 * 60, step: 30, fmt: fmtMin })),
+    setrow('Study',
+      null,
+      stepper(() => s().minimums.study,
+        (v) => Store.set((st) => { st.settings.minimums.study = v; }),
+        { lo: 60, hi: 10 * 60, step: 30, fmt: fmtMin })),
+    el('p', { class: 'tiny', style: 'margin:12px 0 0' },
+      'Counts the blocks you tag as Sleep or Study. A floor, not a target.'),
+    el('p', { class: 'tiny plan-tag-note' }, 'Tag blocks in the editor.'),
+  );
+  const paintFloors = () => { floorsBody.hidden = !s().minimums?.on; };
+  paintFloors();
+
+  return el('div', {},
+    opts.head !== false ? el('header', { class: 'app-head' },
+      el('div', { class: 'grow' }, el('h2', {}, 'Plan')),
+    ) : null,
+    el('div', { class: 'card' },
+      el('h2', {}, 'Alerts'),
+      alertsBody),
+    el('div', { class: 'card' },
+      el('h2', {}, 'Bedtime'),
+      bedtimeBody),
+    el('div', { class: 'card' },
+      el('h2', {}, 'Minimums'),
+      setrow('Daily minimums',
+        'An optional floor under the day.',
+        toggle(() => s().minimums?.on === true, () => {
+          Store.set((st) => {
+            st.settings.minimums = { ...st.settings.minimums, on: !st.settings.minimums?.on };
+          });
+          paintFloors();
+        })),
+      floorsBody),
+  );
+}
+
+/* Beta features: real, working code that is not part of the product yet.
+   Plan alarms left beta in 3.0; the route stays for old links. */
+function betaCard(opts = {}) {
   return el('div', { class: 'card' },
     opts.head !== false ? el('h2', {}, 'Beta features') : null,
-    setrow('Plan alarms',
-      'Off by default. Still in testing.',
-      toggle(on, () => {
-        Store.set((st) => { st.settings.betaAlarms = !st.settings.betaAlarms; });
-        if (Store.state.settings.betaAlarms) ensureNotifyPermission();
-        paint();
-        if (isNative && Store.state.settings.betaAlarms) setTimeout(paintNative, 0);
-      })),
-    body,
+    el('p', { class: 'tiny', style: 'margin:0' }, 'Nothing in beta right now.'),
   );
 }
 
@@ -1232,7 +1320,7 @@ function hub() {
   /* Three groups, not seven identical cards: the room, the handset, the
      record. Each row still routes to the same section screen. */
   const groups = [
-    { label: 'This room', ids: ['appearance', 'focus'] },
+    { label: 'This room', ids: ['appearance', 'focus', 'plan'] },
     { label: 'The handset', ids: ['android'] },
     { label: 'The record', ids: ['account', 'data', 'beta', 'about'] },
   ].map((group) => el('section', { class: 'you-group' },
@@ -1254,6 +1342,7 @@ function sectionScreen(meta) {
   const cards = {
     appearance: [lookCard({ head: false })],
     focus: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), deviceBasicsCard()],
+    plan: [planCard({ head: false })],
     android: isNative ? [nativeCard({ head: false }), keepInstalledCard()] : [webDeviceCard()],
     account: [accountCard({ head: false })],
     data: [dataCard()],

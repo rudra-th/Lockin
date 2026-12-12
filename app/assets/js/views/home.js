@@ -266,7 +266,8 @@ function nextBlock() {
 
   function update() {
     const now = new Date();
-    const schedules = Store.schedules();
+    const all = Store.schedules();
+    const schedules = Store.planSchedules();
     const next = nextOccurrence(schedules, now,
       (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)));
 
@@ -275,8 +276,16 @@ function nextBlock() {
       time.textContent = '—';
       kicker.hidden = true;
       kicker.textContent = '';
-      name.textContent = schedules.length ? 'No blocks this week' : 'Nothing planned';
-      meta.textContent = schedules.length ? 'Open the plan' : 'Add a block';
+      if (!all.length) {
+        name.textContent = 'Nothing planned';
+        meta.textContent = 'Add a block';
+      } else if (!Store.planOn()) {
+        name.textContent = 'Plan paused';
+        meta.textContent = 'Alerts and blocking are off';
+      } else {
+        name.textContent = 'No blocks this week';
+        meta.textContent = 'Open the plan';
+      }
       return;
     }
 
