@@ -1,20 +1,23 @@
 /* Lockin — the opening film.
-   First run is five ideas and one permission screen: the promise and the name,
-   the exam, the daily bar, the apps that steal the evening, then a recap that
-   starts a real session. The last screen asks for the permissions those choices
-   need, and every one of them can be skipped.
+   First run is four ideas and one permission screen: the promise and the name,
+   the exam, the daily bar, then a real plan for the week. The plan asks whether
+   every day looks the same or each weekday is different, and turns the answers
+   into blocks. The last screen asks for every permission at once, and each one
+   can be skipped.
 
    Rerunnable from You. Personalisation is skipped when the profile is
-   already known, but the app picks and the recap stay. */
+   already known, but the plan and the app picks stay. */
 
-import { Store } from '../store.js';
+import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
-import { el, daysUntil } from '../util.js';
+import { el, daysUntil, daysLabel, parseHM, toHM, fmtMin, DAYS, normalizeSchedule } from '../util.js';
 import { svg } from '../icons.js';
 import { hint, openSheet } from '../ui.js';
+import { setrow, stepper, timeField, toggle } from '../controls.js';
 import {
   isNative, nativeStatus, blockingStatus, requestNotifications,
   openNotificationSettings, openAccessibilitySettings,
+  openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
   listLaunchableApps, appIcons, saveBlocking, syncStudy,
 } from '../native.js';
 import {
@@ -37,10 +40,14 @@ const state = {
   month: 4, year: new Date().getFullYear(), hours: 2,
   /* The app picks are a draft until the last screen. They are also written to
      `flags.onboard` after every tap, so a killed app resumes with them. */
-  picks: [], hold: 'gentle', length: 25, study: true,
+  picks: [], study: true,
   /* `picksLoaded` is true only once the phone's existing blocklist has been
      read. Saving before that would write an empty draft over a real list. */
   picksLoaded: false, serviceOn: false, apps: [], appsLoaded: false, icons: {},
+  /* The plan is a draft too. Nothing reaches the store until the tour
+     finishes, so Back can still change every answer. */
+  plan: null, alerts: true, planReady: false, planWritten: false,
+  tourHadSchedules: false,
 };
 
 let scenes = [];
@@ -64,10 +71,29 @@ function readProfile() {
   state.examDate = p.examDate || '';
   state.month = month;
   state.year = year;
-  state.hold = Store.state.settings?.strictMode ? 'room' : 'gentle';
   state.study = normalizeStudy(Store.state.settings?.study).youtube === true;
   const goalHours = Math.round((Store.state.settings.goalMin || 120) / 60);
   state.hours = Math.max(1, Math.min(8, goalHours || 2));
+
+  const studyMin = Math.max(30, Math.min(240, state.hours * 60));
+  state.plan = {
+    same: true,
+    /* Same every day means every day: a first-run plan that skips today is
+       the wrong first impression. Tapping a day turns study off for it. */
+    days: [0, 1, 2, 3, 4, 5, 6],
+    day: 1,
+    sameTimes: planDefaults(studyMin),
+    per: Array.from({ length: 7 }, (_, d) => ({
+      ...planDefaults(studyMin),
+      min: d === 0 || d === 6 ? 0 : studyMin,
+    })),
+    perReady: false,
+    minimums: Store.state.settings.minimums?.on === true,
+  };
+  state.alerts = true;
+  state.planReady = false;
+  state.planWritten = false;
+  state.tourHadSchedules = Store.schedules().length > 0;
 }
 
 function currentExam() {
@@ -84,15 +110,15 @@ function syncProfile() {
 
 /* ---------- navigation ---------- */
 
-/** Keep the tour resumable: scene id, picks and the two choices. */
+/** Keep the tour resumable: scene id, picks and the plan draft. */
 function remember() {
   Store.set((s) => {
     s.flags.onboard = {
       step: scenes[idx] || 'intro',
       picks: [...state.picks],
-      hold: state.hold,
-      length: state.length,
       study: state.study === true,
+      plan: state.plan,
+      alerts: state.alerts === true,
     };
   });
 }
@@ -110,7 +136,6 @@ async function applySetup() {
   Store.set((s) => {
     s.flags.onboarded = true;
     delete s.flags.onboard;
-    s.settings.strictMode = state.hold === 'room';
     s.settings.study = normalizeStudy({ ...s.settings.study, youtube: state.study === true });
   });
   Store.setProfile(state.name, state.exam, state.examDate || '', state.examId);
@@ -124,12 +149,8 @@ async function applySetup() {
       always: false,
     });
   }
+  if (state.planReady && !state.tourHadSchedules) writePlan();
   await syncStudy();
-}
-
-async function startSession() {
-  await applySetup();
-  Router.go(`/focus?min=${state.length}`);
 }
 
 async function finishHome() {
@@ -138,6 +159,14 @@ async function finishHome() {
   hint(state.name
     ? `Locked in, ${state.name}. Add a task, then start the clock.`
     : 'Locked in. Add a task, then start the clock.');
+}
+
+async function finishPlan() {
+  await applySetup();
+  Router.go('/schedule');
+  hint(state.name
+    ? `Planned, ${state.name}. Tap a gap to fill it.`
+    : 'Planned. Tap a gap to fill it.');
 }
 
 /* ---------- tiny building blocks ---------- */
@@ -440,6 +469,293 @@ function hoursScene() {
   ];
 }
 
+/* ---------- plan your day ---------- */
+
+/* Monday first, like the Plan page. `days` itself stays JS-native: 0 is Sunday. */
+const PLAN_DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+function planDefaults(minutes) {
+  return { wake: '07:00', sleep: '23:00', study: '17:00', min: minutes };
+}
+
+function cloneTimes(times) {
+  return { wake: times.wake, sleep: times.sleep, study: times.study, min: times.min };
+}
+
+/** Add minutes to "HH:MM", wrapping at midnight the way a block end does. */
+function plusMinutes(hm, add) {
+  const start = parseHM(hm);
+  if (start == null) return hm;
+  return toHM((start + add) % 1440);
+}
+
+function planLine(times) {
+  const sleep = times.sleep || '--:--';
+  const wake = times.wake || '--:--';
+  if (!times.min) return `Sleep ${sleep}–${wake} · no study`;
+  const start = times.study || '--:--';
+  const end = parseHM(times.study) == null ? '--:--' : plusMinutes(times.study, times.min);
+  return `Sleep ${sleep}–${wake} · Study ${start}–${end}`;
+}
+
+/** What stops the plan from being written, or an empty string. */
+function planProblem() {
+  const set = state.plan.same ? [state.plan.sameTimes] : state.plan.per;
+  for (const times of set) {
+    const wake = parseHM(times.wake);
+    const sleep = parseHM(times.sleep);
+    if (wake == null || sleep == null) return 'Every day needs a wake and a sleep time.';
+    if (wake === sleep) return 'Wake and sleep cannot be the same time.';
+    if (times.min > 0 && parseHM(times.study) == null) return 'Study needs a start time.';
+  }
+  return '';
+}
+
+/**
+ * Turn the answers into weekly blocks. Days that share times share one block,
+ * so a different-by-weekday plan stays a short template instead of seven rows.
+ */
+function planBlocks() {
+  const p = state.plan;
+  const out = [];
+  const lock = state.picks.length ? 'apps' : null;
+  const push = (name, start, end, days, kind, extra = {}) => {
+    out.push({
+      name, start, end,
+      days: [...new Set(days)].sort(),
+      date: null,
+      enabled: true,
+      alarm: true,
+      endAlert: true,
+      remind: 5,
+      kind,
+      lock,
+      replaces: null,
+      ...extra,
+    });
+  };
+
+  if (p.same) {
+    const t = p.sameTimes;
+    const studyDays = p.days.length ? p.days : [1, 2, 3, 4, 5];
+    /* Sleep every day; its end is the wake time, so the wake chime is the
+       block's end alert rather than a separate alarm at bedtime. */
+    push('Sleep', t.sleep, t.wake, [0, 1, 2, 3, 4, 5, 6], 'sleep',
+      { alarm: false, remind: 0, lock: 'off' });
+    if (t.min > 0) push('Study', t.study, plusMinutes(t.study, t.min), studyDays, 'study');
+    return out;
+  }
+
+  const sleep = new Map();
+  const study = new Map();
+  for (const d of PLAN_DAY_ORDER) {
+    const t = p.per[d];
+    const sk = `${t.sleep}|${t.wake}`;
+    if (!sleep.has(sk)) sleep.set(sk, { times: t, days: [] });
+    sleep.get(sk).days.push(d);
+    if (t.min > 0) {
+      const tk = `${t.study}|${t.min}`;
+      if (!study.has(tk)) study.set(tk, { times: t, days: [] });
+      study.get(tk).days.push(d);
+    }
+  }
+  for (const group of sleep.values()) {
+    push('Sleep', group.times.sleep, group.times.wake, group.days, 'sleep',
+      { alarm: false, remind: 0, lock: 'off' });
+  }
+  for (const group of study.values()) {
+    push('Study', group.times.study, plusMinutes(group.times.study, group.times.min), group.days, 'study');
+  }
+  return out;
+}
+
+/** One write: the blocks, the Plan switch and the alerts choice. */
+function writePlan() {
+  if (state.planWritten) return;
+  const blocks = planBlocks();
+  if (!blocks.length) return;
+  state.planWritten = true;
+  Store.set((s) => {
+    const now = Date.now();
+    for (const block of blocks) {
+      /* Same cleaner the Plan page uses: the generated blocks are ordinary
+         blocks and must mean exactly what a hand-made one means. */
+      const clean = normalizeSchedule({ ...block, id: uid('sch'), createdAt: now });
+      if (clean) s.schedules.push(clean);
+    }
+    s.settings.planOn = true;
+    s.settings.planSetupDone = true;
+    s.settings.scheduleAlarms = state.alerts === true;
+    s.settings.minimums = {
+      on: state.plan.minimums === true,
+      sleep: Number(s.settings.minimums?.sleep) || 480,
+      study: Number(s.settings.minimums?.study) || 360,
+    };
+  });
+}
+
+function planExistingScene() {
+  const blocks = Store.schedules();
+  const study = blocks.filter((b) => b.kind === 'study').length;
+  return [
+    kicker('Plan your day'),
+    title('Your week already ', el('em', {}, 'has a shape.')),
+    lede(`${blocks.length} block${blocks.length === 1 ? '' : 's'} on the plan${study ? `, ${study} of them study` : ''}. Change anything on the Plan page.`),
+    readout(`${blocks.length} blocks`, study ? `${study} study` : 'sleep and other blocks'),
+  ];
+}
+
+function planScene() {
+  if (state.tourHadSchedules) return planExistingScene();
+
+  const p = state.plan;
+  const shape = el('div', { class: 'film-plan-shape' });
+  const dayLabel = el('div', { class: 'film-sublabel' }, 'Study days');
+  const days = el('div', { class: 'film-plan-days' });
+  const panel = el('div', { class: 'film-plan-panel' });
+  const summary = el('p', { class: 'film-plan-summary' });
+  const copy = el('button', { class: 'film-plan-copy', type: 'button' });
+
+  const sameBtn = el('button', {
+    type: 'button', 'aria-pressed': 'true',
+    onclick: () => setShape(true),
+  }, 'Same times every day');
+  const eachBtn = el('button', {
+    type: 'button', 'aria-pressed': 'false',
+    onclick: () => setShape(false),
+  }, 'Different by weekday');
+  shape.append(sameBtn, eachBtn);
+
+  function activeTimes() {
+    return p.same ? p.sameTimes : p.per[p.day];
+  }
+
+  function setShape(same) {
+    if (p.same === same) return;
+    p.same = same;
+    /* The first time weekday mode is opened, start from the single answer.
+       Days that were study days keep their length; the rest open as rest
+       days, so unchecking Saturday before switching is not lost. */
+    if (!same && !p.perReady) {
+      p.per = Array.from({ length: 7 }, (_, d) => ({
+        ...cloneTimes(p.sameTimes),
+        min: p.days.includes(d) ? p.sameTimes.min : 0,
+      }));
+      p.perReady = true;
+    }
+    remember();
+    paint();
+  }
+
+  function paintSummary() {
+    summary.textContent = p.same
+      ? `${planLine(p.sameTimes)} · ${daysLabel(p.days)}`
+      : `${daysLabel([p.day])} · ${planLine(p.per[p.day])}`;
+    copy.textContent = p.same ? '' : `Copy ${DAYS[p.day]} to every day`;
+    copy.hidden = p.same;
+  }
+
+  function paintDays() {
+    days.replaceChildren();
+    dayLabel.textContent = p.same ? 'Study days' : 'Which day?';
+    for (const d of PLAN_DAY_ORDER) {
+      const on = p.same ? p.days.includes(d) : p.day === d;
+      const filled = !p.same && p.per[d].min > 0;
+      const b = el('button', {
+        class: `film-plan-day${filled ? ' is-filled' : ''}`,
+        type: 'button',
+        'aria-label': daysLabel([d]),
+        'aria-pressed': String(on),
+        onclick: () => {
+          if (p.same) {
+            if (p.days.includes(d)) {
+              if (p.days.length === 1) { hint('Keep at least one study day.'); return; }
+              p.days = p.days.filter((x) => x !== d);
+            } else {
+              p.days = [...p.days, d].sort();
+            }
+          } else {
+            p.day = d;
+          }
+          remember();
+          paint();
+        },
+      }, DAYS[d]);
+      days.append(b);
+    }
+  }
+
+  function timeRow(label, desc, key, times) {
+    const inp = timeField(label, times[key]);
+    inp.classList.add('film-time');
+    inp.addEventListener('input', () => {
+      times[key] = inp.value;
+      paintSummary();
+    });
+    inp.addEventListener('blur', () => { remember(); paintSummary(); });
+    return setrow(label, desc, inp);
+  }
+
+  function paintPanel() {
+    const times = activeTimes();
+    panel.replaceChildren(
+      timeRow('Wake', 'When the night ends.', 'wake', times),
+      timeRow('Sleep', 'When the next one starts.', 'sleep', times),
+      timeRow('Study starts', 'The block that keeps the day honest.', 'study', times),
+      setrow('Study for', 'Set it to none for a rest day.', stepper(
+        () => times.min,
+        (v) => { times.min = v; paintSummary(); paintDays(); remember(); },
+        { lo: 0, hi: 360, step: 15, fmt: (v) => (v ? fmtMin(v) : 'None') },
+      )),
+    );
+  }
+
+  function paint() {
+    sameBtn.setAttribute('aria-pressed', String(p.same));
+    eachBtn.setAttribute('aria-pressed', String(!p.same));
+    paintDays();
+    paintPanel();
+    paintSummary();
+  }
+
+  copy.addEventListener('click', () => {
+    if (p.same) return;
+    const from = p.per[p.day];
+    p.per = p.per.map(() => cloneTimes(from));
+    remember();
+    paint();
+    hint(`${DAYS[p.day]} copied to every day.`);
+  });
+
+  paint();
+
+  const floors = setrow('Daily minimums', 'A floor for planned sleep and study. 8h sleep, 6h study.',
+    toggle(() => p.minimums === true, () => {
+      p.minimums = p.minimums !== true;
+      remember();
+    }, 'Daily minimums'));
+
+  const alerts = setrow('Start and end alerts', 'Study starts with a sound; sleep ends with a wake chime.',
+    toggle(() => state.alerts === true, () => {
+      state.alerts = state.alerts !== true;
+      remember();
+    }, 'Start and end alerts'));
+
+  return [
+    kicker('Plan your day'),
+    title('Give the day ', el('em', {}, 'a shape.')),
+    lede('Sleep, study, repeat. This becomes the weekly plan; you can change any block later.'),
+    shape,
+    dayLabel,
+    days,
+    copy,
+    panel,
+    summary,
+    el('div', { class: 'film-sublabel' }, 'Keep me honest'),
+    el('div', { class: 'film-plan-panel' }, floors, alerts),
+  ];
+}
+
 /* ---------- the app picker ---------- */
 
 /* ---------- the installed-app list ---------- */
@@ -684,86 +1000,6 @@ function openAppSheet(paintCard) {
   ]);
 }
 
-/* ---------- recap ---------- */
-
-function recapScene() {
-  const appsValue = el('span', { class: 'film-recap-value' });
-  const studyValue = el('span', { class: 'film-recap-value' });
-  const studyBtn = el('button', {
-    class: 'film-recap-edit', type: 'button',
-    onclick: () => { state.study = state.study !== true; remember(); paint(); },
-  });
-  const holdRow = el('div', { class: 'film-hold-grid' });
-  const lengthRow = el('div', { class: 'hour-grid film-length' });
-  const lengthRead = readout('', '');
-
-  function paint() {
-    const n = state.picks.length;
-    appsValue.textContent = n ? `${n} app${n === 1 ? '' : 's'}` : 'None yet';
-    studyValue.textContent = state.study === true ? 'Study library' : 'Off';
-    studyBtn.textContent = state.study === true ? 'Turn off' : 'Turn on';
-    [...holdRow.children].forEach((btn) => {
-      const on = btn.dataset.hold === state.hold;
-      btn.classList.toggle('is-on', on);
-      btn.setAttribute('aria-pressed', String(on));
-    });
-    [...lengthRow.children].forEach((btn) => {
-      const on = Number(btn.dataset.min) === state.length;
-      btn.classList.toggle('is-on', on);
-      btn.setAttribute('aria-pressed', String(on));
-    });
-    lengthRead.textContent = '';
-    lengthRead.append(
-      el('span', { class: 'readout-main' }, `${state.length} min`),
-      el('span', { class: 'readout-sub' }, state.hold === 'room' ? 'a room, not a timer' : 'you can leave any time'),
-    );
-  }
-
-  for (const [id, name, line] of [
-    ['gentle', 'Gentle', 'Covers the apps while a session runs. Leaving is always allowed.'],
-    ['room', 'Room', 'Timed sessions pin the phone and void on an early exit.'],
-  ]) {
-    holdRow.append(el('button', {
-      class: 'film-hold', type: 'button', 'aria-pressed': 'false', dataset: { hold: id },
-      onclick: () => { state.hold = id; remember(); paint(); },
-    }, el('b', {}, name), el('span', {}, line)));
-  }
-
-  for (const min of [10, 25, 45]) {
-    lengthRow.append(el('button', {
-      class: 'hour', type: 'button', 'aria-pressed': 'false', dataset: { min: String(min) },
-      onclick: () => { state.length = min; remember(); paint(); },
-    }, el('b', {}, String(min)), el('span', {}, 'm')));
-  }
-
-  paint();
-
-  /* The app picker is Android-only, so the web tour has no "Apps covered"
-     row and nothing to link back to. */
-  const appsRow = scenes.includes('apps')
-    ? el('div', { class: 'film-recap-row' },
-      el('span', {}, 'Apps covered'), appsValue,
-      el('button', {
-        class: 'film-recap-edit', type: 'button',
-        onclick: () => go(scenes.indexOf('apps')),
-      }, 'Change'))
-    : null;
-
-  return [
-    kicker('Your setup'),
-    title('Here is what ', el('em', {}, 'you chose.')),
-    el('div', { class: 'film-recap' },
-      appsRow,
-      el('div', { class: 'film-recap-row' },
-        el('span', {}, 'YouTube'), studyValue, studyBtn)),
-    el('div', { class: 'film-sublabel' }, 'How hard should it hold?'),
-    holdRow,
-    el('div', { class: 'film-sublabel' }, 'First session'),
-    lengthRow,
-    lengthRead,
-  ];
-}
-
 /* ---------- permissions ---------- */
 
 function permissionRow(icon, name, desc) {
@@ -792,16 +1028,27 @@ function paintPerm(item, { on = false, blocked = false, label = 'Allow', blocked
 
 function permissionsScene() {
   const native = isNative;
-  const notif = permissionRow('bell', 'Notifications', 'Round ends and the daily reminder, while the app is open or closed.');
-  const access = permissionRow('shield', 'App blocking', 'See which app is in front, so the picks above are covered.');
-  const list = el('div', { class: 'film-perms' },
-    notif.row,
-    native ? access.row : null,
-  );
+  const notif = permissionRow('bell', 'Notifications', 'Block alerts, round ends and the daily reminder.');
+  const exact = native ? permissionRow('clock', 'Exact alarms', 'Ring on time while Lockin is closed.') : null;
+  const full = native ? permissionRow('phone', 'Full-screen alerts', 'A block start can take the lock screen.') : null;
+  const usage = native ? permissionRow('chart', 'Usage access', 'Screen time, by app.') : null;
+  const access = native && state.picks.length
+    ? permissionRow('shield', 'App blocking', 'Cover the apps you picked while you study.')
+    : null;
+
+  const items = [notif, exact, full, usage, access].filter(Boolean);
+  const list = el('div', { class: 'film-perms' }, ...items.map((item) => item.row));
+  const allBtn = el('button', { class: 'btn btn-subtle btn-block film-perms-all', type: 'button' }, 'Allow all');
+  const doneLine = el('p', { class: 'film-fine is-ok', hidden: true }, 'Everything is on. Lockin can reach you.');
+  const stepLine = el('p', { class: 'film-fine' },
+    'Android asks one screen at a time. Come back after each and the next one is ready.');
 
   let notifDenied = false;
 
   function paintWeb() {
+    /* One permission on the web: the row's own Allow is the whole list. */
+    allBtn.hidden = true;
+    stepLine.hidden = true;
     if (!('Notification' in window)) {
       paintPerm(notif, {
         blocked: true, blockedLabel: 'Unavailable', action: 'Why?',
@@ -819,6 +1066,7 @@ function permissionsScene() {
     const permission = Notification.permission;
     if (permission === 'granted') {
       paintPerm(notif, { on: true });
+      doneLine.hidden = false;
     } else if (permission === 'denied') {
       paintPerm(notif, {
         blocked: true, action: 'Help',
@@ -841,7 +1089,8 @@ function permissionsScene() {
     try { await requestNotifications(); } catch (_) { /* denied is a valid answer */ }
     const status = await nativeStatus();
     notifDenied = !status?.notifications;
-    paintNative();
+    allBtn.disabled = false;
+    await paintNative();
   }
 
   async function paintNative() {
@@ -849,18 +1098,24 @@ function permissionsScene() {
     if (!status) {
       for (const [item, open] of [
         [notif, openNotificationSettings],
+        [exact, openExactAlarmSettings],
+        [full, openFullScreenIntentSettings],
+        [usage, openUsageAccessSettings],
         [access, openAccessibilitySettings],
       ]) {
+        if (!item) continue;
         paintPerm(item, {
           blocked: true, blockedLabel: 'Unavailable', action: 'Settings',
           onClick: () => open(),
         });
       }
+      allBtn.hidden = true;
+      stepLine.hidden = true;
       return;
     }
-    if (status.notifications) {
-      paintPerm(notif, { on: true });
-    } else if (notifDenied) {
+
+    if (status.notifications) paintPerm(notif, { on: true });
+    else if (notifDenied) {
       paintPerm(notif, {
         blocked: true, action: 'Settings',
         onClick: () => openNotificationSettings(),
@@ -868,16 +1123,69 @@ function permissionsScene() {
     } else {
       paintPerm(notif, { label: 'Allow', onClick: askNativeNotifications });
     }
-    if (status.accessibility) paintPerm(access, { on: true });
-    else paintPerm(access, { label: 'Enable', onClick: () => openAccessibilitySettings() });
+
+    if (exact) {
+      if (status.exact) paintPerm(exact, { on: true });
+      else paintPerm(exact, { label: 'Allow', onClick: () => openExactAlarmSettings() });
+    }
+    if (full) {
+      if (status.fullScreen) paintPerm(full, { on: true });
+      else paintPerm(full, { label: 'Allow', onClick: () => openFullScreenIntentSettings() });
+    }
+    if (usage) {
+      if (status.usage) paintPerm(usage, { on: true });
+      else paintPerm(usage, { label: 'Allow', onClick: () => openUsageAccessSettings() });
+    }
+    if (access) {
+      if (status.accessibility) paintPerm(access, { on: true });
+      else paintPerm(access, { label: 'Allow', onClick: () => openAccessibilitySettings() });
+    }
     state.serviceOn = Boolean(status.accessibility);
+
+    const missing = [
+      !status.notifications,
+      exact && !status.exact,
+      full && !status.fullScreen,
+      usage && !status.usage,
+      access && !status.accessibility,
+    ].filter(Boolean).length;
+    doneLine.hidden = missing > 0;
+    allBtn.hidden = missing === 0;
+    stepLine.hidden = missing === 0;
+    allBtn.textContent = !status.notifications
+      ? 'Allow notifications'
+      : `Allow the next one${missing > 1 ? ` · ${missing} left` : ''}`;
   }
+
+  async function allowAll() {
+    if (!native) {
+      if (!('Notification' in window)) return;
+      allBtn.disabled = true;
+      try { await Notification.requestPermission(); } catch (_) { /* denied is fine */ }
+      allBtn.disabled = false;
+      paintWeb();
+      return;
+    }
+    const status = await nativeStatus();
+    if (!status) return;
+    if (!status.notifications) {
+      await askNativeNotifications();
+      return;
+    }
+    if (!status.exact) { openExactAlarmSettings(); return; }
+    if (!status.fullScreen) { openFullScreenIntentSettings(); return; }
+    if (!status.usage) { openUsageAccessSettings(); return; }
+    if (access && !status.accessibility) openAccessibilitySettings();
+  }
+  allBtn.addEventListener('click', allowAll);
+  allBtn.addEventListener('click', () => { allBtn.disabled = true; });
 
   const refresh = async () => {
     if (!document.contains(list)) {
       if (sceneCleanup) { sceneCleanup(); sceneCleanup = null; }
       return;
     }
+    allBtn.disabled = false;
     if (native) await paintNative();
     else paintWeb();
   };
@@ -890,9 +1198,12 @@ function permissionsScene() {
     kicker('Last, the permissions'),
     title('Let Lockin ', el('em', {}, 'reach you.')),
     lede(native
-      ? 'Optional. The clock still runs without them; app blocking stays off. You can change any of this later in You → Android.'
+      ? 'All in one place. The clock still runs without them; blocking and exact alarms need their own switch. You can change any of this later in You → Android.'
       : 'Optional. Notifications arrive while Lockin is open.'),
     list,
+    allBtn,
+    stepLine,
+    doneLine,
     el('p', { class: 'film-fine' }, native
       ? 'Nothing here leaves the phone. The accessibility service reads package names only — never screen content, text or keystrokes.'
       : 'Android adds app blocking and screen time. On the web, notifications need a live Lockin tab.'),
@@ -906,17 +1217,18 @@ const RENDERERS = {
   exam: examScene,
   hours: hoursScene,
   apps: appsScene,
-  recap: recapScene,
+  plan: planScene,
   permissions: permissionsScene,
 };
 
 function buildScenes(replay) {
   const hasProfile = !!(state.name && state.exam && state.examDate);
   const base = replay && hasProfile ? ['intro'] : ['intro', 'exam', 'hours'];
+  base.push('plan');
   /* App blocking is Android-only: on the web the picker scene would be a dead
      step that says "not here", so it is not part of that tour. */
   if (isNative) base.push('apps');
-  base.push('recap', 'permissions');
+  base.push('permissions');
   return base;
 }
 
@@ -927,7 +1239,19 @@ function sceneFooter(kind) {
       ghost('Skip the tour', () => { finishHome(); }),
     ];
   }
-  if (kind === 'apps' || kind === 'recap') {
+  if (kind === 'plan') {
+    return [
+      primary('Continue', () => {
+        const problem = planProblem();
+        if (problem) { hint(problem); return; }
+        state.planReady = true;
+        remember();
+        go(idx + 1);
+      }),
+      ghost('Back', () => go(idx - 1)),
+    ];
+  }
+  if (kind === 'apps') {
     return [
       primary('Continue', () => go(idx + 1)),
       ghost('Back', () => go(idx - 1)),
@@ -935,8 +1259,8 @@ function sceneFooter(kind) {
   }
   if (kind === 'permissions') {
     return [
-      primary(`Start ${state.length} min`, () => { startSession(); }),
-      ghost('Skip for now', () => { finishHome(); }),
+      primary('Open my plan', () => { finishPlan(); }),
+      ghost('Back', () => go(idx - 1)),
     ];
   }
   return [];
@@ -963,7 +1287,7 @@ function render() {
       el('div', { class: 'film-bar-meta' },
         /* Personalisation can be abandoned from any step, not just the first:
            the tour is optional, and the exit should never be a secret. */
-        idx > 0 && (kind === 'exam' || kind === 'hours' || kind === 'apps')
+        idx > 0 && (kind === 'exam' || kind === 'hours' || kind === 'plan' || kind === 'apps')
           ? el('button', {
               class: 'film-skip', type: 'button',
               onclick: () => { finishHome(); },
@@ -1008,9 +1332,18 @@ function mount(host, params) {
     if (Array.isArray(saved.picks)) {
       state.picks = saved.picks.filter((pkg) => typeof pkg === 'string');
     }
-    if (saved.hold === 'room' || saved.hold === 'gentle') state.hold = saved.hold;
-    if ([10, 25, 45].includes(saved.length)) state.length = saved.length;
     if (typeof saved.study === 'boolean') state.study = saved.study;
+    if (saved.plan && typeof saved.plan === 'object' && saved.plan.sameTimes) {
+      state.plan = {
+        ...state.plan,
+        ...saved.plan,
+        sameTimes: { ...state.plan.sameTimes, ...saved.plan.sameTimes },
+        per: Array.isArray(saved.plan.per) && saved.plan.per.length === 7
+          ? saved.plan.per.map((t) => ({ ...planDefaults(0), ...t }))
+          : state.plan.per,
+      };
+    }
+    if (typeof saved.alerts === 'boolean') state.alerts = saved.alerts;
   }
 
   render();

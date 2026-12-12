@@ -34,9 +34,24 @@ Sleep/Study tag, an app lock, or a phone lock. Apps block at the block's start;
 the full phone only locks after **Start session** is tapped. End alerts are
 quiet, the bedtime nudge appears only when tomorrow is open, and optional daily
 minimums show planned sleep and study without pretending to measure focus.
-Alerts left beta: they are off until chosen in the one-time Plan setup, ring
-while the web app is open, and use exact alarms in the Android shell when it is
-closed.
+Alerts left beta: the first-run plan asks once and the switch stays off until
+you turn it on; alerts ring while the web app is open, and use exact alarms in
+the Android shell when it is closed.
+
+### First run
+
+The tour now ends in a plan instead of a timer. After the exam and the daily bar,
+**Plan your day** asks for a wake time, a sleep time, when study starts and how
+long it runs, then asks whether that answer is the same every day or different
+by weekday. Weekday mode keeps a time per day, with one tap to copy the open day
+over the rest; study can be set to none for a rest day. The answers become
+ordinary weekly blocks, so everything on the Plan page can still change them.
+
+The last screen asks for every permission in one place, with one **Allow** per
+row and a single **Allow all** that walks the missing ones in Android's own
+order. Nothing is requested before that screen, and skipping any of it leaves a
+working clock. The old first-session length and hold questions are gone; both
+settings still live where they belong, in Focus and You.
 
 ### Focus
 

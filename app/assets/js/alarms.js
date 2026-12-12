@@ -268,6 +268,9 @@ function reminderToast(ev) {
  * question about tomorrow, not an alarm about now.
  */
 function checkNudge(now) {
+  /* The tour is already asking for a plan; a bedtime question on top of it
+     is one voice too many. */
+  if (document.body.dataset.mode === 'onboard') return;
   const s = Store.state?.settings;
   if (!s?.planNudge) return;
   const at = Number(s.planNudgeAt);

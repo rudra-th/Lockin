@@ -2344,61 +2344,87 @@ body[data-mode='onboard'] #view {
 .film-study-txt b { font: 600 13px/1.25 var(--font-sans); }
 .film-study-txt span { font-size: 12px; line-height: 1.45; color: var(--tx-3); }
 
-/* ---------- recap ---------- */
-.film-recap {
-  display: grid;
-  gap: 1px;
-  margin: 4px 0 20px;
+/* Plan your day — one screen of questions, then the week exists. */
+.film-plan-shape { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 20px; }
+.film-plan-shape button {
+  min-height: 52px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--line);
-  overflow: hidden;
-}
-.film-recap-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  background: var(--panel);
-  font: 500 13px/1.3 var(--font-sans);
+  background: var(--panel-2);
   color: var(--tx-2);
+  font: 500 13px/1.3 var(--font-sans);
+  cursor: pointer;
 }
-.film-recap-value {
-  margin-left: auto;
-  text-align: right;
-  font: 500 12px/1 var(--font-mono);
+.film-plan-shape button[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--acc-dim);
   color: var(--tx);
 }
-.film-recap-edit {
-  flex: none;
+.film-plan-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 0 0 12px; }
+.film-plan-day {
+  position: relative;
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--tx-3);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+}
+.film-plan-day[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--acc) 46%, transparent);
+  background: var(--acc-dim);
+  color: var(--acc);
+}
+.film-plan-day.is-filled::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 99px;
+  background: var(--acc);
+}
+.film-plan-copy {
+  display: block;
   min-height: 44px;
-  padding: 0 6px;
+  margin: -4px 0 10px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--acc);
-  font: 500 12px/1 var(--font-mono);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-}
-.film-hold-grid { display: grid; gap: 8px; margin: 0 0 20px; }
-.film-hold {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-  color: var(--tx-2);
+  font: 500 13px/1.4 var(--font-sans);
   text-align: left;
   cursor: pointer;
-  transition: border-color 160ms, background 160ms;
 }
-.film-hold b { font: 600 14px/1.2 var(--font-sans); color: var(--tx); }
-.film-hold span { font-size: 12px; line-height: 1.45; color: var(--tx-3); }
-.film-hold.is-on { border-color: var(--acc); background: var(--acc-dim); }
-.film-hold.is-on b { color: var(--acc); }
-.film-length { grid-template-columns: repeat(3, 1fr); }
+.film-plan-copy[hidden] { display: none; }
+.film-plan-panel {
+  margin: 0 0 16px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.film-plan-panel .setrow { padding: 14px 0; }
+.film-plan-panel .setrow .txt b { font-size: 14px; }
+.film-plan-panel .setrow .txt span { margin-top: 2px; }
+.film-plan-summary {
+  margin: 0 0 18px;
+  color: var(--tx-3);
+  font: 500 12px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.film-time {
+  flex: 0 0 92px;
+  width: 92px;
+  padding: 10px 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 .film-date-wrap { margin-top: 18px; }
 .film-date-wrap[hidden] { display: none; }
 
@@ -2418,6 +2444,7 @@ body[data-mode='onboard'] #view {
 
 /* permissions */
 .film-perms { display: grid; gap: 7px; margin: 4px 0 10px; }
+.film-perms-all { margin: 0 0 10px; }
 .film-perm {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;

@@ -71,8 +71,18 @@ export function toggle(get, setfn, label) {
   return b;
 }
 
-/* "9:30" reads fine to a person; the store wants "09:30". */
-export const padHour = (value) => String(value || '').replace(/^(\d):/, '0$1:');
+/* "9:30" reads fine to a person; the store wants "09:30". A bare hour is
+   completed too, so typing "7" and leaving the field gives "07:00" rather
+   than an unusable "07". */
+export const padHour = (value) => {
+  const v = String(value || '').trim();
+  if (/^\d$/.test(v)) return `0${v}:00`;
+  if (/^\d{2}$/.test(v)) return `${v}:00`;
+  if (/^\d:\d$/.test(v)) return `0${v[0]}:0${v[2]}`;
+  if (/^\d:\d{2}$/.test(v)) return `0${v}`;
+  if (/^\d{2}:\d$/.test(v)) return `${v}0`;
+  return v;
+};
 
 /* A masked 24-hour field: type the digits, the colon writes itself. Native
    time inputs follow the phone's locale and show AM/PM on an en-US device
