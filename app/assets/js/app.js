@@ -14,7 +14,7 @@ import { initProgress } from './views/progress.js';
 import { initSettings } from './views/settings.js';
 import { initWalkthrough } from './views/walkthrough.js';
 import { startNudge } from './nudge.js';
-import { syncBetaAlarms } from './beta/index.js';
+import { syncAlarmEngine } from './alarm-engine.js';
 import { startNative, isNative } from './native.js';
 import { startGlance } from './glance.js';
 import { startUsageSnapshots } from './usage.js';
@@ -163,10 +163,10 @@ if (Store.recovery) showRecovery();
 bindBack(); // Android's back gesture belongs to the app, not the launcher
 applyTheme();
 startNudge(); // the daily target check-in, always on
-syncBetaAlarms().catch(() => { /* the beta engine is a bonus */ });
-/* The switch lives in Settings; the engine follows it live. */
+syncAlarmEngine().catch(() => { /* plan alerts are a bonus, never a blocker */ });
+/* The switches live in Settings; the engine follows them live. */
 document.addEventListener('lockin:changed', () => {
-  syncBetaAlarms().catch(() => { /* the beta engine is a bonus */ });
+  syncAlarmEngine().catch(() => { /* plan alerts are a bonus, never a blocker */ });
 });
 startNative();
 startGlance(); // Android only; mirrors today to the widget and tile

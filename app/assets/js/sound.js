@@ -1,8 +1,9 @@
 /* Lockin — sound.
    One AudioContext for the app, and the few voices Lockin ever plays: the
-   schedule alarm, a session starting, a round closing, a break ending, a
-   session ending. They share one engine and one setting — the alarm sound
-   toggle mutes all of them. Nothing here runs at import time. */
+   schedule alarm, the quiet end of a block, a session starting, a round
+   closing, a break ending, a session ending. They share one engine and one
+   setting — the alarm sound toggle mutes all of them. Nothing here runs at
+   import time. */
 
 import { Store } from './store.js';
 
@@ -46,9 +47,34 @@ function play(notes, { peak = 0.16, length = 0.55, gap = 0.19 } = {}) {
   });
 }
 
-/* The schedule alarm: a rising triad, or a single note for a reminder. */
-export function chime(intense = true) {
-  play(intense ? [523.25, 659.25, 783.99] : [659.25]);
+/* The schedule alarm: a rising triad, a lower pair, or a tighter pulse.
+   `intense` false is the reminder: one note, whatever the theme. */
+const TONE_VOICES = {
+  bell: { notes: [523.25, 659.25, 783.99], peak: 0.16, length: 0.55, gap: 0.19 },
+  soft: { notes: [440, 554.37], peak: 0.11, length: 0.72, gap: 0.26 },
+  pulse: { notes: [659.25, 659.25, 659.25], peak: 0.15, length: 0.28, gap: 0.12 },
+};
+
+export function chime(intense = true, tone = null, scale = 1) {
+  if (!intense) {
+    play([659.25], { peak: 0.16 * scale });
+    return;
+  }
+  const name = tone || Store.state?.settings?.alarmTone || 'bell';
+  const voice = TONE_VOICES[name] || TONE_VOICES.bell;
+  play(voice.notes, { peak: voice.peak * scale, length: voice.length, gap: voice.gap });
+}
+
+/* A preview is the same voice at half level: the user is choosing a sound,
+   not being told a block started. */
+export function previewTone(tone) {
+  chime(true, tone, 0.5);
+}
+
+/* The end of a block is information, not a decision: two notes falling,
+   always softer than any start and never a full-screen moment. */
+export function endChime() {
+  play([659.25, 493.88], { peak: 0.1, length: 0.5, gap: 0.16 });
 }
 
 /* The session voices are shorter and softer than an alarm: a session starts

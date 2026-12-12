@@ -1,9 +1,10 @@
 /* Lockin — the daily target check-in.
    One quiet notification a day, at the hour you chose, and only while a Lockin
-   page is alive. It is deliberately separate from the plan-alarm engine: the
-   reminder is part of the app, the plan alarm is a beta feature that lives in
-   `beta/alarms.js`. Sharing a file made "remove alarms" impossible without
-   also removing this. */
+   page is alive. It is deliberately separate from the plan-alert engine: this
+   one asks whether today still has a focus gap worth closing, and it is always
+   on. Plan alerts and the bedtime nudge live in `alarms.js` and can be turned
+   off entirely. Sharing a file made "remove alerts" impossible without also
+   removing this. */
 
 import { Store } from './store.js';
 import { todayKey, nudgeDue, nudgeBody } from './util.js';
