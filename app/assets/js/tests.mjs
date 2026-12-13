@@ -20,7 +20,7 @@ import {
   occursOn, occurrenceOn, occurrencesBetween, nextOccurrence, eventsBetween, daysLabel,
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   startOfWeek, weekDates, dayBlocks, plannedMinutes, kindMinutes, tomorrowUnplanned, inferKind,
-  copyDayBlocks, repeatDayBlocks,
+  copyDayBlocks, repeatDayBlocks, EVERY_DAY, scopedScheduleFields, repeatDayEveryDay,
   paintDraft, moveDraft, resizeDraft, planDayCommit,
   blockSpan, crossesMidnight, todayPart, carryPart, minToHM, DAY_MIN, SLOTS, COL_SLOTS,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
@@ -62,6 +62,13 @@ import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
 import { ownership } from '../../shared/core/owner.js';
 import { buildSummary } from './summary.js';
 import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../shared/core/glance.js';
+import { utf8Bytes, utf8Text, bytesToBase64, base64ToBytes } from '../../shared/core/pdf/base64.js';
+import { pdfModel } from '../../shared/core/pdf/model.js';
+import { timetablePayload, payloadLine, readPayload } from '../../shared/core/pdf/payload.js';
+import { writePdf } from '../../shared/core/pdf/write.js';
+import { extractPdf } from '../../shared/core/pdf/read.js';
+import { parseTimetable } from '../../shared/core/pdf/parse.js';
+import { mapImport } from '../../shared/core/pdf/import.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, normalizeSha256, fileSize,
 } from '../../shared/core/update.js';
@@ -487,6 +494,13 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(blocks.length, 1); // today's has already ended
     eq(new Date(blocks[0].start).getDate(), 25);
     eq(blockFacts(schedules, now, { isSkipped: () => true }), []);
+  });
+  test('block facts carry the kind', () => {
+    const s = normalizeSchedule({ id: 'a', name: 'Math', start: '09:00', end: '10:00', days: [1], kind: 'study' });
+    const facts = blockFacts([s], new Date(2026, 11, 14, 8, 0));
+    eq(facts[0].kind, 'study');
+    const odd = blockFacts([{ ...s, kind: 'nonsense' }], new Date(2026, 11, 14, 8, 0));
+    eq(odd[0].kind, 'other');
   });
   test('glanceFacts stores facts, not answers', () => {
     const now = new Date(2026, 10, 18, 12, 0);
@@ -1289,6 +1303,37 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(Store.removeActivity(id), true);
     eq(Store.schedule('s1').id, 's1');
     eq(Store.activity(id), null);
+  });
+
+  group('Every day');
+  test('scope fields map day, week and every', () => {
+    eq(scopedScheduleFields('day', { subject: '2026-12-16', weekday: 3, days: [1, 2] }),
+      { date: '2026-12-16', days: [3] });
+    eq(scopedScheduleFields('week', { subject: '2026-12-16', weekday: 3, days: [5, 1, 1] }),
+      { date: null, days: [1, 5] });
+    eq(scopedScheduleFields('every', { subject: '2026-12-16', weekday: 3, days: [3] }),
+      { date: null, days: [0, 1, 2, 3, 4, 5, 6] });
+    eq(EVERY_DAY.length, 7);
+  });
+  test('same every day rebuilds the template and clears old one-day changes', () => {
+    const weeklyA = { ...DEEP, id: 'wA', name: 'Classes', days: [1] };
+    const weeklyB = { ...DEEP, id: 'wB', name: 'Physics', start: '10:00', end: '11:00', days: [4] };
+    const standIn = { ...DEEP, id: 'dA', name: 'Classes', date: '2026-12-16', days: [3], replaces: 'wA' };
+    const dateBlock = { ...DEEP, id: 'd2', name: 'Lab', date: '2026-12-14', days: [1] };
+    const otherDate = { ...DEEP, id: 'd3', name: 'Essay', date: '2026-12-17', days: [4] };
+    const plan = repeatDayEveryDay(
+      [weeklyA, weeklyB, standIn, dateBlock, otherDate], new Date(2026, 11, 14));
+    eq(plan.deletes.sort(), ['d2', 'dA', 'wA', 'wB']);
+    eq(plan.creates.map((c) => [c.name, c.days, c.date, c.replaces]), [
+      ['Classes', [0, 1, 2, 3, 4, 5, 6], null, null],
+      ['Lab', [0, 1, 2, 3, 4, 5, 6], null, null],
+    ]);
+    eq(plan.deletes.includes('d3'), false);
+  });
+  test('same every day is a no-op without source blocks', () => {
+    const weekly = { ...DEEP, id: 'wA', days: [1] };
+    eq(repeatDayEveryDay([weekly], new Date(2026, 11, 15)),
+      { weekday: 2, deletes: [], creates: [], sourceCount: 0 });
   });
 
   group('Data in / out');
@@ -2704,6 +2749,176 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
       id: 's1', name: 'Study', start: '09:00', end: '11:00', days: [0, 1, 2, 3, 4, 5, 6], enabled: true,
     }];
     eq(shouldBlock({ host: 'youtube.com', now, policy, schedule }).reason, BLOCK.MANUAL);
+  });
+
+  group('PDF payload');
+  test('base64 round-trips bytes and UTF-8 text', () => {
+    const bytes = utf8Bytes('Grüße · 数学');
+    eq(utf8Text(base64ToBytes(bytesToBase64(bytes))), 'Grüße · 数学');
+    eq(bytesToBase64(new Uint8Array([0, 1, 2, 253, 254])).includes('='), true);
+  });
+  test('pdfModel builds a Monday-first week with a legend', () => {
+    const mon = normalizeSchedule({ id: 'a', name: 'Classes', start: '08:00', end: '09:30', days: [1], kind: 'study' });
+    const tue = normalizeSchedule({ id: 'b', name: 'classes', start: '10:00', end: '11:00', days: [2], kind: 'study' });
+    const model = pdfModel({ schedules: [mon, tue], weekStart: new Date(2026, 11, 14) });
+    eq(model.days.map((d) => d.weekday), [1, 2, 3, 4, 5, 6, 0]);
+    eq(model.days[0].date, '2026-12-14');
+    eq(model.total, 2);
+    eq(model.legend[0].minutes, 150);
+    eq(model.window, { from: 420, to: 780 });
+  });
+  test('cross-midnight ends exceed 1440 and a day page keeps one date', () => {
+    const night = normalizeSchedule({ id: 'n', name: 'Night', start: '23:00', end: '01:00', days: [3], kind: 'sleep' });
+    const day = pdfModel({ schedules: [night], weekStart: new Date(2026, 11, 14), scope: 'day', selected: '2026-12-16' });
+    eq(day.days.length, 1);
+    eq(day.days[0].blocks[0].end, 1500);
+  });
+  test('payload round-trips the model and rejects a bad version', () => {
+    const model = pdfModel({ schedules: [], weekStart: new Date(2026, 11, 14) });
+    const payload = timetablePayload(model, 1765632000000);
+    const line = payloadLine(payload);
+    eq(line.startsWith('%LOCKIN_V1:'), true);
+    const back = readPayload(`%PDF-1.4\n${line}\n`);
+    eq(back.payload.v, 1);
+    eq(back.model.days.length, 7);
+    eq(readPayload('%PDF-1.4\n%LOCKIN_V1:bm90IGpzb24=\n'), null);
+  });
+
+  group('PDF writer');
+  const pdfText = (bytes) => new TextDecoder('latin1').decode(bytes);
+  const sampleModel = () => pdfModel({
+    schedules: [
+      normalizeSchedule({ id: 'a', name: 'Classes', start: '08:00', end: '09:30', days: [1], kind: 'study' }),
+      normalizeSchedule({ id: 'b', name: 'Grüße', start: '10:00', end: '11:00', days: [1], kind: 'other' }),
+    ],
+    weekStart: new Date(2026, 11, 14),
+  });
+  test('writer emits one A4 page with a valid xref', () => {
+    const bytes = writePdf(sampleModel());
+    const s = pdfText(bytes);
+    eq(s.startsWith('%PDF-1.4\n%LOCKIN_V1:'), true);
+    eq(s.trimEnd().endsWith('%%EOF'), true);
+    eq((s.match(/\/Type \/Page\b/g) || []).length, 1);
+    eq(s.includes('/MediaBox [0 0 842 595]'), true);
+    const at = Number(/startxref\n(\d+)\n%%EOF/.exec(s)[1]);
+    eq(s.slice(at, at + 4), 'xref');
+    const offsets = [...s.slice(at).matchAll(/^(\d{10}) 00000 n/gm)].map((m) => Number(m[1]));
+    eq(offsets.length, 7);
+    offsets.forEach((off, i) => eq(s.slice(off).startsWith(`${i + 1} 0 obj`), true));
+  });
+  test('the payload decodes to the same visible blocks', () => {
+    const model = sampleModel();
+    const back = readPayload(pdfText(writePdf(model)));
+    eq(back.model.days[0].blocks.map((b) => [b.name, b.start, b.end, b.kind]),
+      model.days[0].blocks.map((b) => [b.name, b.start, b.end, b.kind]));
+  });
+  test('non-Latin names print as a middle dot but survive the payload', () => {
+    const s = pdfText(writePdf(sampleModel()));
+    eq(s.includes('Grüße'), false);
+    eq(s.includes('·'), true);
+    eq(readPayload(s).model.days[0].blocks[1].name, 'Grüße');
+  });
+
+  group('PDF reader');
+  const rotatedFixture = () => {
+    const content = 'BT /F1 12 Tf 40 700 Td (Math 09:00) Tj ET';
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 90 '
+        + '/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    let out = '%PDF-1.4\n';
+    const offsets = [];
+    objects.forEach((body, i) => {
+      offsets[i] = out.length;
+      out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    });
+    const xrefAt = out.length;
+    out += 'xref\n0 6\n0000000000 65535 f \n';
+    offsets.forEach((off) => { out += `${String(off).padStart(10, '0')} 00000 n \n`; });
+    out += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+    return out;
+  };
+  test('extracts text and the payload from our own PDF', async () => {
+    const bytes = writePdf(sampleModel());
+    const { runs } = await extractPdf(bytes);
+    eq(runs.some((r) => r.text.includes('Classes')), true);
+    eq(readPayload(new TextDecoder('latin1').decode(bytes)).payload.v, 1);
+  });
+  test('honours /Rotate 90', async () => {
+    eq((await extractPdf(utf8Bytes(rotatedFixture()))).runs.length > 0, true);
+  });
+
+  group('Timetable parser');
+  const tline = (text, x, y, size = 10) => ({ page: 0, x, y, size, text });
+  test('agenda fixture: day header then time ranges', () => {
+    const p = parseTimetable([
+      tline('Monday 15/12', 100, 700), tline('09:00 - 10:00 Mathematics', 100, 680),
+      tline('10:15–11:00 English', 100, 660), tline('Tuesday', 100, 600),
+      tline('9 am to 10:30 Physics', 100, 580),
+    ]);
+    eq(p.days.map((d) => d.weekday), [1, 2]);
+    eq(p.days[0].blocks.map((b) => [b.name, b.start, b.end]),
+      [['Mathematics', 540, 600], ['English', 615, 660]]);
+    eq(p.days[1].blocks[0], { name: 'Physics', start: 540, end: 630 });
+  });
+  test('grid fixture assigns cells by column and row', () => {
+    const p = parseTimetable([
+      tline('MON', 100, 700), tline('TUE', 300, 700),
+      tline('08:00', 20, 680), tline('09:00', 20, 600),
+      tline('Math', 100, 660), tline('Physics', 300, 660),
+    ]);
+    eq(p.days[0].blocks[0], { name: 'Math', start: 480, end: 540 });
+    eq(p.days[1].blocks[0], { name: 'Physics', start: 480, end: 540 });
+  });
+  test('impossible range, duplicate and over-12h cells are dropped', () => {
+    const p = parseTimetable([
+      tline('Monday', 100, 700), tline('23:00 - 22:00 Bad', 100, 680),
+      tline('06:00 - 19:00 Long', 100, 660),
+      tline('09:00 - 10:00 Math', 100, 620), tline('09:00 - 10:00 Math', 100, 600),
+    ]);
+    eq(p.days[0].blocks.map((b) => b.name), ['Math']);
+  });
+  test('empty input returns no days and a warning', () => {
+    const p = parseTimetable([]);
+    eq(p.days, []);
+    eq(p.warnings.includes('no-days'), true);
+  });
+
+  group('PDF import');
+  test('every parsed block lands inside the selected week, even from an old date', () => {
+    const parsed = { days: [{ date: '2019-03-05', weekday: 2, blocks: [{ name: 'Math', start: 540, end: 600 }] }], warnings: [] };
+    const { blocks } = mapImport(parsed, { weekStart: new Date(2026, 11, 14) });
+    eq(blocks[0].date, null);
+    eq(blocks[0].days, [2]);
+    const week = mapImport(parsed, { weekStart: new Date(2026, 11, 14), scope: 'this' });
+    eq(week.blocks[0].date, '2026-12-15');
+  });
+  test('payload kind wins and foreign names infer study', () => {
+    const parsed = { days: [{ weekday: 3, blocks: [
+      { name: 'Physics', start: 540, end: 600, kind: 'other' },
+      { name: 'History', start: 600, end: 660 },
+    ] }], warnings: [] };
+    const { blocks } = mapImport(parsed, { weekStart: new Date(2026, 11, 14) });
+    eq(blocks.map((b) => b.kind), ['other', 'study']);
+    eq(inferKind('Gym'), 'other');
+    for (const subject of ['English', 'History', 'Geography', 'Science', 'Art', 'Music', 'Business', 'Economics', 'Psychology', 'Law', 'Computing']) {
+      eq(inferKind(subject), 'study');
+    }
+  });
+  test('duplicates and overlaps are counted per model', () => {
+    const existing = normalizeSchedule({ id: 'x', name: 'Math', start: '09:00', end: '10:00', days: [2], kind: 'study' });
+    const parsed = { days: [{ weekday: 2, blocks: [
+      { name: 'Math', start: 540, end: 600 },
+      { name: 'Physics', start: 570, end: 630 },
+    ] }], warnings: [] };
+    const out = mapImport(parsed, { weekStart: new Date(2026, 11, 14), schedules: [existing] });
+    eq(out.duplicates, 1);
+    eq(out.overlaps, 1);
+    eq(out.blocks.length, 1);
   });
 
   if (dom) {

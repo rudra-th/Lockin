@@ -7,7 +7,7 @@
    Pure functions: no DOM, no storage, no clock of its own. */
 
 import { addDays, dateKey, daysUntil, parseKey } from './time.js';
-import { occurrencesBetween } from './schedule.js';
+import { KINDS, occurrencesBetween } from './schedule.js';
 
 /** The next `days` local dates, today first, as "YYYY-MM-DD". */
 function recentDays(now, days) {
@@ -58,6 +58,7 @@ export function blockFacts(schedules, now = new Date(), { isSkipped = null, days
       start: occ.start.getTime(),
       end: occ.end.getTime(),
       name: String(occ.schedule.name || ''),
+      kind: KINDS.includes(occ.schedule.kind) ? occ.schedule.kind : 'other',
     });
     if (out.length >= cap) break;
   }
