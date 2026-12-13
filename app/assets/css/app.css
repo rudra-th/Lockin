@@ -2894,6 +2894,28 @@ body[data-mode='onboard'] #view {
   background: var(--panel-2);
   color: var(--tx);
 }
+.plan-addbrush {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.plan-addbrush-icon { display: inline-flex; color: var(--tx-2); }
+.plan-acts-list { display: flex; flex-direction: column; margin-top: 4px; }
+.plan-acts-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--line);
+}
+.plan-acts-row .sp { flex: 1; }
+.plan-acts-name { font: 500 14px/1.2 var(--font-sans); color: var(--tx); }
+.plan-acts-kind { font: 400 12px/1.2 var(--font-sans); color: var(--tx-3); }
+.plan-acts-remove { flex: none; }
+.plan-acts-divider { margin: 18px 0 4px; border-top: 1px solid var(--line); }
+.plan-activity-name .inp { width: 100%; }
 
 .plan-grid {
   display: grid;

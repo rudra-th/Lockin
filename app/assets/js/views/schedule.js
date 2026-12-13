@@ -26,6 +26,9 @@ import { openSheet, hint, isSheetOpen } from '../ui.js';
 import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
 import { ensureNotifyPermission } from '../nudge.js';
 import { isNative, nativeStatus } from '../native.js';
+import {
+  paletteBrushes, activityBrush, activityKey, validateActivityName,
+} from '../../../shared/core/palette.js';
 
 export function initSchedule(router) {
   router.register('/schedule', { mount, unmount });
@@ -275,59 +278,17 @@ function dayHeader(occs) {
 
 /* ---------- the paint grid ---------- */
 
-function brushFrom(source) {
-  return {
-    name: source.name || 'Block',
-    kind: source.kind || 'other',
-    alarm: source.alarm !== false,
-    endAlert: source.endAlert !== false,
-    remind: Math.max(0, Number(source.remind) || 0),
-    lock: source.lock || 'off',
-  };
-}
-
-function identityOf(b) {
-  return [
-    String(b.name || '').toLowerCase(), b.kind || 'other', b.lock || 'off',
-    b.alarm === false ? '0' : '1', b.endAlert === false ? '0' : '1',
-    Math.max(0, Number(b.remind) || 0),
-  ].join('|');
-}
-
-/* Brushes are the activities already on the plan, weekly templates first,
-   plus a few starting points so an empty plan can still be painted. */
+/* Brushes are the activities already on the plan, the saved palette, and the
+   five starters. The core dedupes by name + kind, so alert settings never
+   split a chip. */
 function brushesFor(drafts) {
-  const list = [];
-  const seen = new Set();
-  const add = (source) => {
-    const id = identityOf(source);
-    if (seen.has(id)) return;
-    seen.add(id);
-    list.push({ ...source, id });
-  };
-
-  for (const s of Store.schedules()) {
-    if (s.date || s.enabled === false || spanMin(s) <= 0) continue;
-    add(brushFrom(s));
-  }
-  for (const d of drafts) {
-    if (d.origin !== 'weekly') add(brushFrom(d));
-  }
-  if (brush && !seen.has(brush.id)) add(brush);
-
-  const names = new Set(list.map((b) => String(b.name).toLowerCase()));
-  const remind = Math.max(0, Number(Store.state.settings.remindDefault) || 0);
-  const builtins = [
-    { name: 'Study', kind: 'study', alarm: true, endAlert: true, remind, lock: 'off' },
-    { name: 'Sleep', kind: 'sleep', alarm: false, endAlert: true, remind: 0, lock: 'off' },
-    { name: 'Rest', kind: 'rest', alarm: true, endAlert: true, remind: 0, lock: 'off' },
-  ];
-  for (const b of builtins) {
-    if (names.has(b.name.toLowerCase())) continue;
-    names.add(b.name.toLowerCase());
-    add(b);
-  }
-  return list;
+  return paletteBrushes({
+    schedules: Store.schedules(),
+    drafts,
+    activities: Store.state.activities,
+    remind: Store.state.settings.remindDefault,
+    active: brush,
+  });
 }
 
 function syncBrushes() {
@@ -337,6 +298,108 @@ function syncBrushes() {
   }
   const eraser = hostEl.querySelector('.plan-erase');
   if (eraser) eraser.setAttribute('aria-pressed', String(erase));
+}
+
+function kindLabel(kind) {
+  return (KIND_META.find(([id]) => id === kind) || KIND_META[3])[1];
+}
+
+/* One small sheet does both jobs: name a new activity to paint with, and
+   prune the ones you no longer use. Removing never touches painted blocks. */
+function openActivitySheet() {
+  const remind = Math.max(0, Number(Store.state.settings.remindDefault) || 0);
+  let kind = 'other';
+
+  openSheet('New activity', (close) => {
+    const nameInp = el('input', {
+      class: 'inp', maxlength: 24, placeholder: 'Gym', autocomplete: 'off',
+      spellcheck: 'false', 'aria-label': 'Activity name',
+    });
+    const kindChips = el('div', { class: 'chips plan-kinds', role: 'group', 'aria-label': 'Kind' },
+      KIND_META.map(([id, label, icon]) => el('button', {
+        type: 'button', class: 'chip', 'aria-pressed': String(kind === id),
+        dataset: { kind: id },
+        onclick: (ev) => {
+          kind = id;
+          for (const chip of kindChips.children) {
+            chip.setAttribute('aria-pressed', String(chip.dataset.kind === id));
+          }
+          ev.currentTarget.blur();
+        },
+      }, el('span', { class: 'plan-chip-icon', innerHTML: svg(icon, 15) }), label)));
+
+    const list = el('div', { class: 'plan-acts-list' });
+    const divider = el('div', { class: 'plan-acts-divider' });
+    const section = el('div', { class: 'plan-acts-sec' },
+      divider,
+      el('div', { class: 'plan-sec-head' }, el('h2', { class: 'plan-kicker' }, 'Your activities')),
+      list);
+    const paintList = () => {
+      const saved = Store.activitiesList();
+      section.hidden = !saved.length;
+      list.replaceChildren(...saved.map((entry) => el('div', { class: 'plan-acts-row' },
+        el('span', { class: 'plan-acts-name' }, entry.name),
+        el('span', { class: 'sp' }),
+        el('span', { class: 'plan-acts-kind' }, kindLabel(entry.kind)),
+        el('button', {
+          class: 'plan-textbtn plan-acts-remove', type: 'button',
+          'aria-label': `Remove ${entry.name}`,
+          onclick: () => {
+            const snapshot = JSON.parse(JSON.stringify(Store.state.activities));
+            if (!Store.removeActivity(entry.id)) return;
+            if (brush && activityKey(brush) === activityKey(entry)) brush = null;
+            paintList();
+            paint();
+            hint('Activity removed.', {
+              action: {
+                label: 'Undo',
+                run: () => {
+                  Store.set((st) => { st.activities = snapshot; });
+                  brush = null;
+                  paintList();
+                  paint();
+                  hint('Activity restored.');
+                },
+              },
+            });
+          },
+        }, 'Remove'))));
+    };
+
+    const add = el('button', {
+      class: 'btn btn-primary btn-block plan-save', type: 'button',
+    }, 'Add activity');
+    add.addEventListener('click', () => {
+      const check = validateActivityName(nameInp.value, Store.state.activities);
+      if (!check.ok) {
+        hint(check.error);
+        nameInp.focus();
+        return;
+      }
+      const id = Store.addActivity({ name: check.name, kind });
+      if (!id) {
+        hint('You already have that activity.');
+        nameInp.focus();
+        return;
+      }
+      brush = activityBrush(Store.activity(id), remind);
+      erase = false;
+      close();
+      paint();
+      hint('Activity added. Paint it on the grid.');
+    });
+
+    paintList();
+    return [
+      el('p', { class: 'sheet-lede' }, 'Name it once, then paint it like any other block.'),
+      el('label', { class: 'field plan-activity-name' },
+        el('span', {}, 'Name'), nameInp),
+      el('div', { class: 'field plan-scope' }, el('span', {}, 'Kind'), kindChips),
+      el('p', { class: 'plan-helper' }, 'Kind sets the colour and how the block counts.'),
+      el('div', { class: 'plan-sheet-foot' }, add),
+      section,
+    ];
+  });
 }
 
 function brushRow(drafts) {
@@ -354,16 +417,20 @@ function brushRow(drafts) {
           erase = false;
           syncBrushes();
         },
-      }, el('span', { class: 'plan-brush-dot', 'aria-hidden': 'true' }), b.name))),
+      }, el('span', { class: 'plan-brush-dot', 'aria-hidden': 'true' }), b.name)),
+      el('button', {
+        class: 'plan-brush plan-erase', type: 'button',
+        'aria-pressed': String(erase),
+        'aria-label': 'Erase',
+        onclick: () => {
+          erase = !erase;
+          syncBrushes();
+        },
+      }, el('span', { class: 'plan-brush-dot', 'aria-hidden': 'true' }), 'Erase')),
     el('button', {
-      class: 'plan-brush plan-erase', type: 'button',
-      'aria-pressed': String(erase),
-      'aria-label': 'Erase',
-      onclick: () => {
-        erase = !erase;
-        syncBrushes();
-      },
-    }, el('span', { class: 'plan-brush-dot', 'aria-hidden': 'true' }), 'Erase'));
+      class: 'plan-brush plan-addbrush', type: 'button',
+      'aria-label': 'New activity', onclick: openActivitySheet,
+    }, el('span', { class: 'plan-addbrush-icon', innerHTML: svg('plus', 18) })));
 }
 
 function gridHint(drafts) {
