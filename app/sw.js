@@ -1,7 +1,7 @@
 /* Lockin service worker — precache the offline shell, runtime-cache the rest.
    Bump VERSION whenever shipped files change; old caches are purged on activate. */
 
-const VERSION = 'lockin.v3.2.0';
+const VERSION = 'lockin.v3.3.0';
 const CORE = `${VERSION}-core`;
 const RUNTIME = `${VERSION}-runtime`;
 const BASE = new URL('./', self.location).pathname;
@@ -30,6 +30,7 @@ const PRECACHE = [
   './shared/core/notify.js',
   './shared/core/omnibox.js',
   './shared/core/owner.js',
+  './shared/core/palette.js',
   './shared/core/rules.js',
   './shared/core/schedule.js',
   './shared/core/session.js',
@@ -77,6 +78,7 @@ const PRECACHE = [
   './assets/js/views/control.js',
   './assets/js/views/focus.js',
   './assets/js/views/home.js',
+  './assets/js/views/plan-pdf.js',
   './assets/js/views/progress.js',
   './assets/js/views/schedule.js',
   './assets/js/views/screen-time.js',

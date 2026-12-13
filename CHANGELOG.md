@@ -3,7 +3,59 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## 3.2.0 – 2026-12-13
+## 3.3.0 — 2026-12-13
+
+### Your own activities
+
+The brush row now takes new brushes. **+** opens a name-and-kind sheet: type
+"Gym", pick Other, and Gym sits in the row next to Study, Classes and Sleep.
+Saved activities are first-class — they paint blocks with their own name and
+kind, they survive a restart, and **Remove** takes one out of the row without
+touching the blocks already painted with it. Two activities with the same name
+and kind are the same brush, so the row never grows twins.
+
+### Every day
+
+The editor has a third scope. **This day** stays a one-date change, **Every
+Monday** (and the rest) stays the weekly template, and **Every day** writes a
+block that repeats all seven days — the plain truth for a sleep block or a
+morning routine. The Days row also carries **Every day** and **Clear**, so a
+whole plan can be set in one tap.
+
+**Same every day**, under Repeat weekly in the copy sheet, turns the day you are
+looking at into the seven-day plan in one step: old weekly templates, their
+one-date stand-ins and this day's skips go, separate dated blocks on other days
+stay, and **Undo** puts it back.
+
+### Alerts you can see
+
+Turning plan alerts on used to hide in a settings row. When alerts are off, the
+day header now says so in a lime callout with one filled **Turn on** button; when
+they are on, a quiet **Alerts on** chip sits beside the day title and opens alert
+setup. A paused plan says that instead.
+
+### Plan as a PDF
+
+**Save as PDF** writes one A4 landscape page — the week, or just the day, in
+light print colours with a legend and today marked. No library, no fonts to
+fetch: a hand-written PDF that opens anywhere, prints on one sheet, and carries
+the timetable inside the file.
+
+**Import a PDF** reads it back. A Lockin PDF comes back exactly, because the
+blocks are in the file; a school or timetable-app PDF is read by its weekday
+headers and time rows. Either way you review what was found — every block
+ticked, kind guessed from the subject, an overlap warning — choose **This week**
+or **Every week**, and add it. Import never writes outside the week on screen,
+and **Undo** removes everything it added.
+
+### Timetable widget
+
+A 4×4 home-screen widget shows today's plan: six rows, a colour bar per kind,
+the block happening now marked, **+N more** when the day is longer, and the next
+block when the day is empty. It reads the facts the app already pushes and
+redraws itself at each block boundary, so it is right without opening Lockin.
+
+## 3.2.0 — 2026-12-13
 
 ### Plan, painted
 
