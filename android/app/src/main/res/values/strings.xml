@@ -83,6 +83,13 @@
     <string name="widget_week_caption">This week</string>
     <string name="widget_week_days">%1$d of 7 on target</string>
 
+    <string name="widget_timetable_name">Lockin timetable</string>
+    <string name="widget_timetable_desc">Today\u2019s blocks, at a glance.</string>
+    <string name="widget_timetable_kicker">Today</string>
+    <string name="widget_timetable_more">+%1$d more</string>
+    <string name="widget_timetable_next">Next · %1$s at %2$s</string>
+    <string name="widget_timetable_empty">Nothing planned</string>
+
     <string name="widget_screen_name">Lockin screen time</string>
     <string name="widget_screen_desc">Today’s screen time, the apps behind it, and a style that is yours.</string>
     <string name="widget_screen_title">Screen time</string>

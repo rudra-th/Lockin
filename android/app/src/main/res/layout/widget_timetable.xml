@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Today's timetable: six fixed rows, refilled by TimetableWidgetProvider.
+     RemoteViews cannot inflate a list, so the rows exist up front and are
+     hidden when there is nothing to put in them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:letterSpacing="0.14"
+            android:text="@string/widget_timetable_kicker"
+            android:textAllCaps="true"
+            android:textColor="#99A0AA"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tt_day"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tt_row0"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tt_bar0"
+            android:layout_width="3dp"
+            android:layout_height="20dp"
+            android:background="#C6F24E" />
+
+        <TextView
+            android:id="@+id/tt_time0"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tt_name0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tt_now0"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_now"
+            android:textColor="#C6F24E"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tt_row1"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tt_bar1"
+            android:layout_width="3dp"
+            android:layout_height="20dp"
+            android:background="#C6F24E" />
+
+        <TextView
+            android:id="@+id/tt_time1"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tt_name1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tt_now1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_now"
+            android:textColor="#C6F24E"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tt_row2"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tt_bar2"
+            android:layout_width="3dp"
+            android:layout_height="20dp"
+            android:background="#C6F24E" />
+
+        <TextView
+            android:id="@+id/tt_time2"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tt_name2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tt_now2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_now"
+            android:textColor="#C6F24E"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tt_row3"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tt_bar3"
+            android:layout_width="3dp"
+            android:layout_height="20dp"
+            android:background="#C6F24E" />
+
+        <TextView
+            android:id="@+id/tt_time3"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tt_name3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tt_now3"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_now"
+            android:textColor="#C6F24E"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tt_row4"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tt_bar4"
+            android:layout_width="3dp"
+            android:layout_height="20dp"
+            android:background="#C6F24E" />
+
+        <TextView
+            android:id="@+id/tt_time4"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tt_name4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tt_now4"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_now"
+            android:textColor="#C6F24E"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tt_row5"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tt_bar5"
+            android:layout_width="3dp"
+            android:layout_height="20dp"
+            android:background="#C6F24E" />
+
+        <TextView
+            android:id="@+id/tt_time5"
+            android:layout_width="48dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="9dp"
+            android:maxLines="1"
+            android:textColor="#99A0AA"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tt_name5"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#F4F5F7"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tt_now5"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_now"
+            android:textColor="#C6F24E"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tt_foot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="#6B7280"
+        android:textSize="12sp"
+        android:visibility="gone" />
+</LinearLayout>

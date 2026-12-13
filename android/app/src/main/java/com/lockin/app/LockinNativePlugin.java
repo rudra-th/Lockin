@@ -273,6 +273,7 @@ public class LockinNativePlugin extends Plugin {
                     block.start = item.optLong("start", 0L);
                     block.end = item.optLong("end", 0L);
                     block.name = item.optString("name", "");
+                    block.kind = item.optString("kind", "other");
                     if (block.start > 0L) snapshot.blocks.add(block);
                 }
             }
@@ -301,6 +302,7 @@ public class LockinNativePlugin extends Plugin {
         WidgetStore.write(getContext(), snapshot);
         LockinWidgetProvider.refreshAll(getContext());
         WidgetTicker.schedule(getContext());
+        WidgetTicker.scheduleTimetable(getContext());
         call.resolve();
     }
 
@@ -329,6 +331,8 @@ public class LockinNativePlugin extends Plugin {
             providerClass = WeekWidgetProvider.class;
         } else if ("screen".equals(kind)) {
             providerClass = ScreenTimeWidgetProvider.class;
+        } else if ("timetable".equals(kind)) {
+            providerClass = TimetableWidgetProvider.class;
         } else {
             providerClass = LockinWidgetProvider.class;
         }

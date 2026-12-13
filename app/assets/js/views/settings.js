@@ -629,6 +629,7 @@ function nativeCard(opts = {}) {
     { kind: 'exam', label: 'Exam countdown' },
     { kind: 'next', label: 'Next block' },
     { kind: 'week', label: 'This week' },
+    { kind: 'timetable', label: 'Timetable' },
   ];
   const widgetBtn = el('button', {
     class: 'btn btn-subtle btn-sm',

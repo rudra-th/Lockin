@@ -65,6 +65,42 @@ final class WidgetTicker {
         return alarms.canScheduleExactAlarms();
     }
 
+    /* ---------- the timetable boundary ---------- */
+
+    /* The timetable widget marks the block that is happening now. Nothing on
+       the home screen can watch the clock, so one alarm fires at the next
+       block boundary and redraws. Inexact is fine: a badge one minute late
+       costs nothing, and this must never ask for a permission. */
+    private static final String TIMETABLE_ACTION = "com.lockin.app.TIMETABLE_TICK";
+    private static final int TIMETABLE_REQUEST = 0x5EED1;
+
+    static void scheduleTimetable(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent pending = timetablePending(ctx);
+        alarms.cancel(pending);
+
+        WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
+        long next = 0L;
+        for (WidgetStore.Block block : snapshot.blocks) {
+            if (block.start > now && (next == 0L || block.start < next)) next = block.start;
+            if (block.end > now && (next == 0L || block.end < next)) next = block.end;
+        }
+        if (next <= now) return;
+        try {
+            alarms.set(AlarmManager.RTC, Math.max(now + 1000L, next + 1000L), pending);
+        } catch (RuntimeException ignored) {
+            /* the launcher still redraws on the next app write */
+        }
+    }
+
+    private static PendingIntent timetablePending(Context ctx) {
+        Intent intent = new Intent(ctx, TimetableWidgetProvider.class).setAction(TIMETABLE_ACTION);
+        return PendingIntent.getBroadcast(ctx, TIMETABLE_REQUEST, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     /* ---------- the screen-time heartbeat ---------- */
 
     static void scheduleScreen(Context ctx) {

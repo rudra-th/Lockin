@@ -66,6 +66,7 @@ final class WidgetStore {
         long start;
         long end;
         String name = "";
+        String kind = "other";
     }
 
     static final class Snapshot {
@@ -293,6 +294,7 @@ final class WidgetStore {
                 item.put("s", block.start);
                 item.put("e", block.end);
                 item.put("n", block.name);
+                item.put("k", block.kind);
             } catch (JSONException ignored) {
                 continue;
             }
@@ -345,6 +347,7 @@ final class WidgetStore {
                 block.start = item.optLong("s", 0L);
                 block.end = item.optLong("e", 0L);
                 block.name = item.optString("n", "");
+                block.kind = item.optString("k", "other");
                 if (block.start > 0L) out.add(block);
             }
         } catch (JSONException ignored) {
