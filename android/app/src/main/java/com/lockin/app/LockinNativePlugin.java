@@ -1139,33 +1139,74 @@ public class LockinNativePlugin extends Plugin {
         }
         try {
             byte[] bytes = Base64.decode(data, Base64.DEFAULT);
-            File dir = new File(getContext().getCacheDir(), "shares");
-            if (!dir.exists() && !dir.mkdirs()) throw new IOException("No cache directory");
-            String safe = name == null || name.isEmpty()
-                    ? "lockin.png"
-                    : name.replaceAll("[^a-zA-Z0-9._-]", "_");
-            File file = new File(dir, safe);
-            try (FileOutputStream out = new FileOutputStream(file)) {
-                out.write(bytes);
-            }
-
-            Uri uri = FileProvider.getUriForFile(getContext(),
-                    getContext().getPackageName() + ".fileprovider", file);
-            Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType("image/png");
-            send.putExtra(Intent.EXTRA_STREAM, uri);
-            if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-            Intent chooser = Intent.createChooser(send, "Share your card");
-            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            Activity activity = getActivity();
-            if (activity != null) activity.startActivity(chooser);
-            else getContext().startActivity(chooser);
-            call.resolve();
+            String safe = name == null || name.isEmpty() ? "lockin.png" : name;
+            shareBytes(call, bytes, safe, "image/png", text, "Share your card");
         } catch (Exception err) {
             call.reject("Could not share the image", err);
         }
+    }
+
+    /**
+     * Hand a generated file — the plan PDF — to the system share sheet.
+     * The same FileProvider as images, a MIME type the receiving app honours.
+     */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        String name = call.getString("name", "");
+        String mime = call.getString("mime", "application/pdf");
+        String data = call.getString("base64", "");
+        if (name == null || name.isEmpty() || name.length() > 80
+                || name.contains("/") || name.contains("\\") || name.contains("..")) {
+            call.reject("Invalid file");
+            return;
+        }
+        if (!"application/pdf".equals(mime) && !"image/png".equals(mime)) {
+            call.reject("Invalid file");
+            return;
+        }
+        if (data == null || data.isEmpty()) {
+            call.reject("Invalid file");
+            return;
+        }
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            if (bytes.length == 0 || bytes.length > 10 * 1024 * 1024) {
+                call.reject("Invalid file");
+                return;
+            }
+            shareBytes(call, bytes, name, mime, "", "Share plan");
+        } catch (Exception err) {
+            call.reject("Could not share the file", err);
+        }
+    }
+
+    /** Write bytes to the cache and open the chooser. Rejects on any failure. */
+    private void shareBytes(PluginCall call, byte[] bytes, String name, String mime,
+                            String text, String chooserTitle) throws IOException {
+        File dir = new File(getContext().getCacheDir(), "shares");
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("No cache directory");
+        String safe = name == null || name.isEmpty()
+                ? "lockin.pdf"
+                : name.replaceAll("[^a-zA-Z0-9._-]", "_");
+        File file = new File(dir, safe);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(bytes);
+        }
+
+        Uri uri = FileProvider.getUriForFile(getContext(),
+                getContext().getPackageName() + ".fileprovider", file);
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType(mime);
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        Intent chooser = Intent.createChooser(send, chooserTitle);
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Activity activity = getActivity();
+        if (activity != null) activity.startActivity(chooser);
+        else getContext().startActivity(chooser);
+        call.resolve();
     }
 
     /* ---------- helpers ---------- */

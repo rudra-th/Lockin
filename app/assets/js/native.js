@@ -764,6 +764,21 @@ export async function shareImage({ dataURL, name = 'lockin.png', text = '' } = {
   }
 }
 
+/**
+ * Hand a generated file to the system share sheet — the plan PDF. The WebView
+ * cannot pass a File to navigator.share, so the bytes go through the bridge.
+ * Returns false on the web (the caller downloads instead).
+ */
+export async function shareFile({ name = '', mime = 'application/pdf', base64 = '' } = {}) {
+  if (!isNative || !name || !base64) return false;
+  try {
+    await plugin.shareFile({ name, mime, base64 });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /* ---------- home screen ---------- */
 
 /** Mirror today's numbers to the widget and the Quick Settings tile. */

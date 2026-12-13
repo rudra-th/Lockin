@@ -46,7 +46,7 @@ function headerFor(line) {
   const day = /^(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i.exec(text);
   if (!day) return null;
   let rest = text.slice(day[0].length)
-    .replace(/^\s*\d{1,2}([\/.-]\d{1,2}([\/.-]\d{2,4})?)?/, '')
+    .replace(/^\s*\d{1,2}([/.-]\d{1,2}([/.-]\d{2,4})?)?/, '')
     .replace(/\bTODAY\b/i, '')
     .trim();
   if (rest.replace(/\s/g, '').length > 4) return null;
@@ -216,7 +216,7 @@ export function parseTimetable(runs) {
           const row = above[0] || [...rowsForLine].sort((a, b) => Math.abs(a.y - line.y) - Math.abs(b.y - line.y))[0];
           if (!row) continue;
           let start = row.minutes;
-          let end = null;
+          let end;
           if (range) {
             start = range.start;
             end = range.end;

@@ -3467,6 +3467,103 @@ body[data-mode='onboard'] #view {
 .plan-floors { margin-bottom: 10px; }
 .plan-weekly-empty + .plan-sheet-foot { margin-top: 18px; }
 .plan-tag-note { margin: 4px 0 0; }
+
+/* ---------- plan PDF: save rows, import review ---------- */
+.plan-pdfrows { display: flex; flex-direction: column; margin: 4px 0 12px; border-top: 1px solid var(--line); }
+.plan-pdfrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.plan-pdfrow-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.plan-pdfrow-main strong { font: 600 15px/1.25 var(--font-sans); color: var(--tx); }
+.plan-pdfmeta { font: 400 12px/1.35 var(--font-sans); color: var(--tx-3); }
+.plan-pdfsave {
+  flex: 0 0 auto;
+  min-width: 84px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--tx);
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+.plan-pdfsave:not(:disabled):active { background: var(--bg-3); }
+.plan-pdfsave:disabled { color: var(--tx-4); cursor: default; }
+.plan-pdfnote {
+  margin: 0 0 10px;
+  font: 400 12px/1.45 var(--font-sans);
+  color: var(--tx-3);
+}
+.plan-pdfnote.is-bad { color: var(--warn); }
+.plan-pdfnote.is-warn { color: var(--warn); }
+.plan-review-head { display: flex; justify-content: flex-end; margin: -4px 0 2px; }
+.plan-review-all { min-height: 44px; }
+.plan-review {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 4px;
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.plan-review-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 2px 6px;
+  background: var(--bg-2);
+  font: 600 12px/1 var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+.plan-review-row {
+  display: grid;
+  grid-template-columns: 18px 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  cursor: pointer;
+}
+.plan-review-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  color: var(--acc-ink);
+}
+.plan-review-row.is-on .plan-review-check { background: var(--acc); border-color: var(--acc); }
+.plan-review-time {
+  font: 500 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--tx-2);
+}
+.plan-review-name {
+  font: 500 14px/1.25 var(--font-sans);
+  color: var(--tx);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-review-kind { font: 400 12px/1 var(--font-sans); color: var(--tx-3); }
+.plan-review-scopes { display: flex; gap: 8px; margin: 12px 0 8px; }
+.plan-review-scope-btn { flex: 1; min-height: 44px; justify-content: center; }
+.plan-review-scopes .plan-weekdays:not([aria-pressed='true']) { color: var(--tx-2); }
 .plan-tones { width: 100%; }
 .plan-tones .seg-btn { min-height: 44px; }
 .plan-at-time {

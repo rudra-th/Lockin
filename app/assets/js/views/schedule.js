@@ -26,6 +26,7 @@ import { openSheet, hint, isSheetOpen } from '../ui.js';
 import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
 import { ensureNotifyPermission } from '../nudge.js';
 import { isNative, nativeStatus } from '../native.js';
+import { openSavePdf, openImportPdf } from './plan-pdf.js';
 import {
   paletteBrushes, activityBrush, activityKey, validateActivityName,
 } from '../../../shared/core/palette.js';
@@ -1032,7 +1033,15 @@ function footerActions() {
     el('button', {
       class: 'plan-act', type: 'button', onclick: openWeekly,
     }, `Weekly plan${weekly ? ` · ${weekly}` : ''}`,
-      el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })));
+      el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })),
+    el('button', {
+      class: 'plan-act', type: 'button', onclick: () => openSavePdf(selected),
+    }, 'Save as PDF',
+      el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('download', 15) })),
+    el('button', {
+      class: 'plan-act', type: 'button', onclick: () => openImportPdf(selected),
+    }, 'Import a PDF',
+      el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('upload', 15) })));
 }
 
 function masterRow() {
