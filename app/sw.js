@@ -1,7 +1,7 @@
 /* Lockin service worker — precache the offline shell, runtime-cache the rest.
    Bump VERSION whenever shipped files change; old caches are purged on activate. */
 
-const VERSION = 'lockin.v3.1.0';
+const VERSION = 'lockin.v3.2.0';
 const CORE = `${VERSION}-core`;
 const RUNTIME = `${VERSION}-runtime`;
 const BASE = new URL('./', self.location).pathname;
@@ -20,6 +20,7 @@ const PRECACHE = [
   './shared/core/auth-errors.js',
   './shared/core/ceremony.js',
   './shared/core/cosmetics.js',
+  './shared/core/day-grid.js',
   './shared/core/day.js',
   './shared/core/enforce.js',
   './shared/core/glance.js',

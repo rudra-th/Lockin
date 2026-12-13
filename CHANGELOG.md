@@ -3,6 +3,39 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 3.2.0 – 2026-12-13
+
+### Plan, painted
+
+Plan is a day you draw instead of a list you fill. Pick a brush and drag across
+the grid: fifteen-minute squares, two twelve-hour columns, and one atomic answer
+per gesture, so a drag that changes its mind still lands where the hand stopped.
+Drag a block to move it, drag its upper or lower edge to make it longer or
+shorter, tap it to open the full editor. **Erase** is the same gesture with
+nothing in your hand.
+
+Brushes are the day's own blocks — the weekly template first, then a few quiet
+defaults — so painting Study at 16:00 carries the alerts, reminder and lock that
+Study already has. A brush is never a new settings page.
+
+A block that crosses midnight shows as two dashed segments, one at each end of
+the day: the evening piece on its own date, the morning carry from yesterday.
+Both open the editor and both can be painted over. Overlaps are allowed, as they
+always were, and the weekly plan is never rewritten by a day edit: a touched
+weekly block becomes a dated stand-in, and **Reset this day** puts the template
+back.
+
+On a phone the grid is the same grid. The brush row is one quiet line that
+scrolls, **Brush on** turns the day into a drawing surface, and **Brush off**
+hands dragging back to the page. With a finger, exact times and resizing live in
+the block editor.
+
+### Kept
+
+Copy a day, repeat it, the weekly plan, daily minimums, the bedtime nudge,
+per-block start and end alerts, app lock and phone lock — all still here, all
+still per block.
+
 ## 3.1.0 – 2026-12-12
 
 ### Plan
