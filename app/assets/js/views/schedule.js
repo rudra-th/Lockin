@@ -1,18 +1,24 @@
-/* Lockin — Plan: one day at a time.
-   A block is a local-time range plus either days of the week or a single
-   date. The page shows the selected day as a timeline of block rows and gap
-   rows; editing happens in one sheet. Weekly blocks are the template and live
-   behind the Weekly plan sheet. Alerts, blocking and the bedtime nudge read
-   the same store; `alarm-engine.js` owns ringing while the app is alive. */
+/* Lockin — Plan: a day you can paint.
+   Pick a block from the brush row, then drag across a 24-hour grid of
+   15-minute slots. A drag paints one range atomically; blocks can be moved
+   and resized. Tapping a block opens the full editor for alerts, kind and
+   lock. Weekly blocks are the template: a day edit becomes a one-date
+   stand-in and the template stays untouched. Alerts, blocking and the
+   bedtime nudge read the same store; `alarm-engine.js` owns ringing while
+   the app is alive. */
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
 import { isTrial } from '../trial.js';
 import {
-  el, todayKey, addDays, fmtMin, dateKey, parseKey, clockLabel,
-  spanMin, daysLabel, dayBlocks, plannedMinutes, kindMinutes,
+  el, todayKey, addDays, fmtMin, dateKey, parseKey,
+  spanMin, daysLabel, dayBlocks, plannedMinutes, kindMinutes, clamp,
   parseHM, toHM, DAYS, LOCKS,
   startOfWeek, weekDates, copyDayBlocks, repeatDayBlocks,
+  SLOT_MIN, COL_SLOTS, DAY_MIN,
+  paintDraft, moveDraft, resizeDraft,
+  blockSpan, crossesMidnight, todayPart, carryPart, minToHM,
+  planDayCommit,
 } from '../util.js';
 import { svg } from '../icons.js';
 import { taskList } from '../tasks.js';
@@ -54,6 +60,22 @@ let nativeInfo = null;
 let pendingFocus = '';
 let paintQueued = false;
 let offerTimer = 0;
+
+/* The paint grid. `drafts` are the editable blocks of the selected day in
+   minutes; read-only pieces belong to a block that crosses midnight. */
+const HOUR_H = 44;
+const SLOT_H = HOUR_H / 4;
+const COL_MIN = DAY_MIN / 2;
+let trackEls = [];
+let currentDrafts = [];
+let currentReadOnly = [];
+let currentNow = new Date();
+let currentPaused = false;
+let brush = null;
+let erase = false;
+let brushLock = false;
+let brushLockReady = false;
+let drag = null;
 
 const monthShort = (d) => d.toLocaleDateString(undefined, { month: 'short' });
 const monthLong = (d) => d.toLocaleDateString(undefined, { month: 'long' });
@@ -137,15 +159,15 @@ function selectDay(key) {
 
 /* ---------- the page ---------- */
 
-function header(hasAny) {
+function header() {
   return el('header', { class: 'app-head' },
     el('div', { class: 'grow' }, el('h1', {}, 'Plan')),
-    hasAny ? el('button', {
+    el('button', {
       class: 'iconbtn', type: 'button', 'aria-label': 'Add a block', title: 'Add a block',
       dataset: { planAdd: '' },
       innerHTML: svg('plus', 18),
       onclick: () => openEditor(),
-    }) : null,
+    }),
   );
 }
 
@@ -251,122 +273,589 @@ function dayHeader(occs) {
     minimumsLine(occs));
 }
 
-function blockRow(occ, now, paused) {
-  const s = occ.schedule;
-  const skipped = Store.isBlockSkipped(s.id, selected);
-  const live = !paused && !skipped && now >= occ.start && now < occ.end;
-  const past = !live && now >= occ.end;
-  const state = skipped ? 'skipped' : live ? 'live' : past ? 'past' : 'next';
-  const lock = lockLabel(s.lock);
-  const alerts = Store.state.settings.scheduleAlarms
-    && (s.alarm !== false || s.endAlert !== false || s.remind > 0);
+/* ---------- the paint grid ---------- */
 
-  let meta = `${KIND_LABEL[s.kind] || 'Other'} · ${fmtMin(spanMin(s))}`;
-  if (s.date) meta = `Once · ${meta}`;
-  if (lock) meta += ` · ${lock}`;
-  if (skipped) meta += ' · skipped';
-  if (live) meta = `${s.date ? 'Once · ' : ''}Now · ends ${clockLabel(occ.end)}`;
-
-  return el('button', {
-    class: `plan-row is-${state}${paused ? ' is-paused' : ''}`,
-    type: 'button',
-    dataset: { planRow: s.id },
-    'aria-label': `Edit ${s.name}, ${clockLabel(occ.start)} to ${clockLabel(occ.end)}, ${KIND_LABEL[s.kind] || 'Other'}${alerts ? ', alerts on' : ''}${lock ? `, ${lock} locked` : ''}${skipped ? ', skipped' : ''}`,
-    onclick: () => openEditor(s),
-  },
-    el('span', { class: 'plan-times' },
-      el('span', { class: 'plan-t1' }, clockLabel(occ.start)),
-      el('span', { class: 'plan-t2' }, clockLabel(occ.end))),
-    el('span', { class: 'plan-rail', 'aria-hidden': 'true' }),
-    el('span', { class: 'plan-body' },
-      el('span', { class: 'plan-title' }, s.name),
-      el('span', { class: 'plan-meta' }, meta)),
-    alerts ? el('span', { class: 'plan-bell', 'aria-hidden': 'true', innerHTML: svg('bell', 16) }) : null,
-    el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 16) }));
+function brushFrom(source) {
+  return {
+    name: source.name || 'Block',
+    kind: source.kind || 'other',
+    alarm: source.alarm !== false,
+    endAlert: source.endAlert !== false,
+    remind: Math.max(0, Number(source.remind) || 0),
+    lock: source.lock || 'off',
+  };
 }
 
-function gapRow(start, end) {
-  const a = clockLabel(start);
-  const b = clockLabel(end);
-  return el('button', {
-    class: 'plan-gap', type: 'button',
-    'aria-label': `Add a block from ${a} to ${b}`,
-    onclick: () => openEditor(null, { start: a, end: b }),
-  },
-    el('span', { class: 'plan-gap-line', 'aria-hidden': 'true' }),
-    el('span', { class: 'plan-gap-label' }, `+ ${a} - ${b}`),
-    el('span', { class: 'plan-gap-line', 'aria-hidden': 'true' }));
+function identityOf(b) {
+  return [
+    String(b.name || '').toLowerCase(), b.kind || 'other', b.lock || 'off',
+    b.alarm === false ? '0' : '1', b.endAlert === false ? '0' : '1',
+    Math.max(0, Number(b.remind) || 0),
+  ].join('|');
 }
 
-function overnightRow(occ) {
-  return el('button', {
-    class: 'plan-overnight', type: 'button',
-    'aria-label': `${occ.schedule.name} until ${clockLabel(occ.end)}, from yesterday`,
-    /* A weekly block is edited as the template; a one-date block as itself. */
-    onclick: () => openEditor(occ.schedule, occ.schedule.date ? {} : { scope: 'week' }),
-  },
-    el('span', { class: 'plan-overnight-glyph', innerHTML: svg('moon', 15) }),
-    el('span', {}, `${occ.schedule.name} · until ${clockLabel(occ.end)}`));
+/* Brushes are the activities already on the plan, weekly templates first,
+   plus a few starting points so an empty plan can still be painted. */
+function brushesFor(drafts) {
+  const list = [];
+  const seen = new Set();
+  const add = (source) => {
+    const id = identityOf(source);
+    if (seen.has(id)) return;
+    seen.add(id);
+    list.push({ ...source, id });
+  };
+
+  for (const s of Store.schedules()) {
+    if (s.date || s.enabled === false || spanMin(s) <= 0) continue;
+    add(brushFrom(s));
+  }
+  for (const d of drafts) {
+    if (d.origin !== 'weekly') add(brushFrom(d));
+  }
+  if (brush && !seen.has(brush.id)) add(brush);
+
+  const names = new Set(list.map((b) => String(b.name).toLowerCase()));
+  const remind = Math.max(0, Number(Store.state.settings.remindDefault) || 0);
+  const builtins = [
+    { name: 'Study', kind: 'study', alarm: true, endAlert: true, remind, lock: 'off' },
+    { name: 'Sleep', kind: 'sleep', alarm: false, endAlert: true, remind: 0, lock: 'off' },
+    { name: 'Rest', kind: 'rest', alarm: true, endAlert: true, remind: 0, lock: 'off' },
+  ];
+  for (const b of builtins) {
+    if (names.has(b.name.toLowerCase())) continue;
+    names.add(b.name.toLowerCase());
+    add(b);
+  }
+  return list;
 }
 
-function nowRow() {
-  return el('div', { class: 'plan-now', 'aria-hidden': 'true' }, el('i', {}));
+function syncBrushes() {
+  if (!hostEl) return;
+  for (const node of hostEl.querySelectorAll('[data-brush-id]')) {
+    node.setAttribute('aria-pressed', String(!erase && Boolean(brush) && node.dataset.brushId === brush.id));
+  }
+  const eraser = hostEl.querySelector('.plan-erase');
+  if (eraser) eraser.setAttribute('aria-pressed', String(erase));
 }
 
-function timeline(occs, now, paused) {
-  const nodes = [];
+function brushRow(drafts) {
+  const chips = brushesFor(drafts);
+  if (!brush) brush = chips[0] || null;
+  return el('div', { class: 'plan-tools' },
+    el('div', { class: 'plan-brushes', role: 'group', 'aria-label': 'Brushes' },
+      chips.map((b) => el('button', {
+        class: 'plan-brush', type: 'button',
+        dataset: { brushId: b.id, kind: b.kind },
+        'aria-pressed': String(!erase && brush?.id === b.id),
+        'aria-label': `Paint ${b.name}`,
+        onclick: () => {
+          brush = b;
+          erase = false;
+          syncBrushes();
+        },
+      }, el('span', { class: 'plan-brush-dot', 'aria-hidden': 'true' }), b.name))),
+    el('button', {
+      class: 'plan-brush plan-erase', type: 'button',
+      'aria-pressed': String(erase),
+      'aria-label': 'Erase',
+      onclick: () => {
+        erase = !erase;
+        syncBrushes();
+      },
+    }, el('span', { class: 'plan-brush-dot', 'aria-hidden': 'true' }), 'Erase'));
+}
+
+function gridHint(drafts) {
+  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches === true;
+  if (coarse) {
+    return brushLock
+      ? 'Drag to paint · tap a block to edit'
+      : (drafts.length ? 'Tap a slot to paint · tap a block to edit' : 'Pick a brush, then tap a slot');
+  }
+  return drafts.length
+    ? 'Drag to paint · drag a block to move · tap to edit'
+    : 'Pick a brush, then drag across the day';
+}
+
+function gridTop(drafts) {
+  return el('div', { class: 'plan-grid-top' },
+    el('p', { class: 'plan-grid-hint' }, gridHint(drafts)),
+    el('button', {
+      class: 'plan-brushmode', type: 'button',
+      'aria-pressed': String(brushLock),
+      'aria-label': brushLock
+        ? 'Brush on. Turn off to scroll the page with a finger.'
+        : 'Brush off. Turn on to paint with a finger.',
+      onclick: (ev) => {
+        brushLock = !brushLock;
+        const btn = ev.currentTarget;
+        btn.setAttribute('aria-pressed', String(brushLock));
+        btn.setAttribute('aria-label', brushLock
+          ? 'Brush on. Turn off to scroll the page with a finger.'
+          : 'Brush off. Turn on to paint with a finger.');
+        btn.textContent = brushLock ? 'Brush on' : 'Brush off';
+        hostEl?.querySelector('.plan-grid')?.classList.toggle('is-brush', brushLock);
+        const hintEl = hostEl?.querySelector('.plan-grid-hint');
+        if (hintEl) hintEl.textContent = gridHint(currentDrafts);
+      },
+    }, brushLock ? 'Brush on' : 'Brush off'));
+}
+
+/* ---------- the day's drafts ---------- */
+
+function dayModel(key) {
+  const drafts = [];
+  const readOnly = [];
+
+  for (const occ of plannedFor(key)) {
+    const s = occ.schedule;
+    if (!s || s.enabled === false) continue;
+    if (crossesMidnight(s)) {
+      const part = todayPart(s);
+      if (part && part.end > part.start) {
+        readOnly.push({ start: part.start, end: part.end, schedule: s, from: 'today' });
+      }
+      continue;
+    }
+    const part = blockSpan(s);
+    if (!part || part.end <= part.start) continue;
+    drafts.push({
+      key: s.id,
+      origin: s.date ? 'dated' : 'weekly',
+      scheduleId: s.id,
+      name: s.name,
+      kind: s.kind || 'other',
+      start: part.start,
+      end: part.end,
+      alarm: s.alarm !== false,
+      endAlert: s.endAlert !== false,
+      remind: Math.max(0, Number(s.remind) || 0),
+      lock: s.lock || 'off',
+      replaces: s.replaces || null,
+    });
+  }
 
   /* A block from yesterday still running is part of this morning. */
-  if (selected === todayKey()) {
-    const yesterday = addDays(selected, -1);
-    const carry = plannedFor(yesterday).filter((o) => o.start <= now && o.end > now);
-    for (const occ of carry) nodes.push(overnightRow(occ));
+  for (const occ of plannedFor(addDays(key, -1))) {
+    const s = occ.schedule;
+    if (!s || !crossesMidnight(s)) continue;
+    const part = carryPart(s);
+    if (part && part.end > part.start) {
+      readOnly.push({ start: part.start, end: part.end, schedule: s, from: 'yesterday' });
+    }
   }
 
-  const entries = [];
-  let prevEnd = null;
-  let prevName = '';
-  let prevMaxEnd = 0;
+  drafts.sort((a, b) => a.start - b.start || a.end - b.end);
+  readOnly.sort((a, b) => a.start - b.start);
+  return { drafts, readOnly };
+}
 
-  for (const occ of occs) {
-    if (prevEnd && occ.start - prevEnd >= 15 * 60000) {
-      entries.push({ kind: 'gap', start: prevEnd, end: occ.start });
+/* ---------- blocks ---------- */
+
+function openSegment(seg, readOnly) {
+  const s = seg.schedule || Store.schedule(seg.scheduleId);
+  if (!s) return;
+  if (readOnly && !s.date) openEditor(s, { scope: 'week' });
+  else openEditor(s);
+}
+
+function blockSeg(seg, start, end, opts = {}) {
+  const top = ((start % COL_MIN) / SLOT_MIN) * SLOT_H;
+  const height = ((end - start) / SLOT_MIN) * SLOT_H;
+  const tiny = height < SLOT_H * 2;
+  const label = `${seg.name}, ${minToHM(start)} to ${minToHM(end)}${seg.from === 'yesterday' ? ', from yesterday' : ''}`;
+  const node = el('div', {
+    class: `plan-gblock${opts.readOnly ? ' is-ro' : ''}${opts.live ? ' is-live' : ''}${opts.past ? ' is-past' : ''}${tiny ? ' is-tiny' : ''}`,
+    style: `top:${top}px;height:${height}px`,
+    dataset: {
+      planRow: seg.scheduleId || '',
+      kind: seg.kind || 'other',
+      ...(opts.readOnly ? { ro: '1' } : { blockKey: seg.key }),
+    },
+    role: 'listitem',
+    tabindex: '0',
+    'aria-label': opts.readOnly
+      ? `${label}. Press Enter to edit.`
+      : `Edit ${label}.`,
+  });
+
+  if (!tiny) node.append(el('span', { class: 'plan-gname' }, seg.name));
+  if (height >= HOUR_H) node.append(el('span', { class: 'plan-gtime' }, `${minToHM(start)}–${minToHM(end)}`));
+
+  if (!opts.readOnly) {
+    if (opts.first) node.append(el('span', { class: 'plan-gedge', dataset: { handle: 'start' }, 'aria-hidden': 'true' }));
+    if (opts.last) node.append(el('span', { class: 'plan-gedge', dataset: { handle: 'end' }, 'aria-hidden': 'true' }));
+  }
+
+  node.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    openSegment(seg, opts.readOnly);
+  });
+
+  trackEls[Math.floor(start / COL_MIN)]?.append(node);
+}
+
+function renderBlocks(drafts, readOnly, now, paused) {
+  for (const track of trackEls) {
+    track?.querySelectorAll('.plan-gblock, .plan-gnow').forEach((n) => n.remove());
+  }
+
+  const today = selected === todayKey();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  /* Night segments are the quiet underlayer: an editable block on top of one
+     is an overlap the plan already allows. */
+  for (const r of readOnly) {
+    const past = selected < todayKey() || (today && nowMin >= r.end);
+    const live = today && !paused && nowMin >= r.start && nowMin < r.end;
+    for (let col = 0; col < 2; col += 1) {
+      const start = Math.max(r.start, col * COL_MIN);
+      const end = Math.min(r.end, (col + 1) * COL_MIN);
+      if (end <= start) continue;
+      blockSeg({
+        name: r.schedule.name,
+        kind: r.schedule.kind || 'other',
+        scheduleId: r.schedule.id,
+        schedule: r.schedule,
+        from: r.from,
+      }, start, end, { readOnly: true, live, past });
     }
-    const overlaps = prevMaxEnd > occ.start.getTime();
-    entries.push({
-      kind: 'block', occ, overlaps, overlapName: overlaps ? prevName : '',
+  }
+
+  for (const d of drafts) {
+    const past = selected < todayKey() || (today && nowMin >= d.end);
+    const live = today && !paused && nowMin >= d.start && nowMin < d.end;
+    for (let col = 0; col < 2; col += 1) {
+      const start = Math.max(d.start, col * COL_MIN);
+      const end = Math.min(d.end, (col + 1) * COL_MIN);
+      if (end <= start) continue;
+      blockSeg(d, start, end, {
+        first: start === d.start,
+        last: end === d.end,
+        live,
+        past,
+      });
+    }
+  }
+
+  if (today && !paused) {
+    const col = nowMin < COL_MIN ? 0 : 1;
+    const top = ((nowMin % COL_MIN) / SLOT_MIN) * SLOT_H;
+    trackEls[col]?.append(el('div', {
+      class: 'plan-gnow', style: `top:${top}px`, 'aria-hidden': 'true',
+    }, el('i')));
+  }
+}
+
+function gridCard(now, model) {
+  currentDrafts = model.drafts;
+  currentReadOnly = model.readOnly;
+  currentNow = now;
+  currentPaused = !Store.planOn();
+  trackEls = [];
+
+  const cols = [0, 1].map((c) => {
+    const track = el('div', {
+      class: 'plan-gtrack',
+      dataset: { col: String(c) },
+      role: 'list',
+      'aria-label': `${c === 0 ? 'Morning' : 'Evening'}, ${c === 0 ? 'midnight to noon' : 'noon to midnight'}`,
     });
-    prevEnd = prevEnd ? new Date(Math.max(prevEnd.getTime(), occ.end.getTime())) : occ.end;
-    if (occ.end.getTime() > prevMaxEnd) {
-      prevMaxEnd = occ.end.getTime();
-      prevName = occ.schedule.name;
+    trackEls[c] = track;
+    track.addEventListener('pointerdown', onGridPointerDown);
+    const hours = el('div', { class: 'plan-ghours', 'aria-hidden': 'true' },
+      Array.from({ length: 12 }, (_, i) => el('span', { class: 'plan-ghour' },
+        String(c * 12 + i).padStart(2, '0'))));
+    return el('div', { class: 'plan-gcol' },
+      el('div', { class: 'plan-gcolhead', 'aria-hidden': 'true' }, c === 0 ? 'AM' : 'PM'),
+      el('div', { class: 'plan-gbody' }, hours, track));
+  });
+
+  const card = el('div', { class: 'plan-gridcard' },
+    gridTop(model.drafts),
+    brushRow(model.drafts),
+    el('div', { class: `plan-grid${brushLock ? ' is-brush' : ''}` }, cols));
+  renderBlocks(currentDrafts, currentReadOnly, now, currentPaused);
+  return card;
+}
+
+/* ---------- gestures ---------- */
+
+function renderBlocksOnly() {
+  renderBlocks(currentDrafts, currentReadOnly, currentNow, currentPaused);
+}
+
+function slotInTrack(col, y) {
+  const rect = trackEls[col]?.getBoundingClientRect();
+  if (!rect || !rect.height) return -1;
+  const row = clamp(Math.floor((y - rect.top) / (rect.height / COL_SLOTS)), 0, COL_SLOTS - 1);
+  return col * COL_SLOTS + row;
+}
+
+function paintTo(base, from, to) {
+  const next = paintDraft(base, erase ? null : brush, from, to, 'paint');
+  if (JSON.stringify(next) === JSON.stringify(currentDrafts)) return false;
+  currentDrafts = next;
+  renderBlocksOnly();
+  return true;
+}
+
+function autoScrollOnEdge(y) {
+  if (!hostEl) return;
+  const rect = hostEl.getBoundingClientRect();
+  if (y < rect.top + 64) hostEl.scrollBy(0, -16);
+  else if (y > rect.bottom - 64) hostEl.scrollBy(0, 16);
+}
+
+function bindGridDrag(e) {
+  if (!drag?.deferred) {
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch (_) { /* fine */ }
+  }
+  window.addEventListener('pointermove', onGridPointerMove);
+  window.addEventListener('pointerup', onGridPointerUp);
+  window.addEventListener('pointercancel', onGridPointerCancel);
+}
+
+function unbindGridDrag() {
+  window.removeEventListener('pointermove', onGridPointerMove);
+  window.removeEventListener('pointerup', onGridPointerUp);
+  window.removeEventListener('pointercancel', onGridPointerCancel);
+}
+
+function onGridPointerDown(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (drag) return;
+
+  const col = Number(e.currentTarget.dataset.col);
+  const slot = slotInTrack(col, e.clientY);
+  if (slot < 0) return;
+
+  const blockEl = e.target.closest('.plan-gblock');
+  const handle = e.target.closest('[data-handle]');
+  const base = currentDrafts.slice();
+
+  if (blockEl?.dataset.ro === '1') {
+    /* A night segment from a block that crosses midnight: tap it to edit,
+       drag over it to paint on top of it. */
+    drag = {
+      mode: 'ro', blockId: blockEl.dataset.planRow, base,
+      anchorSlot: slot, col, x: e.clientX, y: e.clientY,
+      pointerId: e.pointerId, moved: false,
+    };
+    bindGridDrag(e);
+    return;
+  }
+
+  if (blockEl && handle) {
+    const key = blockEl.dataset.blockKey;
+    if (!currentDrafts.some((d) => d.key === key)) return;
+    e.preventDefault();
+    drag = {
+      mode: 'resize', edge: handle.dataset.handle, blockKey: key, base,
+      col, x: e.clientX, y: e.clientY, pointerId: e.pointerId, last: null,
+    };
+    bindGridDrag(e);
+    return;
+  }
+
+  if (blockEl) {
+    e.preventDefault();
+    /* A tap edits the block. A drag moves it, unless a brush (or the
+       eraser) is held deliberately over it: then the drag paints. */
+    drag = {
+      mode: 'maybe', blockKey: blockEl.dataset.blockKey, base,
+      anchorSlot: slot, col, x: e.clientX, y: e.clientY,
+      pointerId: e.pointerId, moved: false,
+      paintOnDrag: erase || Boolean(brush && brushLock),
+    };
+    bindGridDrag(e);
+    return;
+  }
+
+  if (!brush && !erase) return;
+  const deferred = e.pointerType === 'touch' && !brushLock;
+  drag = {
+    mode: 'paint', anchorSlot: slot, currentSlot: slot, base,
+    col, x: e.clientX, y: e.clientY, pointerId: e.pointerId,
+    moved: false, deferred,
+  };
+  if (!deferred) {
+    e.preventDefault();
+    paintTo(base, slot, slot);
+    drag.moved = true;
+  }
+  bindGridDrag(e);
+}
+
+function onGridPointerMove(e) {
+  if (!drag || drag.pointerId !== e.pointerId) return;
+  const travel = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
+
+  if (drag.mode === 'ro') {
+    if (travel > 6 && (brush || erase)) {
+      const slot = slotInTrack(drag.col, e.clientY);
+      if (slot < 0) return;
+      drag.mode = 'paint';
+      drag.currentSlot = slot;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      e.preventDefault();
+      paintTo(drag.base, drag.anchorSlot, slot);
+      return;
+    }
+    if (travel > 8) drag.moved = true;
+    return;
+  }
+
+  if (drag.deferred) {
+    if (travel > 10) {
+      drag = null;
+      unbindGridDrag();
+    }
+    return;
+  }
+
+  if (drag.mode === 'maybe') {
+    if (travel < 6) return;
+    const b = drag.base.find((d) => d.key === drag.blockKey);
+    if (!b) return;
+    drag.moved = true;
+    const slot = slotInTrack(drag.col, e.clientY);
+    if (slot < 0) return;
+    if (drag.paintOnDrag) {
+      drag.mode = 'paint';
+      drag.currentSlot = slot;
+      paintTo(drag.base, drag.anchorSlot, slot);
+      return;
+    }
+    drag.mode = 'move';
+    drag.grab = drag.anchorSlot * SLOT_MIN - b.start;
+    drag.last = b.start;
+  }
+
+  if (drag.mode === 'paint') {
+    if (e.pointerType === 'touch' && brushLock) autoScrollOnEdge(e.clientY);
+    const slot = slotInTrack(drag.col, e.clientY);
+    if (slot < 0) return;
+    if (slot === drag.currentSlot) return;
+    drag.currentSlot = slot;
+    paintTo(drag.base, drag.anchorSlot, slot);
+    return;
+  }
+
+  const slot = slotInTrack(drag.col, e.clientY);
+  if (slot < 0) return;
+
+  if (drag.mode === 'move') {
+    const b = drag.base.find((d) => d.key === drag.blockKey);
+    if (!b) return;
+    const len = b.end - b.start;
+    let start = slot * SLOT_MIN - drag.grab;
+    start = clamp(start, 0, DAY_MIN - len);
+    start = Math.round(start / SLOT_MIN) * SLOT_MIN;
+    if (start === drag.last) return;
+    drag.last = start;
+    currentDrafts = moveDraft(drag.base, drag.blockKey, start);
+    renderBlocksOnly();
+    return;
+  }
+
+  if (drag.mode === 'resize') {
+    const rect = trackEls[drag.col]?.getBoundingClientRect();
+    let minute = slot * SLOT_MIN;
+    if (rect && drag.edge === 'end' && e.clientY >= rect.bottom - 2) minute = DAY_MIN;
+    if (rect && drag.edge === 'start' && e.clientY <= rect.top + 2) minute = 0;
+    if (minute === drag.last) return;
+    drag.last = minute;
+    currentDrafts = resizeDraft(drag.base, drag.blockKey, drag.edge, minute);
+    renderBlocksOnly();
+  }
+}
+
+function changedFrom(base) {
+  return JSON.stringify(base) !== JSON.stringify(currentDrafts);
+}
+
+function commitDrafts(before) {
+  const plan = planDayCommit(selected, currentDrafts, before);
+  if (!plan.updates.length && !plan.creates.length && !plan.deletes.length && !plan.skips.length) {
+    renderBlocksOnly();
+    return;
+  }
+
+  const snapshot = JSON.parse(JSON.stringify({
+    schedules: Store.state.schedules,
+    blockSkips: Store.state.blockSkips || [],
+  }));
+
+  for (const u of plan.updates) {
+    const s = Store.schedule(u.id);
+    if (s) Store.saveSchedule({ ...s, start: u.start, end: u.end });
+  }
+  for (const draft of plan.creates) Store.saveSchedule(draft);
+  for (const id of plan.deletes) Store.deleteSchedule(id);
+  for (const id of plan.skips) Store.skipBlock(id, selected);
+
+  hint('Day updated.', {
+    action: {
+      label: 'Undo',
+      run: () => {
+        Store.set((st) => {
+          st.schedules = snapshot.schedules;
+          st.blockSkips = snapshot.blockSkips;
+        });
+        hint('Plan undone.');
+      },
+    },
+  });
+}
+
+function onGridPointerUp(e) {
+  if (!drag || drag.pointerId !== e.pointerId) return;
+  const d = drag;
+  drag = null;
+  unbindGridDrag();
+
+  if (d.mode === 'ro') {
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 8) {
+      const s = Store.schedule(d.blockId);
+      if (s) openEditor(s, s.date ? {} : { scope: 'week' });
+    }
+    return;
+  }
+
+  if (d.mode === 'maybe') {
+    if (!d.moved) {
+      const s = Store.schedule(d.base.find((x) => x.key === d.blockKey)?.scheduleId);
+      if (s) openEditor(s);
+      return;
     }
   }
 
-  /* The now line belongs above the row that is live or next. Rows are not
-     proportional to time, so this is the honest place for it. */
-  const nowAt = selected === todayKey() && !paused ? now.getTime() : 0;
-  let nowPlaced = false;
-  for (const entry of entries) {
-    if (nowAt && !nowPlaced) {
-      const endAt = entry.kind === 'block' ? entry.occ.end.getTime() : entry.end.getTime();
-      if (endAt > nowAt) {
-        nodes.push(nowRow());
-        nowPlaced = true;
-      }
+  if (d.deferred) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) {
+      renderBlocksOnly();
+      return;
     }
-    if (entry.kind === 'gap') {
-      nodes.push(gapRow(entry.start, entry.end));
-    } else {
-      nodes.push(blockRow(entry.occ, now, paused));
-      if (entry.overlaps) {
-        nodes.push(el('p', { class: 'plan-overlap' }, `Overlaps ${entry.overlapName}`));
-      }
-    }
+    paintTo(d.base, d.anchorSlot, d.anchorSlot);
   }
-  if (nowAt && !nowPlaced) nodes.push(nowRow());
 
-  return el('div', { class: 'plan-timeline' }, nodes);
+  if (!changedFrom(d.base)) {
+    renderBlocksOnly();
+    return;
+  }
+  commitDrafts(d.base);
+}
+
+function onGridPointerCancel() {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  unbindGridDrag();
+  currentDrafts = d.base;
+  renderBlocksOnly();
 }
 
 function tomorrowLine(now) {
@@ -400,13 +889,48 @@ function tasksSection() {
       })));
 }
 
+function resetDay() {
+  const dated = Store.schedules().filter((s) => s.date === selected);
+  const skips = (Store.state.blockSkips || []).filter((r) => r.day === selected);
+  if (!dated.length && !skips.length) return;
+
+  const snapshot = JSON.parse(JSON.stringify({
+    schedules: Store.state.schedules,
+    blockSkips: Store.state.blockSkips || [],
+  }));
+
+  for (const s of dated) Store.deleteSchedule(s.id);
+  for (const r of skips) Store.unskipBlock(r.scheduleId, selected);
+
+  hint('Day reset to the weekly plan.', {
+    action: {
+      label: 'Undo',
+      run: () => {
+        Store.set((st) => {
+          st.schedules = snapshot.schedules;
+          st.blockSkips = snapshot.blockSkips;
+        });
+        hint('Reset undone.');
+      },
+    },
+  });
+}
+
 function footerActions() {
   const weekly = Store.schedules().filter((s) => !s.date).length;
   const hasDay = plannedFor(selected).length > 0;
+  const canReset = Store.schedules().some((s) => s.date === selected)
+    || (Store.state.blockSkips || []).some((r) => r.day === selected);
+
   return el('div', { class: 'plan-actions' },
     hasDay ? el('button', {
       class: 'plan-act', type: 'button', onclick: openCopy,
-    }, 'Copy this day') : null,
+    }, 'Copy this day') : el('button', {
+      class: 'plan-act', type: 'button', onclick: openCopyFrom,
+    }, 'Copy a day'),
+    canReset ? el('button', {
+      class: 'plan-act', type: 'button', onclick: resetDay,
+    }, 'Reset this day') : null,
     el('button', {
       class: 'plan-act', type: 'button', onclick: openWeekly,
     }, `Weekly plan${weekly ? ` · ${weekly}` : ''}`,
@@ -422,50 +946,18 @@ function masterRow() {
     }, 'Plan on'));
 }
 
-function emptyAll() {
-  return el('div', { class: 'card plan-empty' },
-    el('h2', {}, 'Give the day a shape.'),
-    el('p', {}, 'Plan blocks. Lockin tells you when each one starts and ends.'),
-    el('button', {
-      class: 'btn btn-primary btn-block', type: 'button',
-      onclick: () => openEditor(),
-    }, 'Add a block'),
-    el('button', {
-      class: 'plan-textbtn', type: 'button',
-      onclick: openWeekly,
-    }, 'Use a weekly plan'));
-}
-
-function emptyDay() {
-  return el('div', { class: 'plan-none' },
-    el('p', {}, `Nothing planned for ${dayTitle(selected)}.`),
-    el('div', { class: 'plan-none-actions' },
-      el('button', {
-        class: 'plan-textbtn', type: 'button',
-        onclick: () => openEditor(),
-      }, 'Add a block'),
-      el('button', {
-        class: 'plan-textbtn', type: 'button',
-        onclick: openCopyFrom,
-      }, 'Copy a day')));
-}
-
 function render(host) {
   const now = new Date();
-  const schedules = Store.schedules();
-  const rows = occurrencesFor(selected);
+  const model = dayModel(selected);
   const counted = plannedFor(selected);
-  const paused = !Store.planOn();
 
   const day = el('div', { class: `plan-dayflow${animateDay ? ' is-entering' : ''}` },
     dayHeader(counted),
-    schedules.length
-      ? (rows.length ? timeline(rows, now, paused) : emptyDay())
-      : emptyAll(),
-    schedules.length ? tomorrowLine(now) : null);
+    gridCard(now, model),
+    Store.schedules().length ? tomorrowLine(now) : null);
 
   host.append(el('section', { class: 'view-anim plan' },
-    header(schedules.length > 0),
+    header(),
     weekStrip(),
     day,
     tasksSection(),
@@ -508,6 +1000,7 @@ function onStoreChange() {
 
 function tick() {
   if (!hostEl || Router.parse().path !== '/schedule') return;
+  if (drag) return;
   const t = todayKey();
   if (t !== lastToday) {
     if (selected === lastToday) selected = t;
@@ -547,6 +1040,10 @@ function mount(host, params = {}) {
   lastToday = todayKey();
   pendingFocus = '';
   animateDay = false;
+  if (!brushLockReady) {
+    brushLock = window.matchMedia?.('(pointer: coarse)')?.matches === true;
+    brushLockReady = true;
+  }
   render(host);
   clearInterval(ticker);
   ticker = setInterval(tick, 30000);
@@ -561,8 +1058,13 @@ function unmount() {
   ticker = 0;
   clearTimeout(offerTimer);
   offerTimer = 0;
+  if (drag) {
+    drag = null;
+    unbindGridDrag();
+  }
   hostEl = null;
   nativeInfo = null;
+  trackEls = [];
   document.removeEventListener('lockin:changed', onStoreChange);
   removeEventListener('visibilitychange', loadNativeInfo);
 }

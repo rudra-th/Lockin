@@ -6,6 +6,7 @@ export * from '../../shared/core/time.js';
 export * from '../../shared/core/goal.js';
 export * from '../../shared/core/session.js';
 export * from '../../shared/core/schedule.js';
+export * from '../../shared/core/day-grid.js';
 export * from '../../shared/core/week.js';
 export * from '../../shared/core/notify.js';
 

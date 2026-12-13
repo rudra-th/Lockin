@@ -21,6 +21,8 @@ import {
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   startOfWeek, weekDates, dayBlocks, plannedMinutes, kindMinutes, tomorrowUnplanned, inferKind,
   copyDayBlocks, repeatDayBlocks,
+  paintDraft, moveDraft, resizeDraft, planDayCommit,
+  blockSpan, crossesMidnight, todayPart, carryPart, minToHM, DAY_MIN, SLOTS, COL_SLOTS,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
   weekdayKey, normalizeGoalRule, goalForDay, freezeGoalRule,
   parseNudgeAt, nudgeAtHM, nudgeDue, nudgeBody, reminderBody, weekSummary,
@@ -1134,6 +1136,70 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(sameOccurrence(all, startEv).map((e) => e.kind), ['remind', 'start']);
     const due = pickDueEvents(all, () => false);
     eq([due.start.kind, due.end.kind, due.remind.kind], ['start', 'end', 'remind']);
+  });
+
+  group('Plan paint grid');
+  const WEEK_BLOCK = {
+    key: 'w1', origin: 'weekly', scheduleId: 'w1', name: 'Deep work', kind: 'study',
+    start: 360, end: 480, alarm: true, endAlert: true, remind: 5, lock: 'off', replaces: null,
+  };
+  const STUDY_BRUSH = { name: 'Study', kind: 'study', alarm: true, endAlert: true, remind: 5, lock: 'off' };
+
+  test('painting a range cuts through weekly pieces from the base', () => {
+    eq([SLOTS, COL_SLOTS], [96, 48]);
+    /* 06:30–07:30 over 06:00–08:00 leaves the two ends and one new block. */
+    const next = paintDraft([WEEK_BLOCK], STUDY_BRUSH, 26, 29);
+    eq(next.map((d) => [d.start, d.end, d.origin]), [
+      [360, 390, 'weekly'],
+      [390, 450, 'new'],
+      [450, 480, 'weekly'],
+    ]);
+    eq(next[1].name, 'Study');
+    /* A range always paints from the base, so dragging back and forth is stable. */
+    eq(paintDraft([WEEK_BLOCK], STUDY_BRUSH, 26, 29), next);
+  });
+  test('a touched weekly block becomes dated stand-ins, never a template edit', () => {
+    const next = paintDraft([WEEK_BLOCK], STUDY_BRUSH, 26, 29);
+    const plan = planDayCommit('2026-11-03', next, [WEEK_BLOCK]);
+    eq(plan.updates, []);
+    eq(plan.deletes, []);
+    eq(plan.skips, ['w1']);
+    eq(plan.creates.map((c) => [c.start, c.end, c.replaces, c.date]), [
+      ['06:00', '06:30', 'w1', '2026-11-03'],
+      ['07:30', '08:00', 'w1', '2026-11-03'],
+      ['06:30', '07:30', null, '2026-11-03'],
+    ]);
+    /* An untouched weekly block is not copied or skipped. */
+    eq(planDayCommit('2026-11-03', [WEEK_BLOCK], [WEEK_BLOCK]),
+      { updates: [], creates: [], deletes: [], skips: [] });
+    /* Covering it completely only skips it for this day. */
+    eq(planDayCommit('2026-11-03', [], [WEEK_BLOCK]).skips, ['w1']);
+  });
+  test('a dated block is edited and deleted in place', () => {
+    const dated = { ...WEEK_BLOCK, key: 'd1', origin: 'dated', scheduleId: 'd1', replaces: 'w1' };
+    const moved = planDayCommit('2026-11-03', [{ ...dated, start: 390, end: 480 }], [dated]);
+    eq(moved.updates, [{ id: 'd1', start: '06:30', end: '08:00' }]);
+    const gone = planDayCommit('2026-11-03', [], [dated]);
+    eq(gone.deletes, ['d1']);
+    /* Deleting the stand-in does not reveal the weekly occurrence it replaced. */
+    eq(gone.skips, ['w1']);
+  });
+  test('moving and resizing snap to slots and cut what they land on', () => {
+    const other = { ...WEEK_BLOCK, key: 'w2', scheduleId: 'w2', name: 'Maths', start: 540, end: 600 };
+    const moved = moveDraft([WEEK_BLOCK, other], 'w1', 570);
+    eq(moved.map((d) => [d.key, d.start, d.end]), [['w2', 540, 570], ['w1', 570, 690]]);
+    eq(resizeDraft([WEEK_BLOCK], 'w1', 'end', 540)[0].end, 540);
+    /* A block keeps at least one slot. */
+    eq(resizeDraft([WEEK_BLOCK], 'w1', 'start', 480)[0].start, 465);
+    eq(resizeDraft([WEEK_BLOCK], 'w1', 'start', -30)[0].start, 0);
+  });
+  test('a crossing block is read-only in the grid, split into two days', () => {
+    const night = { start: '23:00', end: '01:30' };
+    eq(crossesMidnight(night), true);
+    eq(todayPart(night), { start: 1380, end: 1440 });
+    eq(carryPart(night), { start: 0, end: 90 });
+    eq(blockSpan(night).end, DAY_MIN);
+    eq(minToHM(DAY_MIN), '00:00');
   });
 
   group('Plan settings');
