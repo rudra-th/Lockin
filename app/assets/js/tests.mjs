@@ -27,6 +27,9 @@ import {
   weekdayKey, normalizeGoalRule, goalForDay, freezeGoalRule,
   parseNudgeAt, nudgeAtHM, nudgeDue, nudgeBody, reminderBody, weekSummary,
 } from './util.js';
+import {
+  paletteBrushes, validateActivityName, activityKey, isPaletteActivity,
+} from '../../shared/core/palette.js';
 import { latestOnly } from '../../shared/core/async.js';
 import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
@@ -1227,6 +1230,46 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
   test('a bad plan setting falls back to its safe value', () => {
     const st = migrate({ v: 1, settings: { alarmTone: 'vuvuzela', planNudgeAt: 9999, planOn: 'no' } });
     eq([st.settings.alarmTone, st.settings.planNudgeAt, st.settings.planOn], ['bell', 1439, true]);
+  });
+
+  group('Activity palette');
+  test('palette dedupes by lowercased name and kind, not alert settings', () => {
+    const schedules = [
+      { ...DEEP, id: 'a', name: 'Classes', kind: 'study', alarm: true, remind: 5 },
+      { ...DEEP, id: 'b', name: 'classes', kind: 'study', alarm: false, remind: 0 },
+    ];
+    const list = paletteBrushes({ schedules, remind: 10 });
+    eq(list.filter((b) => b.name.toLowerCase() === 'classes').length, 1);
+    eq(list[0].alarm, true); // first seen wins
+    eq(activityKey({ name: 'Classes', kind: 'study' }), 'classes|study');
+  });
+  test('starters ship Study, Classes, Sleep, Rest, Misc in order', () => {
+    eq(paletteBrushes({}).map((b) => b.name), ['Study', 'Classes', 'Sleep', 'Rest', 'Misc']);
+    eq(paletteBrushes({})[2], {
+      id: 'sleep|sleep', name: 'Sleep', kind: 'sleep',
+      alarm: true, endAlert: true, remind: 0, lock: 'off',
+    });
+  });
+  test('legacy seeds without act_ are ignored and act_ entries sit before starters', () => {
+    const activities = [
+      { id: 'sleep', name: 'Sleep', kind: 'sleep' },
+      { id: 'meal', name: 'Meals', kind: 'meal' },
+      { id: 'act_1', name: 'Gym', kind: 'other' },
+    ];
+    const names = paletteBrushes({ activities }).map((b) => b.name);
+    eq(isPaletteActivity({ id: 'act_1' }), true);
+    eq(isPaletteActivity({ id: 'sleep' }), false);
+    eq(names.includes('Meals'), false);
+    eq(names.slice(0, 2), ['Gym', 'Study']);
+  });
+  test('activity names are trimmed and checked case-insensitively', () => {
+    const dupStarter = validateActivityName('  study ', []);
+    eq([dupStarter.ok, dupStarter.error], [false, 'You already have that activity.']);
+    const dupSaved = validateActivityName('GYM', [{ id: 'act_1', name: 'Gym', kind: 'other' }]);
+    eq(dupSaved.ok, false);
+    eq(validateActivityName('  Gym   time ', []).name, 'Gym time');
+    eq(validateActivityName('x'.repeat(25), []).ok, false);
+    eq(validateActivityName('   ', []).ok, false);
   });
 
   group('Data in / out');
