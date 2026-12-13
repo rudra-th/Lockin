@@ -281,8 +281,7 @@ export function copyDayBlocks(schedules, from, dates, isSkipped = null) {
  * from the weekly template, then offer the day's effective blocks as the
  * template's fresh rows. Pure — the caller saves, deletes and clears skips.
  */
-export function repeatDayBlocks(schedules, date, isSkipped = null) {
-  const weekday = date.getDay();
+export function repeatDayBlocks(schedules, date, isSkipped = null) {  const weekday = date.getDay();
   const occs = dayBlocks(schedules, date, isSkipped);
   const dayBlockIds = occs.filter((o) => o.schedule.date).map((o) => o.schedule.id);
 
@@ -303,6 +302,49 @@ export function repeatDayBlocks(schedules, date, isSkipped = null) {
   }));
 
   return { weekday, updates, deletes, dayBlockIds, creates };
+}
+
+/**
+ * Promote one day's effective blocks to the seven-day template.
+ * Deletes every weekly template, every dated stand-in whose `replaces`
+ * points at one of them (all dates), and the source date's dated blocks.
+ * Independent dated blocks on other dates stay.
+ */
+export function repeatDayEveryDay(schedules, date, isSkipped = null) {
+  const source = dayBlocks(schedules, date, isSkipped);
+  const weekday = date.getDay();
+  if (!source.length) return { weekday, deletes: [], creates: [], sourceCount: 0 };
+
+  const oldWeekly = new Set((schedules || []).filter((s) => !s.date).map((s) => s.id));
+  const sourceKey = dateKey(date);
+  const deletes = [];
+  for (const s of schedules || []) {
+    if ((!s.date && oldWeekly.has(s.id))
+      || (s.replaces && oldWeekly.has(s.replaces))
+      || s.date === sourceKey) deletes.push(s.id);
+  }
+
+  const creates = source.map((occ) => ({
+    ...blockFields(occ.schedule),
+    date: null,
+    days: [...EVERY_DAY],
+    replaces: null,
+  }));
+
+  return { weekday, deletes: [...new Set(deletes)], creates, sourceCount: source.length };
+}
+
+/** Every weekday index, Sunday-first like `days`. */
+export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+
+/** The date/days pair one editor scope writes. */
+export function scopedScheduleFields(scope, { subject, weekday, days = [] } = {}) {
+  if (scope === 'every') return { date: null, days: [...EVERY_DAY] };
+  if (scope === 'day') return { date: subject, days: [weekday] };
+  return {
+    date: null,
+    days: [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b),
+  };
 }
 
 /** Minutes covered by a set of occurrences, with overlaps counted once. */
@@ -341,7 +383,7 @@ export function tomorrowUnplanned(schedules, today = new Date(), isSkipped = nul
 }
 
 const SLEEP_NAME = /sleep|bed|night|nap/i;
-const STUDY_NAME = /study|revis|homework|lecture|class|lesson|course|exam|paper|essay|read|math|chem|phys|bio|\bwork\b|\bfocus\b/i;
+const STUDY_NAME = /study|revis|homework|lecture|class|lesson|course|exam|paper|essay|read|math|chem|phys|bio|english|history|geography|science|art|music|business|economics|psychology|law|computing|\bwork\b|\bfocus\b/i;
 
 /**
  * A conservative first guess for a block's kind, used once on migration and

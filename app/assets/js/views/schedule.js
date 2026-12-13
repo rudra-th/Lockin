@@ -14,7 +14,7 @@ import {
   el, todayKey, addDays, fmtMin, dateKey, parseKey,
   spanMin, daysLabel, dayBlocks, plannedMinutes, kindMinutes, clamp,
   parseHM, toHM, DAYS, LOCKS,
-  startOfWeek, weekDates, copyDayBlocks, repeatDayBlocks,
+  startOfWeek, weekDates, copyDayBlocks, repeatDayBlocks, repeatDayEveryDay, scopedScheduleFields,
   SLOT_MIN, COL_SLOTS, DAY_MIN,
   paintDraft, moveDraft, resizeDraft,
   blockSpan, crossesMidnight, todayPart, carryPart, minToHM,
@@ -253,14 +253,7 @@ function dayHeader(occs) {
   if (paused) {
     warnings.push(el('p', { class: 'plan-note' }, 'Plan paused · alerts and app blocking are off'));
   }
-  if (occs.length && !s.scheduleAlarms) {
-    warnings.push(el('div', { class: 'plan-alertrow' },
-      el('span', {}, 'Alerts are off'),
-      el('button', {
-        class: 'plan-link', type: 'button', 'aria-label': 'Turn plan alerts on',
-        onclick: () => openPlanSetup(),
-      }, 'Turn on')));
-  }
+  if (!paused && occs.length && !s.scheduleAlarms) warnings.push(alertsCallout());
   if (isNative && s.scheduleAlarms && nativeInfo && nativeInfo.exact === false) {
     warnings.push(el('button', {
       class: 'plan-note plan-note-link', type: 'button',
@@ -271,9 +264,37 @@ function dayHeader(occs) {
   return el('div', { class: 'plan-dayhead' },
     el('div', { class: 'plan-dayhead-top' },
       el('h2', {}, dayTitle(selected)),
-      el('span', { class: 'plan-sum' }, sum)),
+      el('span', { class: 'plan-sum' }, sum),
+      !paused && s.scheduleAlarms ? alertsChip() : null),
     warnings,
     minimumsLine(occs));
+}
+
+/** Turning plan alerts on from anywhere: the day header, the editor. */
+function enablePlanAlerts() {
+  Store.set((st) => { st.settings.scheduleAlarms = true; });
+  ensureNotifyPermission();
+  hint('Alerts on. Blocks will ring before they start and when they end.');
+}
+
+function alertsCallout() {
+  return el('div', { class: 'plan-alertcall' },
+    el('span', { class: 'plan-alertcall-icon', 'aria-hidden': 'true', innerHTML: svg('bell', 16) }),
+    el('div', { class: 'plan-alertcall-text' },
+      el('strong', {}, 'Alerts are off'),
+      el('span', {}, "Your blocks won't ring.")),
+    el('button', {
+      class: 'plan-alertcall-btn', type: 'button', 'aria-label': 'Turn plan alerts on',
+      onclick: enablePlanAlerts,
+    }, 'Turn on'));
+}
+
+function alertsChip() {
+  return el('button', {
+    class: 'plan-alertchip', type: 'button',
+    'aria-label': 'Plan alerts are on. Open alert setup.',
+    onclick: openPlanSetup,
+  }, el('span', { class: 'plan-alertdot', 'aria-hidden': 'true' }), 'Alerts on');
 }
 
 /* ---------- the paint grid ---------- */
@@ -969,18 +990,28 @@ function resetDay() {
   for (const s of dated) Store.deleteSchedule(s.id);
   for (const r of skips) Store.unskipBlock(r.scheduleId, selected);
 
-  hint('Day reset to the weekly plan.', {
-    action: {
-      label: 'Undo',
-      run: () => {
-        Store.set((st) => {
-          st.schedules = snapshot.schedules;
-          st.blockSkips = snapshot.blockSkips;
-        });
-        hint('Reset undone.');
-      },
+  hint('Day reset to the weekly plan.', { action: undoPlan(snapshot, 'Reset undone.') });
+}
+
+/** The whole plan — templates, dated blocks and skips — for one-tap Undo. */
+function planSnapshot() {
+  return JSON.parse(JSON.stringify({
+    schedules: Store.state.schedules,
+    blockSkips: Store.state.blockSkips || [],
+  }));
+}
+
+function undoPlan(snapshot, message) {
+  return {
+    label: 'Undo',
+    run: () => {
+      Store.set((st) => {
+        st.schedules = snapshot.schedules;
+        st.blockSkips = snapshot.blockSkips;
+      });
+      hint(message);
     },
-  });
+  };
 }
 
 function footerActions() {
@@ -1355,6 +1386,20 @@ function openCopy() {
 
     const live = ['running', 'break', 'paused'].includes(Store.state.session?.phase);
 
+    const everyBtn = el('button', { class: 'plan-textbtn plan-everybtn', type: 'button' }, 'Make every day the same');
+    everyBtn.addEventListener('click', () => {
+      const snapshot = planSnapshot();
+      const plan = repeatDayEveryDay(Store.schedules(), parseKey(selected), skipsNow());
+      for (const id of plan.deletes) Store.deleteSchedule(id);
+      for (const c of plan.creates) Store.saveSchedule(c);
+      for (const row of [...(Store.state.blockSkips || [])]) {
+        if (row.day === selected) Store.unskipBlock(row.scheduleId, selected);
+      }
+      close();
+      hint(`Every day now matches ${WEEK_LONG[weekday]}.`,
+        { action: undoPlan(snapshot, 'Every day undone.') });
+    });
+
     return [
       el('p', { class: 'sheet-lede' },
         `${plural(occs.length, 'block')} · ${fmtMin(plannedMinutes(occs))}. Pick the days to copy them to.`),
@@ -1369,6 +1414,11 @@ function openCopy() {
           : `Nothing repeats on ${WEEK_LONG[weekday]}s yet.`),
         live ? el('p', { class: 'tiny' }, 'Your live session is not affected.') : null,
         repeat),
+      el('div', { class: 'plan-repeat plan-everyday' },
+        el('h3', {}, 'Same every day'),
+        el('p', {}, `Use these ${plural(occs.length, 'block')} as the plan for all seven days.`),
+        el('p', {}, 'This replaces the weekly plan and its one-day changes. Separate dated blocks stay.'),
+        everyBtn),
       el('div', { class: 'plan-sheet-foot' }, copyBtn),
     ];
   });
@@ -1496,9 +1546,13 @@ function openEditor(schedule = null, opts = {}) {
      the day in front of the user. */
   const subject = dayBlock ? schedule.date : selected;
   const weekday = parseKey(subject).getDay();
-  const scopeLocked = dayBlock || opts.scope === 'week';
-  let scope = scopeLocked ? 'week' : 'day';
-  if (dayBlock) scope = 'day';
+  const spanDays = fromWeekly && schedule.days.length > 1;
+  /* Make weekly reveals the scope control: until it is used, a dated block
+     is a dated block and offers no scope to pick. */
+  let revealed = !dayBlock;
+  let scope = dayBlock ? 'day'
+    : fromWeekly ? (schedule.days.length === 7 ? 'every' : 'week')
+      : (opts.scope === 'week' ? 'week' : 'day');
 
   const defaults = opts.start && opts.end ? [opts.start, opts.end] : defaultTimes();
   const settings = Store.state.settings;
@@ -1538,10 +1592,12 @@ function openEditor(schedule = null, opts = {}) {
           const on = draft.days.includes(i);
           draft.days = on ? draft.days.filter((d) => d !== i) : [...draft.days, i].sort();
           ev.currentTarget.setAttribute('aria-pressed', String(!on));
-          update();
+          syncScope();
         },
       }, label)));
-    const daysWrap = el('div', { class: 'field plan-days' }, el('span', {}, 'Days'), daysPicker);
+    const daysAll = el('button', { class: 'plan-days-all', type: 'button' });
+    const daysWrap = el('div', { class: 'field plan-days' },
+      el('div', { class: 'plan-days-head' }, el('span', {}, 'Days'), daysAll), daysPicker);
 
     const scopeSeg = el('div', { class: 'segmented plan-scope-seg', role: 'group', 'aria-label': 'Applies to' },
       el('button', {
@@ -1551,14 +1607,18 @@ function openEditor(schedule = null, opts = {}) {
       el('button', {
         class: 'seg-btn', type: 'button', dataset: { scope: 'week' }, 'aria-pressed': String(scope === 'week'),
         onclick: () => { scope = 'week'; syncScope(); },
-      }, `Every ${WEEK_LONG[weekday]}`));
+      }, fromWeekly && spanDays ? 'Weekly' : `Every ${WEEK_LONG[weekday]}`),
+      el('button', {
+        class: 'seg-btn', type: 'button', dataset: { scope: 'every' }, 'aria-pressed': String(scope === 'every'),
+        onclick: () => { scope = 'every'; syncScope(); },
+      }, 'Every day'));
     const scopeWrap = el('div', { class: 'field plan-scope' },
       el('span', {}, 'Applies to'), scopeSeg);
 
     const makeWeekly = dayBlock
       ? el('button', {
         class: 'plan-textbtn plan-makeweekly', type: 'button',
-        onclick: () => { scope = 'week'; syncScope(); },
+        onclick: () => { revealed = true; scope = 'week'; syncScope(); },
       }, 'Make weekly')
       : null;
 
@@ -1601,14 +1661,13 @@ function openEditor(schedule = null, opts = {}) {
         name: nameInp.value,
         start: padHour(startInp.value),
         end: padHour(endInp.value),
-        days: scope === 'week' ? [...draft.days] : [weekday],
+        ...scopedScheduleFields(scope, { subject, weekday, days: draft.days }),
         enabled: draft.enabled !== false,
         alarm: draft.alarm !== false,
         endAlert: draft.endAlert !== false,
         remind: draft.remind,
         kind: draft.kind,
         lock: draft.lock || 'off',
-        date: scope === 'day' ? subject : null,
       };
     }
 
@@ -1695,10 +1754,14 @@ function openEditor(schedule = null, opts = {}) {
         || fields.start === fields.end;
       preview.classList.toggle('is-bad', bad);
       save.textContent = editing ? 'Save changes'
-        : scope === 'week' ? 'Add weekly block' : 'Add to this day';
+        : scope === 'week' ? 'Add weekly block'
+          : scope === 'every' ? 'Add every-day block' : 'Add to this day';
       lede.textContent = scope === 'week'
         ? 'A local-time block that repeats every week.'
-        : 'A local-time block for this day. It does not change the weekly plan.';
+        : scope === 'every'
+          ? 'A local-time block that repeats every day.'
+          : 'A local-time block for this day. It does not change the weekly plan.';
+      daysAll.textContent = draft.days.length === 7 ? 'Clear' : 'Every day';
     }
 
     function syncScope() {
@@ -1706,13 +1769,19 @@ function openEditor(schedule = null, opts = {}) {
         btn.setAttribute('aria-pressed', String(btn.dataset.scope === scope));
       }
       daysWrap.hidden = scope !== 'week';
-      if (makeWeekly) makeWeekly.hidden = scope === 'week';
+      scopeWrap.hidden = dayBlock && !revealed;
+      if (makeWeekly) makeWeekly.hidden = revealed;
       if (scope === 'week' && !draft.days.length) draft.days = [weekday];
       for (let i = 0; i < daysPicker.children.length; i += 1) {
         daysPicker.children[i].setAttribute('aria-pressed', String(draft.days.includes(i)));
       }
       update();
     }
+
+    daysAll.addEventListener('click', () => {
+      draft.days = draft.days.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6];
+      syncScope();
+    });
 
     const alertsBox = el('div', { class: 'sheet-rows plan-alerts' });
     function renderAlerts() {
@@ -1722,8 +1791,7 @@ function openEditor(schedule = null, opts = {}) {
           el('button', {
             class: 'plan-link', type: 'button', 'aria-label': 'Turn plan alerts on',
             onclick: () => {
-              Store.set((st) => { st.settings.scheduleAlarms = true; });
-              ensureNotifyPermission();
+              enablePlanAlerts();
               renderAlerts();
             },
           }, 'Turn on')));
@@ -1793,7 +1861,18 @@ function openEditor(schedule = null, opts = {}) {
 
       let id;
       let replacesSource = false;
-      if (editing && scope === 'week' && dayBlock) {
+      if (editing && scope === 'every') {
+        const snapshot = planSnapshot();
+        id = Store.saveSchedule({ ...schedule, ...fields, id: schedule.id, date: null, replaces: null });
+        if (schedule.replaces) {
+          /* A seven-day version supersedes its source template and every
+             stand-in made from it. */
+          for (const s of [...Store.schedules()]) {
+            if (s.id === schedule.replaces || s.replaces === schedule.replaces) Store.deleteSchedule(s.id);
+          }
+        }
+        hint('Now repeats every day.', { action: undoPlan(snapshot, 'Save undone.') });
+      } else if (editing && scope === 'week' && dayBlock) {
         /* Make weekly: this block becomes the template row for its weekday. */
         id = Store.saveSchedule({ ...schedule, ...fields, id: schedule.id, date: null, replaces: null });
         if (schedule.replaces) {
@@ -1824,6 +1903,9 @@ function openEditor(schedule = null, opts = {}) {
       } else if (scope === 'week') {
         id = Store.saveSchedule({ ...fields, date: null });
         hint('Weekly block added.');
+      } else if (scope === 'every') {
+        id = Store.saveSchedule({ ...fields, date: null });
+        hint('Block added for every day.');
       } else {
         id = Store.saveSchedule({ ...fields, date: subject });
         hint('Block added.');
@@ -1838,8 +1920,8 @@ function openEditor(schedule = null, opts = {}) {
       pendingFocus = id;
     });
 
-    if (!scopeLocked) scopeSeg.hidden = false;
-    if (makeWeekly) makeWeekly.hidden = scope === 'week';
+    if (makeWeekly) makeWeekly.hidden = revealed;
+    scopeWrap.hidden = dayBlock && !revealed;
     daysWrap.hidden = scope !== 'week';
     update();
     paintLockHelp();
@@ -1874,7 +1956,7 @@ function openEditor(schedule = null, opts = {}) {
       el('div', { class: 'timepair' },
         el('label', { class: 'field' }, el('span', {}, 'Starts'), startInp),
         el('label', { class: 'field' }, el('span', {}, 'Ends'), endInp)),
-      scopeLocked ? null : scopeWrap,
+      scopeWrap,
       makeWeekly,
       daysWrap,
       el('div', { class: 'field' }, el('span', {}, 'Kind'), kindChips),
