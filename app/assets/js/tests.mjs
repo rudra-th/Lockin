@@ -1271,6 +1271,25 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(validateActivityName('x'.repeat(25), []).ok, false);
     eq(validateActivityName('   ', []).ok, false);
   });
+  test('addActivity trims, defaults the kind and persists', () => {
+    Store.set((s) => { s.activities = []; });
+    const id = Store.addActivity({ name: '  Gym  ', kind: 'nonsense' });
+    eq(id.startsWith('act_'), true);
+    eq(Store.activity(id), { id, name: 'Gym', kind: 'other' });
+    eq(Store.addActivity({ name: 'Gym' }), null);
+    eq(Store.addActivity({ name: 'Study' }), null); // starter name
+  });
+  test('removeActivity refuses legacy ids and keeps schedules', () => {
+    Store.set((s) => {
+      s.activities = [{ id: 'sleep', name: 'Sleep', kind: 'sleep' }];
+      s.schedules = [{ ...DEEP, id: 's1' }];
+    });
+    eq(Store.removeActivity('sleep'), false);
+    const id = Store.addActivity({ name: 'Lab', kind: 'study' });
+    eq(Store.removeActivity(id), true);
+    eq(Store.schedule('s1').id, 's1');
+    eq(Store.activity(id), null);
+  });
 
   group('Data in / out');
   test('importJSON rejects corrupted JSON and keeps the state', () => {

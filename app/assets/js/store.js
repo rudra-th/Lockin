@@ -9,6 +9,7 @@ import {
 import { DEFAULT_NUDGE_AT } from '../../shared/core/notify.js';
 import { pomoConfig, pruneSessions } from '../../shared/core/session.js';
 import { STUDY_DEFAULTS, normalizeStudy } from '../../shared/core/study.js';
+import { validateActivityName, kindOf, isPaletteActivity } from '../../shared/core/palette.js';
 
 const KEY = isTrial ? TRIAL_KEY : 'lockin.store.v1';
 const VERSION = 1;
@@ -357,6 +358,28 @@ const Store = {
   /* ---------- activities ---------- */
   activity(id) {
     return this.state.activities.find((a) => a.id === id) || null;
+  },
+
+  /** Saved palette entries only (legacy sleep/rest/meal/free seeds excluded). */
+  activitiesList() {
+    return (this.state.activities || []).filter(isPaletteActivity);
+  },
+
+  /** Returns the new id, or null when the name is invalid or taken. */
+  addActivity({ name, kind = 'other' } = {}) {
+    const check = validateActivityName(name, this.state.activities);
+    if (!check.ok) return null;
+    const id = uid('act');
+    this.set((st) => st.activities.push({ id, name: check.name, kind: kindOf(kind) }));
+    return id;
+  },
+
+  /** Only act_ entries; returns false for a legacy seed or an unknown id. */
+  removeActivity(id) {
+    const entry = (this.state.activities || []).find((a) => a.id === id);
+    if (!entry || !isPaletteActivity(entry)) return false;
+    this.set((st) => { st.activities = st.activities.filter((a) => a.id !== id); });
+    return true;
   },
 
   /* ---------- schedules ---------- */
