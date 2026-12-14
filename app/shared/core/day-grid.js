@@ -97,9 +97,15 @@ function mergeDrafts(list) {
       && prev.name === b.name && (prev.lock || 'off') === (b.lock || 'off')
       && prev.origin !== 'weekly' && b.origin !== 'weekly';
     if (mergeable) {
-      prev.end = b.end;
-      prev.alarm = prev.alarm && b.alarm;
-      prev.endAlert = prev.endAlert && b.endAlert;
+      /* A new object, never a write into `prev`: the list the gesture started
+         from is the same array, and mutating it made planDayCommit see its own
+         result as the starting point and emit nothing. */
+      out[out.length - 1] = {
+        ...prev,
+        end: b.end,
+        alarm: prev.alarm && b.alarm,
+        endAlert: prev.endAlert && b.endAlert,
+      };
     } else {
       out.push(b);
     }
@@ -172,7 +178,10 @@ function createFields(draft, date, weekday, replaces) {
   return {
     name: draft.name,
     start: minToHM(draft.start),
-    end: minToHM(draft.end),
+    /* A draft painted across the whole day would end as "00:00", which the
+       store reads as a zero-length block and rejects without a word. One
+       minute short of midnight is the honest representation. */
+    end: draft.start <= 0 && draft.end >= DAY_MIN ? '23:59' : minToHM(draft.end),
     days: [weekday],
     date,
     enabled: true,

@@ -56,9 +56,18 @@ export function occursOn(schedule, date) {
 export function occurrenceOn(schedule, date) {
   if (!occursOn(schedule, date)) return null;
   const startMin = parseHM(schedule.start);
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(),
-    Math.floor(startMin / 60), startMin % 60, 0, 0);
-  const end = new Date(start.getTime() + spanMin(schedule) * 60000);
+  const endMin = startMin + spanMin(schedule);
+  const y = date.getFullYear();
+  const m = date.getMonth();
+  const d = date.getDate();
+  const start = new Date(y, m, d, Math.floor(startMin / 60), startMin % 60, 0, 0);
+  /* The end is built from wall-clock fields too, not by adding milliseconds to
+     the start. On a DST change inside the block, adding 120 minutes moved a
+     03:00 end to 04:00 and dragged the end alert and the blocking window with
+     it; "ends at 03:00" is what the user wrote. */
+  const dayShift = Math.floor(endMin / 1440);
+  const rest = endMin % 1440;
+  const end = new Date(y, m, d + dayShift, Math.floor(rest / 60), rest % 60, 0, 0);
   return { schedule, start, end };
 }
 
@@ -315,7 +324,12 @@ export function repeatDayEveryDay(schedules, date, isSkipped = null) {
   const weekday = date.getDay();
   if (!source.length) return { weekday, deletes: [], creates: [], sourceCount: 0 };
 
-  const oldWeekly = new Set((schedules || []).filter((s) => !s.date).map((s) => s.id));
+  /* Only the weekly rows that actually shape a day are replaced. A weekly
+     block the user switched off is not part of this day, so it is not part of
+     this decision either. */
+  const oldWeekly = new Set((schedules || [])
+    .filter((s) => !s.date && s.enabled !== false)
+    .map((s) => s.id));
   const sourceKey = dateKey(date);
   const deletes = [];
   for (const s of schedules || []) {

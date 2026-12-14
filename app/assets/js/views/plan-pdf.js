@@ -302,12 +302,18 @@ function openReview(parsed, { fromPayload, selected }) {
       schedules: Store.state.schedules.map((s) => ({ ...s })),
       blockSkips: (Store.state.blockSkips || []).map((r) => ({ ...r })),
     };
+    let added = 0;
     for (const block of blocks) {
-      Store.saveSchedule({ ...block, remind: Store.state.settings.remindDefault });
+      const saved = Store.saveSchedule({ ...block, remind: Store.state.settings.remindDefault });
+      if (saved) added += 1;
     }
     closeSheet();
-    const added = `Added ${plural(blocks.length, 'block')}.`;
-    hint(dupes ? `${added} ${dupes} already in the plan.` : added, {
+    const skipped = blocks.length - added;
+    const base = `Added ${plural(added, 'block')}.`;
+    const addedText = skipped > 0
+      ? `${base} ${plural(skipped, 'block')} could not be added.`
+      : base;
+    hint(dupes ? `${addedText} ${dupes} already in the plan.` : addedText, {
       action: {
         label: 'Undo',
         run: () => {

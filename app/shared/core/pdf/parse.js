@@ -23,6 +23,10 @@ function parseTime(raw) {
   return h * 60 + min;
 }
 
+function hasMeridian(raw) {
+  return /\b(am|pm)\b/i.test(String(raw));
+}
+
 function parseRange(line) {
   const m = RANGE_RE.exec(line);
   if (!m) return null;
@@ -30,8 +34,12 @@ function parseRange(line) {
   let end = parseTime(m[2]);
   if (start == null || end == null) return null;
   if (end <= start) {
-    if (end + 720 > start && end + 720 <= 1440 && Math.abs(end + 720 - start) <= 720) end += 720;
-    else return null;
+    /* "1:00 pm – 3:00" means the end is on the 24-hour clock too. A range with
+       no meridian at all ("10:00 – 09:00") is nonsense; shifting it by twelve
+       hours used to invent a nine-hour block and an overlap. */
+    const mixed = hasMeridian(m[1]) !== hasMeridian(m[2]);
+    if (!mixed || end + 720 > 1440) return null;
+    end += 720;
   }
   return { start, end, text: m[0] };
 }

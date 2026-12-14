@@ -22,6 +22,21 @@ function overlapsWeek(occurrences) {
   return map;
 }
 
+/** The part of every existing block that falls on one date, overnight carry included. */
+function rangesOn(map, date) {
+  const out = (map.get(date) || [])
+    .map((r) => ({ start: r.start, end: Math.min(r.end, 1440) }))
+    .filter((r) => r.end > r.start);
+  /* A 23:00–01:00 block is filed under the day it starts; its last hour is
+     still hours on the next date, and an import there must see it. */
+  const prev = new Date(`${date}T00:00:00`);
+  prev.setDate(prev.getDate() - 1);
+  for (const r of map.get(dateKey(prev)) || []) {
+    if (r.end > 1440) out.push({ start: 0, end: r.end - 1440 });
+  }
+  return out;
+}
+
 /**
  * Map parsed blocks into the visible week. `scope` is 'week' (Every week)
  * or 'this' (This week). Payload kinds win when present and valid.
@@ -71,11 +86,10 @@ export function mapImport(parsed, {
         });
       }
 
-      const ranges = existing.get(date) || [];
-      const span = finish - begin;
+      const ranges = rangesOn(existing, date);
+      const dayEnd = Math.min(finish, 1440);
       for (const range of ranges) {
-        const rangeEnd = range.end > 1440 ? range.end : range.end;
-        if (begin < rangeEnd && begin + span > range.start) { overlaps += 1; break; }
+        if (begin < range.end && dayEnd > range.start) { overlaps += 1; break; }
       }
     }
   }

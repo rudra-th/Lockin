@@ -71,7 +71,8 @@ final class WidgetTicker {
        the home screen can watch the clock, so one alarm fires at the next
        block boundary and redraws. Inexact is fine: a badge one minute late
        costs nothing, and this must never ask for a permission. */
-    private static final String TIMETABLE_ACTION = "com.lockin.app.TIMETABLE_TICK";
+    /** The provider must recognise its own tick and re-arm it. */
+    static final String TIMETABLE_ACTION = "com.lockin.app.TIMETABLE_TICK";
     private static final int TIMETABLE_REQUEST = 0x5EED1;
 
     static void scheduleTimetable(Context ctx) {

@@ -152,14 +152,25 @@ function showRecovery() {
         onclick: () => {
           close();
           if (isTrial) { resetTrial(); return; }
+          /* The fresh store is missing everything the cloud mirror holds. Without
+             this, the next push would tombstone every row the empty store does
+             not have — turning "start fresh here" into "delete my account". */
           Store.reset();
+          document.dispatchEvent(new CustomEvent('lockin:restored'));
           Router.go('/start');
         },
       }, 'Start fresh'),
     ),
   ]);
 }
-if (Store.recovery) showRecovery();
+if (Store.recovery) {
+  /* The sync cursor and shadow describe a store that no longer exists. The
+     shadow would mark every cloud row as locally deleted, so a sign-in before
+     the sheet is answered could wipe the account's clean mirror. Forget both
+     now: the next sync pulls the account's copy into the fresh store. */
+  document.dispatchEvent(new CustomEvent('lockin:restored'));
+  showRecovery();
+}
 bindBack(); // Android's back gesture belongs to the app, not the launcher
 applyTheme();
 startNudge(); // the daily target check-in, always on

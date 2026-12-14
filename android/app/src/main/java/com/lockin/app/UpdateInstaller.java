@@ -138,15 +138,17 @@ final class UpdateInstaller {
         Intent intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(uri, "application/vnd.android.package-archive");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        /* The install notification is done once the installer opens. */
-        NotificationManagerCompat.from(ctx).cancel(NOTICE_ID);
         try {
             ctx.startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException err) {
-            /* Either no installer, or Lockin is not allowed to install apps yet. */
+            /* Either no installer, or Lockin is not allowed to install apps yet.
+               Keep the notification: the user has to come back and tap again
+               after granting the permission. */
             openInstallPermission(ctx);
             return;
         }
+        /* The install notification is done once the installer opens. */
+        NotificationManagerCompat.from(ctx).cancel(NOTICE_ID);
         /* The file stays until the next download; the installer streams it. */
     }
 

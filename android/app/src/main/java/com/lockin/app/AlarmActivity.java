@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.NotificationManagerCompat;
@@ -23,7 +24,8 @@ import java.util.Locale;
  * arrives as a heads-up notification and this activity never appears.
  *
  * It owns no schedule state: the title, body and notification id arrive in the
- * intent. Dismiss clears the notification; Open Lockin lands on Schedule.
+ * intent. Dismiss closes the takeover and leaves the notification standing as
+ * the record; Start and Skip clear both.
  */
 public class AlarmActivity extends AppCompatActivity {
 
@@ -46,9 +48,33 @@ public class AlarmActivity extends AppCompatActivity {
         showOverLockScreen();
         setContentView(R.layout.activity_alarm);
 
-        Intent intent = getIntent();
+        /* Back is ours: closing the takeover must not skip dismiss(). */
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                dismiss();
+            }
+        });
+
+        bind(getIntent());
+
+        findViewById(R.id.alarm_dismiss).setOnClickListener(v -> dismiss());
+        findViewById(R.id.alarm_start).setOnClickListener(v -> startSession());
+        findViewById(R.id.alarm_skip).setOnClickListener(v -> skipToday());
+    }
+
+    /** A second start can land while this one is on screen (singleTop). */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        bind(intent);
+    }
+
+    private void bind(Intent intent) {
+        if (intent == null) return;
         String id = intent.getStringExtra("id");
-        if (id != null && !id.isEmpty()) alarmId = id;
+        alarmId = (id != null && !id.isEmpty()) ? id : "lockin-alarm";
         String title = intent.getStringExtra("title");
         if (title == null || title.isEmpty()) title = getString(R.string.alarm_default_title);
         String body = intent.getStringExtra("body");
@@ -59,11 +85,8 @@ public class AlarmActivity extends AppCompatActivity {
             bodyView.setVisibility(View.GONE);
         } else {
             bodyView.setText(body);
+            bodyView.setVisibility(View.VISIBLE);
         }
-
-        findViewById(R.id.alarm_dismiss).setOnClickListener(v -> dismiss());
-        findViewById(R.id.alarm_start).setOnClickListener(v -> startSession());
-        findViewById(R.id.alarm_skip).setOnClickListener(v -> skipToday());
     }
 
     /** Turn the screen on and draw above the keyguard without unlocking it. */
@@ -92,7 +115,8 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void dismiss() {
-        NotificationManagerCompat.from(this).cancel(alarmId.hashCode());
+        /* The takeover closes; the notification stays in the shade as the
+           record of what started, and a tap still opens the day. */
         finish();
     }
 
@@ -111,10 +135,5 @@ public class AlarmActivity extends AppCompatActivity {
         NotificationManagerCompat.from(this).cancel(alarmId.hashCode());
         AlarmReceiver.pushAction(this, getIntent(), "skip");
         finish();
-    }
-
-    @Override
-    public void onBackPressed() {
-        dismiss();
     }
 }

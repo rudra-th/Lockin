@@ -1218,11 +1218,43 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(blockSpan(night).end, DAY_MIN);
     eq(minToHM(DAY_MIN), '00:00');
   });
+  test('painting beside the same activity merges without touching the base', () => {
+    const base = [{
+      key: 'd1', origin: 'dated', scheduleId: 'd1', name: 'Study', kind: 'study',
+      start: 360, end: 420, alarm: true, endAlert: true, remind: 5, lock: 'off', replaces: null,
+    }];
+    const frozen = JSON.stringify(base);
+    /* 07:00–08:00 touches the 06:00–07:00 block, so the two must merge. */
+    const next = paintDraft(base, STUDY_BRUSH, 28, 31);
+    eq(JSON.stringify(base), frozen);
+    eq(next.length, 1);
+    eq([next[0].start, next[0].end], [360, 480]);
+    /* And the commit still sees a change: the base is the before-list. */
+    const plan = planDayCommit('2026-11-03', next, base);
+    eq(plan.updates, [{ id: 'd1', start: '06:00', end: '08:00' }]);
+  });
+  test('a whole-day paint becomes a real block, not a zero-length one', () => {
+    const plan = planDayCommit('2026-11-03', paintDraft([], STUDY_BRUSH, 0, SLOTS - 1), []);
+    eq(plan.creates[0].start, '00:00');
+    eq(plan.creates[0].end, '23:59');
+    eq(normalizeSchedule(plan.creates[0]).end, '23:59');
+  });
+  test('"same every day" leaves a weekly block that is switched off alone', () => {
+    const on = normalizeSchedule({ id: 'a', name: 'Maths', start: '08:00', end: '09:00', days: [1], alarm: true });
+    const off = normalizeSchedule({ id: 'b', name: 'Gym', start: '10:00', end: '11:00', days: [1], enabled: false });
+    const plan = repeatDayEveryDay([on, off], new Date(2026, 11, 14));
+    eq(plan.deletes.includes('a'), true);
+    eq(plan.deletes.includes('b'), false);
+  });
 
   group('Plan settings');
-  test('an install inherits the beta switch instead of a new default', () => {
-    eq(migrate({ v: 1, settings: { betaAlarms: false, scheduleAlarms: true } }).settings.scheduleAlarms, false);
-    eq(migrate({ v: 1, settings: { betaAlarms: true, scheduleAlarms: true } }).settings.scheduleAlarms, true);
+  test('an explicit plan-alert switch survives the migration', () => {
+    /* A boolean in the document is the user's answer, not a default. */
+    eq(migrate({ v: 1, settings: { betaAlarms: false, scheduleAlarms: true } }).settings.scheduleAlarms, true);
+    eq(migrate({ v: 1, settings: { betaAlarms: true, scheduleAlarms: false } }).settings.scheduleAlarms, false);
+    /* Only a document with no switch at all inherits the beta flag. */
+    eq(migrate({ v: 1, settings: { betaAlarms: true } }).settings.scheduleAlarms, true);
+    eq(migrate({ v: 1, settings: { betaAlarms: false } }).settings.scheduleAlarms, false);
     /* Once migrated, a later change to the beta flag cannot move it again. */
     eq(migrate({ v: 1, settings: { scheduleAlarms: false, planAlertsMigrated: true, betaAlarms: true } })
       .settings.scheduleAlarms, false);
@@ -2818,6 +2850,26 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(s.includes('·'), true);
     eq(readPayload(s).model.days[0].blocks[1].name, 'Grüße');
   });
+  test('a full six-block week survives the payload, however long the line', () => {
+    const names = ['Advanced Mathematics', 'Physics practical lab', 'Chemistry revision',
+      'English literature', 'History coursework', 'Art portfolio'];
+    const schedules = [];
+    names.forEach((name, n) => {
+      for (let weekday = 0; weekday < 7; weekday += 1) {
+        schedules.push(normalizeSchedule({
+          id: `s${n}-${weekday}`, name, kind: 'study',
+          start: toHM(480 + n * 90), end: toHM(540 + n * 90), days: [weekday],
+        }));
+      }
+    });
+    const model = pdfModel({ schedules, weekStart: new Date(2026, 11, 14) });
+    eq(model.total, 42);
+    /* The old reader only looked at the first 4 KB: this line is longer. */
+    eq(payloadLine(timetablePayload(model)).length > 4096, true);
+    const back = readPayload(pdfText(writePdf(model)));
+    eq(back.model.total, 42);
+    eq(back.model.days[6].blocks[5].name, 'Art portfolio');
+  });
 
   group('PDF reader');
   const rotatedFixture = () => {
@@ -2881,6 +2933,13 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
       tline('09:00 - 10:00 Math', 100, 620), tline('09:00 - 10:00 Math', 100, 600),
     ]);
     eq(p.days[0].blocks.map((b) => b.name), ['Math']);
+  });
+  test('a reversed range is rejected, not stretched by twelve hours', () => {
+    const p = parseTimetable([
+      tline('Monday', 100, 700), tline('10:00 - 09:00 Maths', 100, 680),
+      tline('11:00 - 12:00 Physics', 100, 660),
+    ]);
+    eq(p.days[0].blocks.map((b) => b.name), ['Physics']);
   });
   test('empty input returns no days and a warning', () => {
     const p = parseTimetable([]);

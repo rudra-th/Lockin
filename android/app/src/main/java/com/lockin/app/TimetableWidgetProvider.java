@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -73,6 +74,19 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         WidgetTicker.scheduleTimetable(ctx);
     }
 
+    /**
+     * The boundary tick. AppWidgetProvider ignores unknown actions, so without
+     * this override the "now" marker froze at the first block boundary until
+     * the app happened to push a snapshot.
+     */
+    @Override
+    public void onReceive(Context ctx, Intent intent) {
+        super.onReceive(ctx, intent);
+        if (intent == null || !WidgetTicker.TIMETABLE_ACTION.equals(intent.getAction())) return;
+        refreshAll(ctx);
+        WidgetTicker.scheduleTimetable(ctx);
+    }
+
     @Override
     public void onDisabled(Context ctx) {
         /* Leaving the alarm armed is harmless: it only redraws. */
@@ -89,8 +103,14 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         List<WidgetStore.Block> today = dayBlocks(snapshot.blocks, now, 0);
         List<WidgetStore.Block> later = upcoming(snapshot.blocks, now);
 
-        int hidden = Math.max(0, today.size() - ROWS);
-        int shown = Math.min(today.size(), hidden > 0 ? ROWS - 1 : ROWS);
+        int shown = Math.min(today.size(), ROWS);
+        int hidden = today.size() - shown;
+        /* The footer line needs a row of its own: six blocks plus "+N more"
+           cannot both fit, so the last visible row goes to the count. */
+        if (hidden > 0) {
+            shown = ROWS - 1;
+            hidden = today.size() - shown;
+        }
 
         for (int i = 0; i < ROWS; i += 1) {
             boolean visible = i < shown;

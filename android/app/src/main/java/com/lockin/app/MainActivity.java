@@ -26,6 +26,21 @@ public class MainActivity extends BridgeActivity {
         bindBack();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        /* An alarm that fires now is the web card's job, not a notification's. */
+        UiState.setForeground(true);
+        /* A reboot notice has done its work once the app is on screen. */
+        StrictRestore.clear(this);
+    }
+
+    @Override
+    public void onPause() {
+        UiState.setForeground(false);
+        super.onPause();
+    }
+
     /**
      * Back belongs to the web layer: it closes a sheet, pops one screen, or
      * asks to leave. Only when the bridge is not up yet does the activity

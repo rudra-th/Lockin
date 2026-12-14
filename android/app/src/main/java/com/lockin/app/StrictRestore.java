@@ -26,6 +26,9 @@ final class StrictRestore {
 
     private static final String CHANNEL = "lockin_strict";
     private static final int NOTICE_ID = 4102;
+    /* Distinct from the widget's request 0: extras do not identify a
+       PendingIntent, so sharing the code lets a widget redraw steal this tap. */
+    private static final int REQUEST_OPEN = 0x4102;
 
     private StrictRestore() {}
 
@@ -52,7 +55,7 @@ final class StrictRestore {
                 .putExtra("openRoute", "/focus")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap = PendingIntent.getActivity(
-                ctx, 0, open,
+                ctx, REQUEST_OPEN, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL)
@@ -70,6 +73,11 @@ final class StrictRestore {
         }
     }
 
+    /** Drop the reboot notice: the app is on screen, so it has done its job. */
+    static void clear(Context ctx) {
+        NotificationManagerCompat.from(ctx).cancel(NOTICE_ID);
+    }
+
     static void notify(Context ctx, long until) {
         NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
         if (!manager.areNotificationsEnabled()) return;
@@ -79,7 +87,7 @@ final class StrictRestore {
                 .putExtra("openRoute", "/focus")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap = PendingIntent.getActivity(
-                ctx, 0, open,
+                ctx, REQUEST_OPEN, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL)

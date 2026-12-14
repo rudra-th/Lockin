@@ -45,10 +45,14 @@ function latin1(source) {
 /** Find and validate a Lockin payload in raw PDF bytes or a latin1 string. */
 export function readPayload(source) {
   const text = latin1(source);
-  const head = text.slice(0, 4096);
-  const lines = head.split('\n').slice(0, 4);
-  const line = lines.find((l) => l.startsWith(PDF_PAYLOAD_TAG));
-  if (!line) return null;
+  /* The line can be far longer than any fixed window: a full 6-block week
+     encodes to well over 4 KB, and truncating it used to return null and drop
+     the import into text parsing. The tag is written on its own line directly
+     under the header, so search for it and take the whole line. */
+  const at = text.indexOf(PDF_PAYLOAD_TAG);
+  if (at < 0) return null;
+  const eol = text.indexOf('\n', at);
+  const line = eol < 0 ? text.slice(at) : text.slice(at, eol);
   const encoded = line.slice(PDF_PAYLOAD_TAG.length).trim();
   if (!encoded || !/^[A-Za-z0-9+/]+=*$/.test(encoded)) return null;
 

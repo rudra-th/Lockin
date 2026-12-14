@@ -55,6 +55,11 @@ function alarmWindow() {
       rows.push({
         id: `${schedule.id}|${ev.occ.start.getTime()}|${ev.kind}`,
         at: ev.at.getTime(),
+        /* The wall-clock form of the same instant. Android recomputes `at`
+           from it after a reboot or a timezone change, so a phone that wakes
+           up in another zone still rings at "14:00", not at 13:00. */
+        atDay: dateKey(ev.at),
+        min: ev.at.getHours() * 60 + ev.at.getMinutes(),
         kind: ev.kind,
         title: ev.kind === 'remind' ? `${schedule.name} soon`
           : ev.kind === 'end' ? `${schedule.name} ends now`
@@ -107,6 +112,8 @@ function nudgeAlarm(from) {
   return {
     id: `nudge|${tomorrow}`,
     at: day.getTime(),
+    atDay: dateKey(day),
+    min: at,
     kind: 'nudge',
     title: 'Tomorrow is open',
     body: 'Give it a shape before bed.',
@@ -115,6 +122,13 @@ function nudgeAlarm(from) {
 }
 
 let alarmsCleared = false;
+let pushTimer = null;
+
+/** One push per burst of edits: painting the grid writes a block per slot. */
+function queueAlarmPush() {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { pushAlarms(true); }, 800);
+}
 
 async function pushAlarms(force = false) {
   if (!isNative) return null;
@@ -139,7 +153,7 @@ async function pushAlarms(force = false) {
   }
 }
 
-/** Drop every native alarm. The foreground engine owns the app while open. */
+/** Drop every native alarm. Only the alerts-off path calls this. */
 export async function cancelNativeAlarms() {
   if (!isNative) return;
   lastSignature = null;
@@ -155,7 +169,6 @@ export async function cancelNativeAlarms() {
  */
 export async function scheduledAlarms() {
   if (!isNative) return [];
-  if (!Store.state?.settings?.scheduleAlarms) return [];
   try {
     const res = await plugin.scheduledAlarms();
     return Array.isArray(res?.alarms)
@@ -168,6 +181,21 @@ export async function scheduledAlarms() {
       : [];
   } catch (_) {
     return [];
+  }
+}
+
+/**
+ * Fire one real alert about fifteen seconds out, outside the plan window. The
+ * shell schedules it through the same receiver a block start uses, so the
+ * answer is the truth about the whole path, not about a test page.
+ */
+export async function testAlarm() {
+  if (!isNative) return false;
+  try {
+    const res = await plugin.testAlarm();
+    return Boolean(res?.scheduled);
+  } catch (_) {
+    return false;
   }
 }
 
@@ -236,12 +264,17 @@ async function consumeAlarmActions() {
 }
 
 function bindAppState() {
+  /* The device must hold the next window whether or not this page is alive.
+     Pausing is only one of the moments that matters: an activity stop, a
+     process kill or a force-stop never delivers an event at all. So the app
+     arms on boot, after every change, on a timer, and on the edges below. */
+  document.addEventListener('lockin:changed', queueAlarmPush);
+
   document.addEventListener('visibilitychange', () => {
+    pushAlarms(true);
     if (document.hidden) {
-      pushAlarms(true);
       pushBlockingWindows(true);
     } else {
-      cancelNativeAlarms();
       consumeAlarmActions();
       consumeAlarmAlerts();
     }
@@ -249,12 +282,11 @@ function bindAppState() {
 
   if (appPlugin?.addListener) {
     appPlugin.addListener('appStateChange', ({ isActive }) => {
+      pushAlarms(true);
       if (isActive) {
-        cancelNativeAlarms();
         consumeAlarmActions();
         consumeAlarmAlerts();
       } else {
-        pushAlarms(true);
         pushBlockingWindows(true);
       }
     });
@@ -291,9 +323,11 @@ export async function startNative() {
   consumeAlarmActions();
   consumeAlarmAlerts();
 
-  /* A background transition re-reads the store, so schedule edits made while
-     the app was open are already in the window. */
-  await cancelNativeAlarms();
+  /* Arm the queue now, before any transition. Editing the plan and killing the
+     app used to leave the device holding nothing; this is the fix. */
+  await pushAlarms(true);
+  /* Re-arm while the page lives, so a long session cannot outrun the window. */
+  setInterval(() => { pushAlarms(true); }, 10 * 60 * 1000);
   await pushBlockingWindows(true);
   await syncStudy();
   await clearStaleStrict();

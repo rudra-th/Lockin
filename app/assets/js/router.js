@@ -26,7 +26,11 @@ export const Router = {
   },
 
   go(path) {
-    if (location.hash === path) return;
+    /* location.hash carries the '#', so comparing it to a bare path was never
+       true: tapping the tab you are already on pushed a history entry, and the
+       back gesture then landed on the same screen once more. Compare the whole
+       target, query included, so a section link still re-renders. */
+    if (location.hash === `#${path}`) return;
     this.depth += 1;
     location.hash = path;
   },
@@ -34,7 +38,7 @@ export const Router = {
   /* A redirect replaces the current entry instead of stacking on it, so the
      back gesture never lands on a screen that immediately redirects again. */
   replace(path) {
-    if (location.hash === path) return;
+    if (location.hash === `#${path}`) return;
     location.replace(`#${path}`);
   },
 

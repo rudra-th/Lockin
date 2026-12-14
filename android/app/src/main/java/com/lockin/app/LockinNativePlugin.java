@@ -409,21 +409,24 @@ public class LockinNativePlugin extends Plugin {
                 items = new ArrayList<>();
             }
             for (Object raw : items) {
-                if (!(raw instanceof JSObject)) continue;
-                JSObject item = (JSObject) raw;
+                /* Capacitor unwraps the outer array only: every row arrives as a
+                   plain org.json.JSONObject, never a JSObject. Checking for
+                   JSObject drops all of them and sync() then clears the device. */
+                if (!(raw instanceof JSONObject)) continue;
+                JSONObject item = (JSONObject) raw;
                 JSONObject alarm = new JSONObject();
                 try {
-                    alarm.put("id", item.getString("id", ""));
+                    alarm.put("id", item.optString("id", ""));
                     alarm.put("at", item.optLong("at", 0L));
-                    alarm.put("title", item.getString("title", "Lockin"));
-                    alarm.put("body", item.getString("body", ""));
-                    alarm.put("kind", item.getString("kind", "start"));
+                    alarm.put("title", item.optString("title", "Lockin"));
+                    alarm.put("body", item.optString("body", ""));
+                    alarm.put("kind", item.optString("kind", "start"));
                     /* The identity behind the row. Start/Skip actions and the
                        "open this day" route are useless without it, and it is
                        already in the alarm the web layer sends. */
-                    alarm.put("scheduleId", item.getString("scheduleId", ""));
-                    alarm.put("day", item.getString("day", ""));
-                    alarm.put("name", item.getString("name", item.getString("title", "Lockin")));
+                    alarm.put("scheduleId", item.optString("scheduleId", ""));
+                    alarm.put("day", item.optString("day", ""));
+                    alarm.put("name", item.optString("name", item.optString("title", "Lockin")));
                     alarm.put("start", item.optLong("start", 0L));
                     alarm.put("end", item.optLong("end", 0L));
                     alarms.put(alarm);
@@ -437,6 +440,14 @@ public class LockinNativePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("scheduled", scheduled);
         result.put("exact", AlarmScheduler.canScheduleExact(getContext()));
+        call.resolve(result);
+    }
+
+    /** Fire one real alert fifteen seconds out, outside the stored window. */
+    @PluginMethod
+    public void testAlarm(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("scheduled", AlarmScheduler.scheduleTest(getContext()));
         call.resolve(result);
     }
 

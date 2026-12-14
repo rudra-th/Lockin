@@ -15,7 +15,7 @@ import {
   isNative, nativeStatus, requestNotifications, openNotificationSettings,
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
   openAccessibilitySettings, requestWidgetPin, openStudyYouTube,
-  syncStudy, strictStatus, setKeepInstalled,
+  syncStudy, strictStatus, setKeepInstalled, scheduledAlarms, testAlarm,
 } from '../native.js';
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
@@ -409,6 +409,20 @@ function planCard(opts = {}) {
   const exactPill = isNative ? pill(false, 'Exact', 'Inexact') : null;
   const fullPill = isNative ? pill(false, 'On', 'Heads-up') : null;
   const notifPill = isNative ? pill(false) : null;
+  const armedPill = isNative ? pill(false, 'Armed', 'None') : null;
+  const armedBtn = isNative
+    ? el('button', {
+      class: 'btn btn-subtle btn-sm', type: 'button', 'aria-label': 'Send a test alert',
+      onclick: async (ev) => {
+        ev.currentTarget.disabled = true;
+        const ok = await testAlarm();
+        ev.currentTarget.disabled = false;
+        hint(ok
+          ? 'In about 15 seconds you should get a notification. Close the app to prove it.'
+          : 'Could not arm a test alert. Check that notifications are allowed.');
+      },
+    }, 'Test')
+    : null;
   const exactBtn = isNative
     ? el('button', { class: 'btn btn-subtle btn-sm', onclick: () => openExactAlarmSettings() }, 'Fix')
     : null;
@@ -435,6 +449,19 @@ function planCard(opts = {}) {
     notifBtn.onclick = st.notifications
       ? () => openNotificationSettings()
       : async () => { await requestNotifications(); refreshNative(); };
+
+    /* The queue the shell actually holds. "Off", "denied" and "armed but
+       broken" must not look the same from here. */
+    const armed = await scheduledAlarms();
+    const next = armed.reduce((a, b) => (!a || b.at < a.at ? b : a), null);
+    if (next) {
+      const d = new Date(next.at);
+      const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      armedPill.textContent = `${armed.length} · ${hhmm}`;
+    } else {
+      armedPill.textContent = 'None';
+    }
+    armedPill.classList.toggle('on', armed.length > 0);
   };
 
   const onVisible = () => { if (!document.hidden) refreshNative(); };
@@ -490,6 +517,9 @@ function planCard(opts = {}) {
       stepper(() => s().remindDefault,
         (v) => Store.set((st) => { st.settings.remindDefault = v; }),
         { lo: 0, hi: 30, step: 5, fmt: (v) => (v === 0 ? 'Off' : `${v} min before`) })),
+    isNative ? setrow('Armed',
+      'What Android is holding right now.',
+      el('div', { class: 'native-ctrl' }, armedPill, armedBtn)) : null,
     isNative ? setrow('Exact alarms',
       'Rings on time even when Lockin is closed.',
       el('div', { class: 'native-ctrl' }, exactPill, exactBtn)) : null,

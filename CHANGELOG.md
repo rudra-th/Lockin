@@ -3,6 +3,56 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 3.3.1 — 2026-12-14
+
+### Plan alerts actually ring now
+
+3.3.0 shipped a plan-alert switch that did nothing on Android. Two faults stacked:
+the bridge checked every alarm for a type Capacitor never passes, so the list came
+back empty and each sync cleared the device instead of arming it; and nothing ever
+pushed a sync unless the app was being backgrounded, which on Android happens
+without a browser event. Alerts fire with the app closed, the screen off and the
+phone rebooted.
+
+- The queue is armed at launch, after every plan edit, every ten minutes while the
+  page lives, and on every pause hook. Launching the app no longer cancels it.
+- The receiver stays quiet while Lockin is on screen (the in-app card owns that
+  moment) and rings whenever the UI is not: background, locked, killed.
+- A reboot, a clock fix or a flight no longer moves alarms: the wall-clock time is
+  stored with the instant and Android recomputes it.
+- **Dismiss** on the lock-screen card closes the card and leaves the notification
+  standing as the record. **Start** and **Skip** clear both.
+- Settings → Plan gains **Armed** (`12 · 14:00`) and **Test**, which fires one real
+  alert fifteen seconds out through the same receiver.
+
+### Under it
+
+- Upgrading no longer turns plan alerts off: an explicit switch is the user's
+  answer, and only a document without one inherits the old beta flag.
+- A blocked channel or app-level notifications-off is recorded instead of swallowed.
+- The reminder channel is quiet for new installs; a widget failure can no longer
+  cost an alarm; two alarms in the same minute each keep their own text.
+- Plan: painting next to a block of the same activity keeps the merge; a resize at
+  a column edge no longer jumps twelve hours; a whole-day block is saved as
+  23:59 instead of being rejected silently; a skipped block still hides but the
+  day keeps the rest of its edits.
+- PDF: a full six-block week keeps its lossless payload (the reader used to give up
+  past 4 KB), reversed time ranges are rejected instead of stretched, an overnight
+  block is seen by overlap detection, and the import count reports what was saved.
+- Blocks keep their wall-clock end across a DST change.
+- Every day no longer deletes a weekly block that is switched off.
+- The daily-target nudge marks the day only when the notification was actually shown.
+- Quick Settings tile opens Focus after unlocking, the timetable widget's "+N more"
+  count is right and its now-marker no longer freezes, Back on the alert card works
+  under predictive back, and tapping the tab you are already on no longer stacks a
+  history entry.
+- "Start fresh here" (and a boot from an unreadable file) no longer lets the next
+  sync tombstone the account's cloud copy; a sync that finishes after an account
+  switch no longer merges the old account's rows into the new one.
+- Rescheduling builds the new queue before cancelling the old, so an interrupted
+  sync cannot leave the phone with no alarms. The update-ready notification stays
+  tappable when the installer cannot open.
+
 ## 3.3.0 — 2026-12-13
 
 ### Your own activities

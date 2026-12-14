@@ -37,6 +37,18 @@ public class FocusTileService extends TileService {
     @SuppressWarnings("deprecation")
     @Override
     public void onClick() {
+        /* A tile is reachable from the lock screen. Starting an activity on a
+           locked device is refused, so the shade would simply collapse and
+           show the keyguard. Unlock first, then open. */
+        if (isLocked()) {
+            unlockAndRun(this::openFocus);
+            return;
+        }
+        openFocus();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void openFocus() {
         Intent intent = new Intent(this, MainActivity.class);
         intent.putExtra("openRoute", "/focus");
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

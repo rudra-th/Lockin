@@ -325,7 +325,6 @@ function check() {
       /* The start owns its reminder but never its own end. */
       for (const ev of sameOccurrence(events, start)) remember(eventKey(ev));
       ringStart(start);
-      return;
     }
     if (end) {
       remember(eventKey(end));

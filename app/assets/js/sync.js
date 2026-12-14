@@ -380,6 +380,10 @@ export async function syncNow(reason = 'manual') {
       pulled.legacySettings = docs[0] || null;
       maxAt = nextCursor(maxAt, docs);
     }
+    /* The account can change while a cycle is in flight. Merging the old
+       account's rows — and then saving its cursor — into the new session would
+       hand the new account someone else's data and skip its own. */
+    if (!started || user?.uid !== owner.uid || uid !== ownerId) return;
     mergeRemote(pulled);
     absorbPulled(pulled);
     pruneHistory();
@@ -409,7 +413,7 @@ export async function syncNow(reason = 'manual') {
        It is best-effort and never lets a summary write fail the sync. */
     await publishSummary({ db, F, uid: ownerId });
 
-    saveMeta();
+    if (uid === ownerId) saveMeta();
     setStatus('idle');
   } catch (err) {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -430,7 +434,10 @@ export async function syncNow(reason = 'manual') {
     }
     if (pending && started) {
       pending = false;
-      schedulePush();
+      /* A queued event is not always local dirt: a manual sync, a restore or a
+         second device's edit asks for a pull, which schedulePush would drop
+         because nothing local changed. Run the cycle again. */
+      syncNow('pending');
     }
   }
 }

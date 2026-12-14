@@ -44,6 +44,27 @@ public class AlarmReceiver extends BroadcastReceiver {
         return manager != null && manager.canUseFullScreenIntent();
     }
 
+    /**
+     * True when a notification on this channel would actually be seen.
+     * The framework suppresses notify() with no error when notifications are
+     * off for the app or the channel sits at importance NONE, so asking first
+     * is the only way to know the alarm was swallowed.
+     */
+    static boolean canPost(Context context, String channel) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        NotificationManagerCompat compat = NotificationManagerCompat.from(context);
+        if (!compat.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return true;
+        NotificationChannel ch = manager.getNotificationChannel(channel);
+        return ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
@@ -58,8 +79,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         boolean reminder = "remind".equals(kind);
         boolean ending = "end".equals(kind);
         boolean nudge = "nudge".equals(kind);
+        /* The check-alert in Settings must be visible while the app is open:
+           that is exactly the moment the button is pressed. */
+        boolean test = "test".equals(kind);
         /* Anything that is not one of the quiet kinds is a block start. */
-        boolean start = !reminder && !ending && !nudge;
+        boolean start = !reminder && !ending && !nudge && !test;
 
         /* Skip tapped from the notification: no app launch, just remember it
            for the next time the web bridge drains the queue. */
@@ -71,22 +95,30 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         createChannels(context);
 
-        /* A block just started (or its reminder just fired): "next" has moved.
-           Redraw now rather than up to 30 minutes later. */
-        LockinWidgetProvider.refreshAll(context);
+        /* The app is on screen: the in-app card has already rung, and a second
+           notification on top of it is noise. Closed, killed or locked falls
+           through, which is exactly when the shell must speak. */
+        if (!test && UiState.isForeground()) return;
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            /* No notification can be shown, and a receiver cannot open an
-               activity from the background. Record the miss so Lockin can say
-               so the next time it is opened — never a silent alarm. */
+        String channel = start || test ? CHANNEL_ALARM
+                : reminder ? CHANNEL_REMIND
+                : ending ? CHANNEL_END
+                : CHANNEL_NUDGE;
+
+        if (!canPost(context, channel)) {
+            /* Two ways to be silent without an exception: the runtime
+               permission revoked, or the whole app / this one channel switched
+               off in Settings. notify() then does nothing at all, so record the
+               miss here — never a silent alarm. */
             AlarmAlerts.push(context, id, title, kind, System.currentTimeMillis());
             return;
         }
 
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        /* Identity, not routing: extras win over the URI in MainActivity, but
+           a distinct data URI keeps this tap from colliding with a widget's. */
+        open.setData(Uri.parse("lockin://alarm-open/" + Uri.encode(id)));
         String day = intent.getStringExtra("day");
         if ((ending || nudge) && day != null && !day.isEmpty()) {
             /* An end or a bedtime nudge is about one day: open that day. */
@@ -97,7 +129,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         PendingIntent content = PendingIntent.getActivity(
                 context,
-                0,
+                id.hashCode() + 500,
                 open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
@@ -118,19 +150,14 @@ public class AlarmReceiver extends BroadcastReceiver {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
 
-        String channel = start ? CHANNEL_ALARM
-                : reminder ? CHANNEL_REMIND
-                : ending ? CHANNEL_END
-                : CHANNEL_NUDGE;
-
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_lockin)
                 .setColor(0xFFC6F24E)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(start ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_DEFAULT)
-                .setCategory(start ? NotificationCompat.CATEGORY_ALARM
+                .setPriority(start || test ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(start || test ? NotificationCompat.CATEGORY_ALARM
                         : ending ? NotificationCompat.CATEGORY_STATUS
                         : NotificationCompat.CATEGORY_REMINDER)
                 .setAutoCancel(true)
@@ -171,7 +198,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
 
         /* Pre-O ignores channels, so each kind carries its own sound. */
-        if (start) {
+        if (start || test) {
             builder.setSound(bundledTone(context, R.raw.lockin_bell))
                     .setVibrate(new long[] { 0, 180, 80, 180, 80, 260 });
         } else if (ending) {
@@ -184,6 +211,15 @@ public class AlarmReceiver extends BroadcastReceiver {
             NotificationManagerCompat.from(context).notify(id.hashCode(), builder.build());
         } catch (SecurityException ignored) {
             /* The user can revoke notifications at any time. */
+        }
+
+        /* A block just started (or its reminder just fired): "next" has moved.
+           Redraw after the notification, never before it: a widget failure is
+           a stale mirror, and must not be able to cost the alarm. */
+        try {
+            LockinWidgetProvider.refreshAll(context);
+        } catch (RuntimeException ignored) {
+            /* widgets are a mirror, not the alarm */
         }
     }
 
@@ -235,13 +271,17 @@ public class AlarmReceiver extends BroadcastReceiver {
         alarms.setVibrationPattern(new long[] { 180, 80, 180, 80, 260 });
         alarms.setSound(bundledTone(context, R.raw.lockin_bell), alarmSound);
 
+        /* A reminder is a quiet warning: it should show, not interrupt. The
+           channel id predates that intent, so an install that already has it
+           keeps the default importance Android stored — new installs get the
+           low one. Bumping the id would leave a duplicate channel in Settings. */
         NotificationChannel reminders = new NotificationChannel(
                 CHANNEL_REMIND,
                 context.getString(R.string.channel_reminders),
-                NotificationManager.IMPORTANCE_DEFAULT);
+                NotificationManager.IMPORTANCE_LOW);
         reminders.setDescription(context.getString(R.string.channel_reminders_desc));
-        reminders.enableVibration(true);
-        reminders.setVibrationPattern(new long[] { 120 });
+        reminders.enableVibration(false);
+        reminders.setSound(null, null);
 
         /* A block ending is information, so it gets the notification stream and
            a default importance: no lock-screen takeover, no alarm volume. */

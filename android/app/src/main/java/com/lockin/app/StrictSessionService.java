@@ -27,6 +27,10 @@ public class StrictSessionService extends Service {
 
     private static final String CHANNEL = "lockin_strict";
     private static final int ID = 4101;
+    /* Extras are not part of a PendingIntent's identity; sharing request 0
+       with the home widget let whichever was created last rewrite the tap's
+       destination. A distinct code keeps this one pointed at Focus. */
+    private static final int REQUEST_OPEN = 0x4101;
     static final String ACTION_START = "com.lockin.app.STRICT_START";
     static final String ACTION_STOP = "com.lockin.app.STRICT_STOP";
 
@@ -105,7 +109,7 @@ public class StrictSessionService extends Service {
         Intent open = new Intent(this, MainActivity.class)
                 .putExtra("openRoute", "/focus");
         PendingIntent pending = PendingIntent.getActivity(
-                this, 0, open,
+                this, REQUEST_OPEN, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         return new NotificationCompat.Builder(this, CHANNEL)

@@ -217,7 +217,10 @@ export function migrate(raw) {
     .map(normalizeSchedule)
     .filter(Boolean);
   raw.schedules.forEach((s) => { if (!s.id) s.id = uid('sch'); });
-  if (typeof raw.settings.scheduleAlarms !== 'boolean') raw.settings.scheduleAlarms = true;
+  /* An existing boolean is a choice the user made, and the migration below
+     must not overwrite it with a default. */
+  const hadPlanAlerts = typeof raw.settings.scheduleAlarms === 'boolean';
+  if (!hadPlanAlerts) raw.settings.scheduleAlarms = true;
   if (typeof raw.settings.alarmSound !== 'boolean') raw.settings.alarmSound = true;
   if (typeof raw.settings.alarmVibrate !== 'boolean') raw.settings.alarmVibrate = true;
   if (typeof raw.settings.remindDefault !== 'number') raw.settings.remindDefault = 5;
@@ -225,11 +228,11 @@ export function migrate(raw) {
      existing installs; the switch is the only way back on. */
   if (typeof raw.settings.betaAlarms !== 'boolean') raw.settings.betaAlarms = false;
 
-  /* v3.1: plan alerts leave beta. Nobody's phone starts ringing because an
-     update changed a default: an install inherits what the beta switch said,
-     and a fresh install starts with alerts off until the user turns them on. */
+  /* v3.1: plan alerts leave beta. A document with no explicit switch inherits
+     what the beta switch said; a document that already carries one keeps it.
+     Overwriting that boolean is how an upgrade silently turned alerts off. */
   if (raw.settings.planAlertsMigrated !== true) {
-    raw.settings.scheduleAlarms = raw.settings.betaAlarms === true;
+    if (!hadPlanAlerts) raw.settings.scheduleAlarms = raw.settings.betaAlarms === true;
     raw.settings.planAlertsMigrated = true;
   }
   if (typeof raw.settings.planOn !== 'boolean') raw.settings.planOn = true;

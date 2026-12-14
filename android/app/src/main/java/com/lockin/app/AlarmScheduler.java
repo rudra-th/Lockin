@@ -13,6 +13,14 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
 /**
  * Stores the next window of schedule alarms and hands them to AlarmManager.
  * The web app computes the events; this class only knows how to ring them.
@@ -32,25 +40,51 @@ public final class AlarmScheduler {
         return am != null && am.canScheduleExactAlarms();
     }
 
-    /** Replace the stored window with a fresh list. Past alarms are dropped. */
+    /**
+     * Replace the stored window with a fresh list. Past alarms are dropped.
+     *
+     * Build first, swap second: the stored rows are the only record of what
+     * Android holds, so a cancel-first sync that dies halfway leaves the phone
+     * with no alarms at all. Scheduling an existing id simply replaces its
+     * PendingIntent; only ids the new window no longer contains are cancelled.
+     */
     public static int sync(Context context, JSONArray alarms) {
-        cancelAll(context);
+        JSONArray previous = scheduled(context);
         JSONArray kept = new JSONArray();
         long now = System.currentTimeMillis();
 
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject alarm = alarms.optJSONObject(i);
             if (alarm == null) continue;
-            long at = alarm.optLong("at", 0L);
+            long at = effectiveAt(alarm);
             if (!isFuture(at, now)) continue;
             Boolean exact = schedule(context, alarm);
             if (exact == null) continue;
+            try {
+                /* The wall-clock time is the truth after a reboot: keep the
+                   stored row agreeing with the instant Android actually holds. */
+                alarm.put("at", at);
+            } catch (JSONException ignored) {
+                /* an alarm without the label still rings */
+            }
             try {
                 alarm.put("exact", exact);
             } catch (JSONException ignored) {
                 /* an alarm without the label still rings */
             }
             kept.put(alarm);
+        }
+
+        Set<String> next = new HashSet<>();
+        for (int i = 0; i < kept.length(); i++) {
+            JSONObject alarm = kept.optJSONObject(i);
+            if (alarm != null) next.add(alarm.optString("id", ""));
+        }
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject alarm = previous.optJSONObject(i);
+            if (alarm == null) continue;
+            String id = alarm.optString("id", "");
+            if (!id.isEmpty() && !next.contains(id)) cancel(context, id);
         }
 
         prefs(context).edit().putString(KEY, kept.toString()).apply();
@@ -62,6 +96,36 @@ public final class AlarmScheduler {
         return at > now;
     }
 
+    /**
+     * The instant an alarm should fire, preferring its local wall-clock form.
+     * `at` is a number the web computed under the zone it was in; after a
+     * reboot in another zone, `atDay` + `min` is what "14:00" now means.
+     */
+    static long effectiveAt(JSONObject alarm) {
+        long wall = wallClock(alarm.optString("atDay", ""), alarm.optInt("min", -1));
+        return wall > 0 ? wall : alarm.optLong("at", 0L);
+    }
+
+    /** Local midnight + `min` minutes on `dayKey`, or -1 when the row cannot say. */
+    static long wallClock(String dayKey, int min) {
+        if (min < 0 || min > 1439 || dayKey == null || dayKey.length() != 10) return -1;
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        fmt.setLenient(false);
+        try {
+            Date date = fmt.parse(dayKey);
+            if (date == null) return -1;
+            Calendar at = Calendar.getInstance();
+            at.setTime(date);
+            at.set(Calendar.HOUR_OF_DAY, min / 60);
+            at.set(Calendar.MINUTE, min % 60);
+            at.set(Calendar.SECOND, 0);
+            at.set(Calendar.MILLISECOND, 0);
+            return at.getTimeInMillis();
+        } catch (ParseException err) {
+            return -1;
+        }
+    }
+
     /** The alarms currently held, each carrying the `exact` flag it was set with. */
     public static JSONArray scheduled(Context context) {
         try {
@@ -69,6 +133,27 @@ public final class AlarmScheduler {
         } catch (JSONException err) {
             return new JSONArray();
         }
+    }
+
+    /**
+     * One throwaway alarm about fifteen seconds out, outside the plan window.
+     * It exercises the real receiver, channel and notification path, so
+     * "nothing happens" becomes a fifteen-second check instead of a guess.
+     */
+    public static boolean scheduleTest(Context context) {
+        long now = System.currentTimeMillis();
+        JSONObject alarm = new JSONObject();
+        try {
+            alarm.put("id", "test|" + now);
+            alarm.put("at", now + 15000L);
+            alarm.put("title", "Test alert");
+            alarm.put("body", "This is what a block start looks like.");
+            alarm.put("kind", "test");
+            alarm.put("name", "Test alert");
+        } catch (JSONException err) {
+            return false;
+        }
+        return schedule(context, alarm) != null;
     }
 
     public static void rescheduleAll(Context context) {
@@ -97,7 +182,7 @@ public final class AlarmScheduler {
     /** @return true when the alarm is exact, false when inexact, null when it could not be set. */
     private static Boolean schedule(Context context, JSONObject alarm) {
         String id = alarm.optString("id", "");
-        long at = alarm.optLong("at", 0L);
+        long at = effectiveAt(alarm);
         if (id.isEmpty() || at <= 0) return null;
 
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
@@ -114,9 +199,15 @@ public final class AlarmScheduler {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
             return Boolean.FALSE;
         } catch (SecurityException err) {
-            /* The OS can revoke exact alarms at any time; keep the reminder. */
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
-            return Boolean.FALSE;
+            /* The OS can revoke exact alarms at any time; keep the reminder.
+               The fallback has its own catch: a second throw must skip this
+               one alarm, not wipe the rest of the window. */
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+                return Boolean.FALSE;
+            } catch (RuntimeException again) {
+                return null;
+            }
         } catch (RuntimeException err) {
             return null;
         }

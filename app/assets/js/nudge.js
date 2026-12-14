@@ -25,7 +25,7 @@ function rememberNudge(day) {
 }
 
 async function notify(title, body, tag) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   const options = {
     body,
     tag,
@@ -37,10 +37,13 @@ async function notify(title, body, tag) {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg?.showNotification) await reg.showNotification(title, options);
     else new Notification(title, options);
-  } catch (_) { /* notification is a bonus, never a failure */ }
+    return true;
+  } catch (_) {
+    return false; // notification is a bonus, never a failure
+  }
 }
 
-function check() {
+async function check() {
   const s = Store.state?.settings;
   if (!s?.nudge) return;
   const now = new Date();
@@ -51,10 +54,11 @@ function check() {
   if (!nudgeDue({
     nowMin, atMin: s.nudgeAt, focusMin, goalMin, lastNudgedDay: lastNudgeDay(), today,
   })) return;
-  notify('Daily target', nudgeBody(focusMin, goalMin), `lockin-nudge-${today}`);
-  /* The in-app toast is gone: the notification is the one quiet reminder.
-     The day is still marked so the same check-in cannot fire twice. */
-  rememberNudge(today);
+  const shown = await notify('Daily target', nudgeBody(focusMin, goalMin), `lockin-nudge-${today}`);
+  /* Only a shown notification burns the day. Marking it unconditionally meant
+     a phone that had not granted permission never saw the nudge at all — and
+     never would, even after granting, because the day was already spent. */
+  if (shown) rememberNudge(today);
 }
 
 /** Ask for notification permission from a real click, never on load. */

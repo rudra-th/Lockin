@@ -13,14 +13,23 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
-                && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+        /* A clock fix or a flight re-reads every alarm from its wall-clock row:
+           an absolute instant computed in the old zone would otherwise ring an
+           hour early or late for the whole window. */
+        boolean clock = Intent.ACTION_TIME_CHANGED.equals(action)
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action);
+        if (!boot && !clock) return;
 
         AlarmScheduler.rescheduleAll(context);
         WidgetTicker.schedule(context);
         LockinWidgetProvider.refreshAll(context);
 
-        /* A reboot ends a room. The phone cannot prove the session ran to its
+        /* A reboot ends a room; a clock change does not. */
+        if (!boot) return;
+
+        /* The phone cannot prove the session ran to its
            planned end, so the room is released as `boot` and the next launch
            writes it as a voided session. An expired strict window is cleared
            here so the overlay cannot outlive the session; a live one asks the

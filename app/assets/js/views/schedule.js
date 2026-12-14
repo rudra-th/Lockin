@@ -854,8 +854,12 @@ function onGridPointerMove(e) {
   if (drag.mode === 'resize') {
     const rect = trackEls[drag.col]?.getBoundingClientRect();
     let minute = slot * SLOT_MIN;
-    if (rect && drag.edge === 'end' && e.clientY >= rect.bottom - 2) minute = DAY_MIN;
-    if (rect && drag.edge === 'start' && e.clientY <= rect.top + 2) minute = 0;
+    if (rect && drag.edge === 'end' && e.clientY >= rect.bottom - 2) {
+      minute = (drag.col + 1) * COL_MIN;
+    }
+    if (rect && drag.edge === 'start' && e.clientY <= rect.top + 2) {
+      minute = drag.col * COL_MIN;
+    }
     if (minute === drag.last) return;
     drag.last = minute;
     currentDrafts = resizeDraft(drag.base, drag.blockKey, drag.edge, minute);
