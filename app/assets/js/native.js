@@ -61,6 +61,9 @@ function alarmWindow() {
         atDay: dateKey(ev.at),
         min: ev.at.getHours() * 60 + ev.at.getMinutes(),
         kind: ev.kind,
+        /* Off means notification and sound still arrive; only the lock-screen
+           takeover is skipped. */
+        full: s.alarmFullScreen !== false,
         title: ev.kind === 'remind' ? `${schedule.name} soon`
           : ev.kind === 'end' ? `${schedule.name} ends now`
             : `${schedule.name} starts now`,
@@ -842,7 +845,7 @@ export async function requestWidgetPin(kind = 'today') {
 
 /**
  * The screen-time widgets on this home screen. Each row is one placed widget
- * with its own style: { id, index, style, minHeight, minWidth }.
+ * with its own theme: { id, index, theme, minHeight, minWidth }.
  */
 export async function screenWidgets() {
   if (!isNative) return [];
@@ -853,7 +856,7 @@ export async function screenWidgets() {
       .map((row) => ({
         id: Number(row.id),
         index: Number(row.index) || 0,
-        style: row.style === 'themed' ? 'themed' : 'dark',
+        theme: ['lime', 'paper'].includes(row.theme) ? row.theme : 'midnight',
         minHeight: Number(row.minHeight) || 0,
         minWidth: Number(row.minWidth) || 0,
       }))
@@ -863,15 +866,13 @@ export async function screenWidgets() {
   }
 }
 
-/** Change one placed widget's style; the bridge redraws only that widget. */
-export async function setScreenWidgetStyle(id, style) {
+/** Change one placed widget's theme; the bridge redraws only that widget. */
+export async function setScreenWidgetTheme(id, theme) {
   if (!isNative) return null;
+  const safe = ['lime', 'paper'].includes(theme) ? theme : 'midnight';
   try {
-    const res = await plugin.setScreenWidgetStyle({
-      id: Number(id),
-      style: style === 'themed' ? 'themed' : 'dark',
-    });
-    return res?.style === 'themed' ? 'themed' : 'dark';
+    const res = await plugin.setScreenWidgetTheme({ id: Number(id), theme: safe });
+    return ['lime', 'paper'].includes(res?.theme) ? res.theme : 'midnight';
   } catch (_) {
     return null;
   }

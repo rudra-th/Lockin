@@ -84,10 +84,16 @@ final class WidgetTicker {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
         long next = 0L;
+        boolean active = false;
         for (WidgetStore.Block block : snapshot.blocks) {
             if (block.start > now && (next == 0L || block.start < next)) next = block.start;
             if (block.end > now && (next == 0L || block.end < next)) next = block.end;
+            if (block.start <= now && now < block.end) active = true;
         }
+        /* Focus shows "N min left" and a progress bar. While a block runs the
+           one boundary alarm is not enough, so the widget re-arms every minute
+           until the block ends. Inexact: a minute late costs nothing. */
+        if (active) next = next == 0L ? now + 60000L : Math.min(next, now + 60000L);
         if (next <= now) return;
         try {
             alarms.set(AlarmManager.RTC, Math.max(now + 1000L, next + 1000L), pending);
@@ -100,6 +106,13 @@ final class WidgetTicker {
         Intent intent = new Intent(ctx, TimetableWidgetProvider.class).setAction(TIMETABLE_ACTION);
         return PendingIntent.getBroadcast(ctx, TIMETABLE_REQUEST, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Last Plan widget removed: stop the minute-by-minute redraw too. */
+    static void cancelTimetable(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        alarms.cancel(timetablePending(ctx));
     }
 
     /* ---------- the screen-time heartbeat ---------- */

@@ -133,10 +133,11 @@ public class AlarmReceiver extends BroadcastReceiver {
                 open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        /* Only a block start may take the lock screen. Android 14+ can deny
-           that at runtime; when it does, this stays an ordinary heads-up. */
+        /* Only a block start may take the lock screen, and only when the Plan
+           setting still wants the takeover. Android 14+ can deny that at
+           runtime; when it does, this stays an ordinary heads-up. */
         PendingIntent fullScreen = null;
-        if (start && canUseFullScreen(context)) {
+        if (start && intent.getBooleanExtra("full", true) && canUseFullScreen(context)) {
             Intent alarm = new Intent(context, AlarmActivity.class);
             alarm.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             alarm.putExtra("id", id);

@@ -511,6 +511,9 @@ function planCard(opts = {}) {
     setrow('Vibrate',
       null,
       toggle(() => s().alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
+    isNative ? setrow('Lock-screen pop-up',
+      'Take over the screen when a block starts. Off keeps the notification and sound.',
+      toggle(() => s().alarmFullScreen, () => Store.set((st) => { st.settings.alarmFullScreen = !st.settings.alarmFullScreen; }))) : null,
     setrow('Tone', null, toneSeg),
     setrow('Default reminder',
       null,
@@ -523,8 +526,8 @@ function planCard(opts = {}) {
     isNative ? setrow('Exact alarms',
       'Rings on time even when Lockin is closed.',
       el('div', { class: 'native-ctrl' }, exactPill, exactBtn)) : null,
-    isNative ? setrow('Full-screen alarm',
-      'Takes over the lock screen on Android 14+.',
+    isNative ? setrow('Full-screen permission',
+      'Android allows the lock-screen takeover.',
       el('div', { class: 'native-ctrl' }, fullPill, fullBtn)) : null,
     isNative ? setrow('Notifications',
       null,
@@ -659,7 +662,7 @@ function nativeCard(opts = {}) {
     { kind: 'exam', label: 'Exam countdown' },
     { kind: 'next', label: 'Next block' },
     { kind: 'week', label: 'This week' },
-    { kind: 'timetable', label: 'Timetable' },
+    { kind: 'timetable', label: 'Plan' },
   ];
   const widgetBtn = el('button', {
     class: 'btn btn-subtle btn-sm',
@@ -669,7 +672,7 @@ function nativeCard(opts = {}) {
         close();
         const res = await requestWidgetPin(w.kind);
         if (res.requested) hint(w.kind === 'screen'
-          ? 'Place it, then pick its style'
+          ? 'Place it, then pick its theme'
           : 'Place the widget wherever you want it');
         else hint('Long-press the home screen → Widgets → Lockin');
       },

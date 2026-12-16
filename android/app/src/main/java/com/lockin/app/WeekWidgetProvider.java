@@ -24,9 +24,22 @@ public class WeekWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) update(ctx, manager, id);
     }
 
+    @Override
+    public void onDeleted(Context ctx, int[] appWidgetIds) {
+        for (int id : appWidgetIds) WidgetStore.forgetTheme(ctx, id);
+        super.onDeleted(ctx, appWidgetIds);
+    }
+
+    /** Redraw one widget; the style chooser uses this after a save. */
+    static void updateOne(Context ctx, int id) {
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+        update(ctx, AppWidgetManager.getInstance(ctx), id);
+    }
+
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
+        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
         String big;
         String kicker;
         String badge;
@@ -40,8 +53,8 @@ public class WeekWidgetProvider extends AppWidgetProvider {
             badge = ctx.getString(R.string.widget_week_days, snapshot.weekMetDaysNow(now));
         }
 
-        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_small);
-        WidgetSurface.fill(ctx, views, ctx.getString(R.string.widget_week_title),
+        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_small, theme);
+        WidgetSurface.fill(ctx, views, theme, ctx.getString(R.string.widget_week_title),
                 big, kicker, badge);
         WidgetSurface.open(ctx, views);
         manager.updateAppWidget(id, views);

@@ -25,10 +25,23 @@ public class NextWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) update(ctx, manager, id);
     }
 
+    @Override
+    public void onDeleted(Context ctx, int[] appWidgetIds) {
+        for (int id : appWidgetIds) WidgetStore.forgetTheme(ctx, id);
+        super.onDeleted(ctx, appWidgetIds);
+    }
+
+    /** Redraw one widget; the style chooser uses this after a save. */
+    static void updateOne(Context ctx, int id) {
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+        update(ctx, AppWidgetManager.getInstance(ctx), id);
+    }
+
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
         WidgetStore.Block next = snapshot.nextBlock(now);
+        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
 
         String big;
         String kicker;
@@ -52,8 +65,8 @@ public class NextWidgetProvider extends AppWidgetProvider {
 
         if (snapshot.live(now)) badge = ctx.getString(R.string.widget_now);
 
-        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_small);
-        WidgetSurface.fill(ctx, views, ctx.getString(R.string.widget_next_title),
+        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_small, theme);
+        WidgetSurface.fill(ctx, views, theme, ctx.getString(R.string.widget_next_title),
                 big, kicker, badge);
         WidgetSurface.open(ctx, views);
         manager.updateAppWidget(id, views);

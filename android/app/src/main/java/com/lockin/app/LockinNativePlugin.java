@@ -343,7 +343,7 @@ public class LockinNativePlugin extends Plugin {
 
     /**
      * The screen-time widgets actually on this home screen, each with its own
-     * style. Style is stored per appWidgetId, never globally: two widgets can
+     * theme. Theme is stored per appWidgetId, never globally: two widgets can
      * sit side by side in different voices.
      */
     @PluginMethod
@@ -365,7 +365,7 @@ public class LockinNativePlugin extends Plugin {
             JSObject row = new JSObject();
             row.put("id", id);
             row.put("index", ++index);
-            row.put("style", WidgetStore.styleFor(getContext(), id));
+            row.put("theme", WidgetStore.themeFor(getContext(), id));
             row.put("minHeight", minHeight);
             row.put("minWidth", minWidth);
             rows.put(row);
@@ -376,21 +376,21 @@ public class LockinNativePlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** Change one placed widget's style and redraw only that widget. */
+    /** Change one placed widget's theme and redraw only that widget. */
     @PluginMethod
-    public void setScreenWidgetStyle(PluginCall call) {
+    public void setScreenWidgetTheme(PluginCall call) {
         int id = call.getInt("id", AppWidgetManager.INVALID_APPWIDGET_ID);
-        String style = call.getString("style", WidgetStore.STYLE_DARK);
+        String theme = call.getString("theme", WidgetTheme.MIDNIGHT);
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
             call.reject("No widget");
             return;
         }
-        WidgetStore.setStyle(getContext(), id, style);
+        WidgetStore.setTheme(getContext(), id, theme);
         ScreenTimeWidgetProvider.updateOne(getContext(), id);
 
         JSObject result = new JSObject();
         result.put("id", id);
-        result.put("style", WidgetStore.styleFor(getContext(), id));
+        result.put("theme", WidgetStore.themeFor(getContext(), id));
         call.resolve(result);
     }
 
@@ -421,6 +421,10 @@ public class LockinNativePlugin extends Plugin {
                     alarm.put("title", item.optString("title", "Lockin"));
                     alarm.put("body", item.optString("body", ""));
                     alarm.put("kind", item.optString("kind", "start"));
+                    /* The lock-screen takeover is a per-alarm decision: the
+                       Plan setting can leave the notification and skip the
+                       full-screen intent without re-deriving it here. */
+                    alarm.put("full", item.optBoolean("full", true));
                     /* The identity behind the row. Start/Skip actions and the
                        "open this day" route are useless without it, and it is
                        already in the alarm the web layer sends. */

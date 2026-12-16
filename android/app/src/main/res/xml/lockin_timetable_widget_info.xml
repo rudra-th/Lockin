@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Four by four cells: today's plan, six rows, one glance. -->
+<!-- Four by four cells: today's plan, up to eight rows, one glance. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.lockin.app.WidgetConfigureActivity"
     android:description="@string/widget_timetable_desc"
     android:initialLayout="@layout/widget_timetable"
     android:minWidth="180dp"
@@ -10,4 +11,5 @@
     android:targetCellHeight="4"
     android:targetCellWidth="4"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

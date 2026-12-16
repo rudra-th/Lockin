@@ -26,31 +26,59 @@ final class WidgetStore {
 
     private static final String PREFS = "lockin_widget";
 
-    /* Two voices, both dark surfaces: white text, or the app's green. */
-    static final String STYLE_DARK = "dark";
-    static final String STYLE_THEMED = "themed";
-    private static final String STYLE_PREFIX = "style_";
+    /* The theme is one of WidgetTheme's ids. The first screen-time chooser
+       wrote "dark"/"themed"; those two values still exist on phones that
+       updated, so they are read as Midnight/Lime and rewritten on the next
+       save. The Plan widget also stores a shape, independent of the theme. */
+    private static final String THEME_PREFIX = "theme_";
+    private static final String LEGACY_STYLE_PREFIX = "style_";
+    static final String PLAN_TIMELINE = "timeline";
+    static final String PLAN_FOCUS = "focus";
+    private static final String PLAN_PREFIX = "plan_style_";
 
     private WidgetStore() {}
 
-    /** The style chosen for one placed widget. Dark is the honest default. */
-    static String styleFor(Context ctx, int appWidgetId) {
-        String style = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(STYLE_PREFIX + appWidgetId, STYLE_DARK);
-        return STYLE_THEMED.equals(style) ? STYLE_THEMED : STYLE_DARK;
+    /** The theme chosen for one placed widget. Midnight is the default. */
+    static String themeFor(Context ctx, int appWidgetId) {
+        String raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(THEME_PREFIX + appWidgetId, null);
+        if (raw == null) {
+            raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(LEGACY_STYLE_PREFIX + appWidgetId, WidgetTheme.MIDNIGHT);
+        }
+        if ("dark".equals(raw)) return WidgetTheme.MIDNIGHT;
+        if ("themed".equals(raw)) return WidgetTheme.LIME;
+        return WidgetTheme.byId(raw).id;
     }
 
     /** Per-widget, keyed by the launcher's id — never a single global switch. */
-    static void setStyle(Context ctx, int appWidgetId, String style) {
+    static void setTheme(Context ctx, int appWidgetId, String theme) {
+        String safe = WidgetTheme.byId(theme).id;
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(STYLE_PREFIX + appWidgetId,
-                        STYLE_THEMED.equals(style) ? STYLE_THEMED : STYLE_DARK)
+                .putString(THEME_PREFIX + appWidgetId, safe)
+                .remove(LEGACY_STYLE_PREFIX + appWidgetId)
                 .apply();
     }
 
-    static void forgetStyle(Context ctx, int appWidgetId) {
+    static void forgetTheme(Context ctx, int appWidgetId) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .remove(STYLE_PREFIX + appWidgetId)
+                .remove(THEME_PREFIX + appWidgetId)
+                .remove(LEGACY_STYLE_PREFIX + appWidgetId)
+                .remove(PLAN_PREFIX + appWidgetId)
+                .apply();
+    }
+
+    /** Timeline lists the day; Focus gives the block that matters the stage. */
+    static String planStyleFor(Context ctx, int appWidgetId) {
+        String style = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PLAN_PREFIX + appWidgetId, PLAN_TIMELINE);
+        return PLAN_FOCUS.equals(style) ? PLAN_FOCUS : PLAN_TIMELINE;
+    }
+
+    static void setPlanStyle(Context ctx, int appWidgetId, String style) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(PLAN_PREFIX + appWidgetId,
+                        PLAN_FOCUS.equals(style) ? PLAN_FOCUS : PLAN_TIMELINE)
                 .apply();
     }
 

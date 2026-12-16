@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
  *
  * One widget, resizable. Compact it is the total and the busiest app; taller
  * it adds real app marks, names and times. Each placed widget keeps its own
- * style: dark (white text) or app themed (green text), stored by id.
+ * theme from WidgetTheme, stored by id.
  */
 public class ScreenTimeWidgetProvider extends AppWidgetProvider {
 
@@ -46,16 +46,6 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
             R.id.widget_time_1, R.id.widget_time_2,
             R.id.widget_time_3, R.id.widget_time_4,
     };
-
-    private static final int DARK_BIG = 0xFFF4F5F7;
-    private static final int DARK_TEXT = 0xFFF4F5F7;
-    private static final int DARK_DIM = 0xFF99A0AA;
-    private static final int DARK_FAINT = 0xFF7D8794;
-
-    private static final int THEMED_BIG = 0xFFC6F24E;
-    private static final int THEMED_TEXT = 0xFFE4F3C4;
-    private static final int THEMED_DIM = 0xFF9FB86C;
-    private static final int THEMED_FAINT = 0xFF8AA45B;
 
     /* One worker for the periodic tick. Reading usage stats and remote icons
        takes long enough to matter on the broadcast thread, and ticks never
@@ -100,7 +90,7 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDeleted(Context ctx, int[] appWidgetIds) {
-        for (int id : appWidgetIds) WidgetStore.forgetStyle(ctx, id);
+        for (int id : appWidgetIds) WidgetStore.forgetTheme(ctx, id);
         super.onDeleted(ctx, appWidgetIds);
     }
 
@@ -141,17 +131,15 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
                 || (snapshot.updatedAt > 0L && snapshot.screenMinutesToday(now) > 0)
                 || ScreenUsage.allowed(ctx);
 
-        String style = WidgetStore.styleFor(ctx, id);
-        boolean themed = WidgetStore.STYLE_THEMED.equals(style);
+        String style = WidgetStore.themeFor(ctx, id);
+        WidgetTheme theme = WidgetTheme.byId(style);
 
-        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_screen);
-        views.setInt(R.id.widget_root, "setBackgroundResource",
-                themed ? R.drawable.widget_bg_themed : R.drawable.widget_bg);
+        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_screen, theme);
 
-        views.setTextColor(R.id.widget_screen_title, themed ? THEMED_DIM : DARK_FAINT);
-        views.setTextColor(R.id.widget_screen_badge, themed ? THEMED_BIG : DARK_DIM);
-        views.setTextColor(R.id.widget_screen_big, themed ? THEMED_BIG : DARK_BIG);
-        views.setTextColor(R.id.widget_screen_kicker, themed ? THEMED_DIM : DARK_DIM);
+        views.setTextColor(R.id.widget_screen_title, theme.faint);
+        views.setTextColor(R.id.widget_screen_badge, theme.accent);
+        views.setTextColor(R.id.widget_screen_big, theme.ink);
+        views.setTextColor(R.id.widget_screen_kicker, theme.muted);
 
         String big = hasData ? WidgetStore.duration((int) Math.round(ms / 60000.0)) : "\u2014";
         views.setTextViewText(R.id.widget_screen_big, big);
@@ -186,8 +174,8 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(NAME_IDS[i], app.label == null || app.label.isEmpty()
                     ? app.pkg : app.label);
             views.setTextViewText(TIME_IDS[i], WidgetStore.duration((int) Math.round(app.ms / 60000.0)));
-            views.setTextColor(NAME_IDS[i], themed ? THEMED_TEXT : DARK_TEXT);
-            views.setTextColor(TIME_IDS[i], themed ? THEMED_DIM : DARK_DIM);
+            views.setTextColor(NAME_IDS[i], theme.ink);
+            views.setTextColor(TIME_IDS[i], theme.muted);
 
             Bitmap icon = app.icon;
             if (icon != null) views.setImageViewBitmap(ICON_IDS[i], icon);

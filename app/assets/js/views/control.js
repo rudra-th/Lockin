@@ -12,7 +12,7 @@ import {
   isNative, blockingStatus, saveBlocking, listLaunchableApps,
   saveAppLimits, openAccessibilitySettings, strictStatus, saveStrictPackages,
   nativeStatus, queryUsageToday, queryUsageDaily, openUsageAccessSettings,
-  requestWidgetPin, screenWidgets, setScreenWidgetStyle, appIcons,
+  requestWidgetPin, screenWidgets, setScreenWidgetTheme, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { brandIcon } from '../app-icons.js';
@@ -1236,7 +1236,7 @@ function widgetCard(opts = {}) {
     const res = await requestWidgetPin('screen');
     add.disabled = false;
     hint(res.requested
-      ? 'Place the widget, then pick its style'
+      ? 'Place the widget, then pick its theme'
       : 'Long-press the home screen, then Widgets → Lockin');
     if (res.requested) setTimeout(load, 1400);
   };
@@ -1275,34 +1275,35 @@ function widgetCard(opts = {}) {
     );
   }
 
-  async function chooseStyle(widget, style) {
-    if (widget.style === style) return;
-    const previous = widget.style;
-    widget.style = style;
+  async function chooseTheme(widget, theme) {
+    if (widget.theme === theme) return;
+    const previous = widget.theme;
+    widget.theme = theme;
     paintPlaced();
     haptic(3);
-    const saved = await setScreenWidgetStyle(widget.id, style);
+    const saved = await setScreenWidgetTheme(widget.id, theme);
     if (!saved) {
-      widget.style = previous;
+      widget.theme = previous;
       paintPlaced();
       hint('Could not change that widget. Try again.');
       return;
     }
-    widget.style = saved;
+    widget.theme = saved;
     paintPlaced();
   }
 
   function styleToggle(widget) {
     const seg = el('div', {
       class: 'segmented wp-style', role: 'group',
-      'aria-label': `Style for screen-time widget ${widget.index || ''}`.trim(),
+      'aria-label': `Theme for screen-time widget ${widget.index || ''}`.trim(),
     }, [
-      ['dark', 'Dark'],
-      ['themed', 'App themed'],
-    ].map(([style, label]) => el('button', {
+      ['midnight', 'Midnight'],
+      ['lime', 'Lime'],
+      ['paper', 'Paper'],
+    ].map(([theme, label]) => el('button', {
       class: 'seg-btn', type: 'button',
-      'aria-pressed': String(widget.style === style),
-      onclick: () => chooseStyle(widget, style),
+      'aria-pressed': String(widget.theme === theme),
+      onclick: () => chooseTheme(widget, theme),
     }, label)));
     slideThumb(seg);
     return seg;

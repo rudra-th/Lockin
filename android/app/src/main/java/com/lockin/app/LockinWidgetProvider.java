@@ -35,10 +35,27 @@ public class LockinWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) update(ctx, manager, id);
     }
 
+    @Override
+    public void onDeleted(Context ctx, int[] appWidgetIds) {
+        for (int id : appWidgetIds) WidgetStore.forgetTheme(ctx, id);
+        super.onDeleted(ctx, appWidgetIds);
+    }
+
+    /** Redraw one widget; the style chooser uses this after a save. */
+    static void updateOne(Context ctx, int id) {
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+        update(ctx, AppWidgetManager.getInstance(ctx), id);
+    }
+
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
-        RemoteViews views = new RemoteViews(ctx.getPackageName(), R.layout.widget_lockin);
+        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
+        RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_lockin, theme);
+        views.setTextColor(R.id.widget_title, theme.faint);
+        views.setTextColor(R.id.widget_big, theme.ink);
+        views.setTextColor(R.id.widget_kicker, theme.muted);
+        views.setTextColor(R.id.widget_badge, theme.accent);
 
         int minutes = snapshot.minutesToday(now);
         int goal = snapshot.goalToday(now);

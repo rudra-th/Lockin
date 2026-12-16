@@ -240,11 +240,15 @@
 
         <!-- Per-widget style, started by the launcher on add and reconfigure. -->
         <activity
-            android:name=".ScreenWidgetConfigureActivity"
+            android:name=".WidgetConfigureActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="@string/widget_screen_name"
-            android:theme="@style/AppTheme.Widget" />
+            android:label="@string/widget_config_title"
+            android:theme="@style/AppTheme.Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <!-- Home-screen widget: today's screen time, read live from usage. -->
         <receiver

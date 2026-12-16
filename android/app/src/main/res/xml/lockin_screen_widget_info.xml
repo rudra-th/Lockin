@@ -3,7 +3,7 @@
      it shows today's total and the busiest app. Growing it adds app rows.
      The style is chosen per placed widget in the configuration screen. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:configure="com.lockin.app.ScreenWidgetConfigureActivity"
+    android:configure="com.lockin.app.WidgetConfigureActivity"
     android:description="@string/widget_screen_desc"
     android:initialLayout="@layout/widget_screen"
     android:minWidth="110dp"

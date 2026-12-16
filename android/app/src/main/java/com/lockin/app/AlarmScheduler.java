@@ -236,6 +236,8 @@ public final class AlarmScheduler {
         intent.putExtra("title", alarm.optString("title", "Lockin"));
         intent.putExtra("body", alarm.optString("body", ""));
         intent.putExtra("kind", alarm.optString("kind", "start"));
+        /* A start may skip the lock-screen takeover but keep its notification. */
+        intent.putExtra("full", alarm.optBoolean("full", true));
         putActionExtras(intent, alarm);
         return PendingIntent.getBroadcast(context, id.hashCode(), intent, flags);
     }

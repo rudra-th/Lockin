@@ -158,7 +158,7 @@ export const SETTINGS_KEYS = {
   ui: ['theme', 'look', 'accent', 'screenExclude'],
   focus: [
     'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
-    'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'remindDefault', 'betaAlarms', 'pomo', 'kiosk',
+    'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'alarmFullScreen', 'remindDefault', 'betaAlarms', 'pomo', 'kiosk',
     'strictMode', 'lastMode', 'lastMin', 'study',
     'planOn', 'endAlerts', 'alarmTone', 'planNudge', 'planNudgeAt', 'minimums',
     'planSetupDone', 'planAlertsMigrated',

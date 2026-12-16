@@ -49,6 +49,7 @@ export const SETTINGS_DEFAULTS = {
   scheduleAlarms: false, // plan alerts are opted into, never switched on silently
   alarmSound: true,
   alarmVibrate: true,
+  alarmFullScreen: true, // the lock-screen takeover is opt-out, not hidden
   remindDefault: 5,
   betaAlarms: false, // retired: kept so older documents still merge quietly
   planOn: true, // the page-level gate: pause the plan without losing block choices
@@ -223,6 +224,7 @@ export function migrate(raw) {
   if (!hadPlanAlerts) raw.settings.scheduleAlarms = true;
   if (typeof raw.settings.alarmSound !== 'boolean') raw.settings.alarmSound = true;
   if (typeof raw.settings.alarmVibrate !== 'boolean') raw.settings.alarmVibrate = true;
+  if (typeof raw.settings.alarmFullScreen !== 'boolean') raw.settings.alarmFullScreen = true;
   if (typeof raw.settings.remindDefault !== 'number') raw.settings.remindDefault = 5;
   /* v2.3: plan alarms became a beta feature, off for everyone including
      existing installs; the switch is the only way back on. */

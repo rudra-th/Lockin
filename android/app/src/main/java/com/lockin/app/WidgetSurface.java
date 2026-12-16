@@ -13,16 +13,24 @@ final class WidgetSurface {
 
     private WidgetSurface() {}
 
-    static RemoteViews frame(Context ctx, int layout) {
-        return new RemoteViews(ctx.getPackageName(), layout);
+    /** A RemoteViews frame already wearing the widget's chosen surface. */
+    static RemoteViews frame(Context ctx, int layout, WidgetTheme theme) {
+        RemoteViews views = new RemoteViews(ctx.getPackageName(), layout);
+        views.setInt(R.id.widget_root, "setBackgroundResource", theme.background);
+        return views;
     }
 
-    static void fill(Context ctx, RemoteViews views, String title,
+    /** The four lines every small widget shares, painted in one voice. */
+    static void fill(Context ctx, RemoteViews views, WidgetTheme theme, String title,
                      String big, String kicker, String badge) {
         views.setTextViewText(R.id.widget_title, title);
         views.setTextViewText(R.id.widget_big, big);
         views.setTextViewText(R.id.widget_kicker, kicker);
         views.setTextViewText(R.id.widget_badge, badge);
+        views.setTextColor(R.id.widget_title, theme.faint);
+        views.setTextColor(R.id.widget_big, theme.ink);
+        views.setTextColor(R.id.widget_kicker, theme.muted);
+        views.setTextColor(R.id.widget_badge, theme.accent);
     }
 
     static void open(Context ctx, RemoteViews views) {
