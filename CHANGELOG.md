@@ -3,6 +3,41 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 3.4.0 — 2026-12-16
+
+### Widgets dress for the room, and the plan gets a window
+
+The home-screen widgets used to come in one colour and one shape. Now every
+placed widget picks its own palette — **Midnight**, **Lime** or **Paper** — and
+the Plan widget draws the day the way the room needs it: a clean timeline, or
+one block held in focus.
+
+- **Three themes, per widget.** Midnight is the dark card the widgets have
+  always worn; Lime is the dark card warmed at the edge; Paper is a light card
+  for a light home screen. The picker opens when a widget is added and again
+  from the launcher's **Reconfigure**, so two widgets on the same home screen
+  can speak in different voices. Existing widgets keep the look they had.
+- **A shared configure screen.** All six widgets — Today, Exam, Next block,
+  This week, Screen time and Plan — now open the same sheet with a live
+  preview, instead of only the screen-time widget having one.
+- **The Plan widget, rebuilt.** It reads the day top to bottom: a header with
+  the date, a panel for the current block, the rest of the day's blocks, and a
+  footer for what comes next. Two styles: **Timeline** lists the day with the
+  current block lit, and **Focus** gives the current block the stage and the
+  neighbouring blocks the lines underneath.
+- **It fits the cell you gave it.** Rows are chosen from the widget's height —
+  two in a short cell, up to eight in a tall one — instead of one fixed list
+  with dead space. While a block is running the widget refreshes each minute;
+  removed from the home screen, it stops ticking.
+- **The screen-time card in Phone** uses the same Midnight/Lime/Paper picker,
+  so the in-app choice and the widget agree.
+- **The lock-screen pop-up can be skipped.** You → Plan → **Lock-screen
+  pop-up** turns off the full-screen takeover without silencing anything: the
+  notification and the tone still arrive at every block start. Off means "tell
+  me, don't take over the screen", not "stay quiet".
+- Cleanup: deleting a widget clears its saved theme and style, and every
+  provider redraws only its own ids.
+
 ## 3.3.1 — 2026-12-14
 
 ### Plan alerts actually ring now
