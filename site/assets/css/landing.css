@@ -716,7 +716,7 @@ button { font: inherit; color: inherit; }
 
 /* hero → story handoff: the hero phone is the scripted copy while travelling,
    and the pinned story phone takes over the instant it docks. */
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (min-width: 1081px) {
   .handoff .hero-visual .phone-main { opacity: 0; }
   .handoff .story-phone-wrap { opacity: var(--handoff-land, 0); }
   .handoff .hero-traveler {

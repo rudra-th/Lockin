@@ -631,7 +631,7 @@ async function main() {
       const out = {
         headline: null, actions: null, badLinks: [], source: null, shots: [],
         overflow: 0, tiny: [], widget: null, menu: null, downloads: null,
-        story: null, parallax: null, twists: null,
+        story: null, parallax: null, twists: null, handoff: null,
       };
 
       /* The display headline must paint on frame one, not fade in late. */
@@ -799,6 +799,16 @@ async function main() {
         scrollTo({ top: 0, behavior: 'instant' });
         await sleep(90);
       }
+
+      /* The desktop hero→story handoff must stay off in the single-column
+         layout, so the hero phone and pinned story phone stay visible. */
+      const traveler = document.querySelector('.hero-traveler');
+      out.handoff = traveler ? {
+        active: document.documentElement.classList.contains('handoff'),
+        traveler: getComputedStyle(traveler).display,
+        hero: getComputedStyle(document.querySelector('.hero-visual .phone-main')).opacity,
+        story: getComputedStyle(storyWrap).opacity,
+      } : null;
       return out;
     })()`);
 
@@ -883,6 +893,13 @@ async function main() {
       fail(`landing scroll story: pinned phone does not twist between steps (${String(seen[0]?.twist || '').slice(0, 40)} → ${String(seen[2]?.twist || '').slice(0, 40)})`);
     } else {
       pass('landing scroll story: pinned phone twists in 3D from step 1 to step 3');
+    }
+
+    const handoff = landingAudit.handoff;
+    if (!handoff || handoff.active || handoff.traveler !== 'none' || handoff.hero !== '1' || handoff.story !== '1') {
+      fail(`landing 390px handoff: ${JSON.stringify(handoff)}`);
+    } else {
+      pass('landing 390px: phone handoff stays off on mobile');
     }
 
     const dl = landingAudit.downloads;

@@ -291,6 +291,8 @@ if (!reduceMotion) {
       return out.join(', ');
     };
 
+    const desktop = matchMedia('(min-width: 1081px)');
+    const root = document.documentElement;
     let geometry = null;
     let handoffTick = false;
 
@@ -449,27 +451,41 @@ if (!reduceMotion) {
       }
     }
 
+    /* The handoff only exists in the two-column desktop hero. On phones and
+       tablets the hero phone scrolls natively and the pinned story phone
+       owns its own stage; the fixed traveler stays out of the way. */
     const refreshHandoff = () => {
+      if (!desktop.matches) return;
       measureHandoff();
       paintHandoff();
     };
+    const syncHandoff = () => {
+      if (desktop.matches) {
+        measureHandoff();
+        root.classList.add('handoff');
+        paintHandoff();
+        return;
+      }
+      root.classList.remove('handoff');
+      rig.style.visibility = 'hidden';
+      storyWrap.style.removeProperty('--handoff-land');
+    };
     const onHandoffScroll = () => {
-      if (handoffTick) return;
+      if (!desktop.matches || handoffTick) return;
       handoffTick = true;
       requestAnimationFrame(() => {
         handoffTick = false;
-        paintHandoff();
+        if (desktop.matches) paintHandoff();
       });
     };
 
-    measureHandoff();
-    document.documentElement.classList.add('handoff');
-    paintHandoff();
+    syncHandoff();
 
     addEventListener('scroll', onHandoffScroll, { passive: true });
     addEventListener('resize', refreshHandoff, { passive: true });
     addEventListener('load', refreshHandoff, { once: true });
     document.fonts?.ready.then(refreshHandoff).catch(() => {});
+    desktop.addEventListener?.('change', syncHandoff);
     if ('ResizeObserver' in window) {
       const observer = new ResizeObserver(refreshHandoff);
       observer.observe(heroVisual);
