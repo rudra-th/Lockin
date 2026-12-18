@@ -127,11 +127,68 @@ for (const button of widgetButtons) {
   });
 }
 
+/* ---------- the scroll story: pinned phone follows the steps ---------- */
+
+const story = document.querySelector('.story');
+
+if (story) {
+  const steps = [...story.querySelectorAll('.story-step')];
+  const shots = [...story.querySelectorAll('.story-phone')];
+  const railFill = story.querySelector('.story-rail-track i');
+  const small = matchMedia('(max-width: 960px)');
+
+  const setActive = (key) => {
+    if (!key || story.dataset.active === key) return;
+    story.dataset.active = key;
+    for (const shot of shots) shot.classList.toggle('is-on', shot.dataset.shot === key);
+    for (const step of steps) step.classList.toggle('is-current', step.dataset.step === key);
+  };
+
+  let storyTicking = false;
+
+  function paintStory() {
+    storyTicking = false;
+    /* The read line sits at mid-screen on desktop. On narrow screens the
+       sticky stage occupies the top, so the line moves below it. */
+    const line = innerHeight * (small.matches ? 0.72 : 0.5);
+    let active = null;
+    let closest = Infinity;
+    for (const step of steps) {
+      const r = step.getBoundingClientRect();
+      const d = Math.abs(r.top + r.height / 2 - line);
+      if (r.bottom > 0 && r.top < innerHeight && d < closest) {
+        closest = d;
+        active = step;
+      }
+    }
+    setActive((active || steps[0])?.dataset.step);
+
+    if (railFill && steps.length) {
+      const first = steps[0].getBoundingClientRect();
+      const last = steps[steps.length - 1].getBoundingClientRect();
+      const from = first.top + first.height / 2;
+      const span = last.top + last.height / 2 - from;
+      const p = span > 0 ? (line - from) / span : 0;
+      story.style.setProperty('--story-p', Math.min(1, Math.max(0, p)).toFixed(4));
+    }
+  }
+
+  function onStoryScroll() {
+    if (storyTicking) return;
+    storyTicking = true;
+    requestAnimationFrame(paintStory);
+  }
+
+  addEventListener('scroll', onStoryScroll, { passive: true });
+  addEventListener('resize', onStoryScroll, { passive: true });
+  paintStory();
+}
+
 /* ---------- reveal sections as they enter ---------- */
 
 const revealSelectors = [
   '.sec-head',
-  '.beat',
+  '.story-head',
   '.feature-copy',
   '.feature-visual',
   '.extras li',

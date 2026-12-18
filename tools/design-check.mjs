@@ -631,6 +631,7 @@ async function main() {
       const out = {
         headline: null, actions: null, badLinks: [], source: null, shots: [],
         overflow: 0, tiny: [], widget: null, menu: null, downloads: null,
+        story: null, parallax: null,
       };
 
       /* The display headline must paint on frame one, not fade in late. */
@@ -726,10 +727,47 @@ async function main() {
         out.menu = { display: getComputedStyle(burger).display, before, opened, closed };
       }
 
-      const apk = document.querySelector('a[href="/downloads/lockin.apk"]');
+      const apkLinks = [...document.querySelectorAll('a[href="/downloads/lockin.apk"]')];
       const zip = document.querySelector('a[href="/downloads/lockin-extension.zip"]');
       const versions = [...document.querySelectorAll('[data-dl-version]')].map((n) => n.textContent.trim());
-      out.downloads = { apk: !!apk, zip: !!zip, versions };
+      const orion = document.querySelector('.dl-android .dl-actions .dl-orion img');
+      const apkBtn = apkLinks[0]?.closest('.dl-actions')?.querySelector('.btn');
+      out.downloads = {
+        apkCount: apkLinks.length,
+        apkInCard: !!(apkLinks[0] && apkLinks[0].closest('.dl-android .dl-actions')),
+        zip: !!zip,
+        versions,
+        orionH: orion ? Math.round(orion.getBoundingClientRect().height) : 0,
+        apkBtnH: apkBtn ? Math.round(apkBtn.getBoundingClientRect().height) : 0,
+      };
+
+      /* Scroll-driven parallax is declared on the feature phones. */
+      const drifted = document.querySelector('.feature-visual .phone-stage');
+      out.parallax = drifted ? getComputedStyle(drifted).animationTimeline : 'missing';
+
+      /* Scrollytelling: scrolling to each step brings its shot to the pinned phone. */
+      const story = document.querySelector('.story');
+      const storyStage = story?.querySelector('.story-stage');
+      if (story && storyStage) {
+        const steps = [...story.querySelectorAll('.story-step')];
+        const seen = [];
+        for (const step of steps) {
+          const r = step.getBoundingClientRect();
+          const line = innerHeight * (matchMedia('(max-width: 960px)').matches ? 0.72 : 0.5);
+          scrollTo({ top: scrollY + r.top + r.height / 2 - line, behavior: 'instant' });
+          await sleep(160);
+          seen.push({
+            step: step.dataset.step,
+            active: story.dataset.active,
+            on: story.querySelector('.story-phone.is-on')?.dataset.shot,
+            current: story.querySelector('.story-step.is-current')?.dataset.step,
+            p: Number(story.style.getPropertyValue('--story-p') || 0),
+          });
+        }
+        out.story = { sticky: getComputedStyle(storyStage).position, seen };
+        scrollTo({ top: 0, behavior: 'instant' });
+        await sleep(90);
+      }
       return out;
     })()`);
 
@@ -782,11 +820,29 @@ async function main() {
       pass('landing footer: source link is the repo with noopener');
     }
 
+    const story = landingAudit.story;
+    const seen = story?.seen || [];
+    if (!story || story.sticky !== 'sticky' || seen.length !== 3
+      || !seen.every((s) => s.active === s.step && s.on === s.step && s.current === s.step)
+      || !(seen[2].p > seen[0].p)) {
+      fail(`landing scroll story: ${JSON.stringify(story)}`);
+    } else {
+      pass(`landing scroll story: pinned phone follows ${seen.map((s) => s.on).join(' → ')}`);
+    }
+
+    if (!/view\(\)/.test(String(landingAudit.parallax || ''))) {
+      fail(`landing parallax: feature phone timeline is ${landingAudit.parallax || 'missing'}`);
+    } else {
+      pass('landing parallax: feature phone drift is scroll-driven');
+    }
+
     const dl = landingAudit.downloads;
-    if (!dl || !dl.apk || !dl.zip || dl.versions.length < 2 || !dl.versions.every((v) => /^v\d+\.\d+\.\d+$/.test(v))) {
+    if (!dl || dl.apkCount !== 1 || !dl.apkInCard || !dl.zip || dl.versions.length < 2
+      || !dl.versions.every((v) => /^v\d+\.\d+\.\d+$/.test(v))
+      || !(dl.orionH > 0 && dl.orionH < dl.apkBtnH)) {
       fail(`landing downloads: ${JSON.stringify(dl)}`);
     } else {
-      pass(`landing downloads: APK and extension links, versions ${dl.versions[0]}`);
+      pass(`landing downloads: one APK button, ${dl.orionH}px Orion badge beside it, versions ${dl.versions[0]}`);
     }
   } finally {
     try { await cdp?.send('Browser.close'); } catch { /* already closing */ }

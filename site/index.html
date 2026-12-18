@@ -61,7 +61,7 @@
         <a href="#download">Download</a>
         <div class="mm-actions">
           <a class="btn btn-ink" href="/app/?trial=1">Open the live trial</a>
-          <a class="btn btn-line" href="/downloads/lockin.apk" download>Download for Android</a>
+          <a class="btn btn-line" href="#download">See the downloads</a>
         </div>
       </nav>
     </div>
@@ -80,9 +80,9 @@
             <a class="btn btn-ink" href="/app/?trial=1">Open the live trial
               <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
             </a>
-            <a class="btn btn-line" href="/downloads/lockin.apk" download>
-              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
-              Download for Android
+            <a class="btn btn-line" href="#how">
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v11M5 11l5 5 5-5"/></svg>
+              Scroll the day
             </a>
           </div>
           <ul class="trust" aria-label="What Lockin promises">
@@ -94,6 +94,7 @@
 
         <div class="hero-visual" aria-label="Lockin screens and the Plan widget">
           <span class="hero-glow" aria-hidden="true"></span>
+          <span class="hero-dial" aria-hidden="true"></span>
           <span class="hero-dots" aria-hidden="true"></span>
 
           <figure class="phone phone-back">
@@ -124,31 +125,61 @@
       </div>
     </section>
 
-    <!-- ───────────────────────── How it works ───────────────────────── -->
-    <section class="section how" id="how" aria-labelledby="how-title">
-      <div class="wrap">
-        <div class="sec-head">
-          <div>
-            <p class="eyebrow"><i aria-hidden="true"></i>How it works</p>
-            <h2 id="how-title">Three things, <em>done properly.</em></h2>
-          </div>
-          <p class="sec-lede">No feed. No streak shop. No leaderboard. Just the next block, the hold, and the arithmetic.</p>
+    <!-- ───────────────────────── How it works · scroll story ───────────────────────── -->
+    <section class="how story" id="how" aria-labelledby="how-title" data-active="plan">
+      <div class="wrap story-head">
+        <div>
+          <p class="eyebrow eyebrow-light"><i aria-hidden="true"></i>How it works · scroll the day</p>
+          <h2 id="how-title">Three things, <em>done properly.</em></h2>
         </div>
-        <ol class="beats">
-          <li class="beat">
-            <span class="beat-num">01</span>
+        <p class="story-lede">No feed. No streak shop. No leaderboard. Scroll through one day — the plan, the hold, and the arithmetic — and watch the screen follow.</p>
+      </div>
+
+      <div class="wrap story-grid">
+        <div class="story-stage">
+          <div class="story-rail" aria-hidden="true">
+            <span class="story-rail-track"><i></i></span>
+            <ol class="story-times">
+              <li data-time="plan"><b>06:30</b><span>Plan</span></li>
+              <li data-time="hold"><b>14:00</b><span>Hold</span></li>
+              <li data-time="keep"><b>15:30</b><span>Keep</span></li>
+            </ol>
+          </div>
+          <div class="story-phone-wrap">
+            <span class="story-glow" aria-hidden="true"></span>
+            <figure class="phone story-phone is-on" data-shot="plan">
+              <img src="/assets/img/shot-plan.png" width="540" height="960" alt="Lockin's Plan screen: today's blocks from Morning maths at 06:30 through Sleep at 23:00, with the plan switched on." loading="lazy" decoding="async">
+            </figure>
+            <figure class="phone story-phone" data-shot="hold">
+              <img src="/assets/img/shot-focus.png" width="540" height="960" alt="Lockin's Focus screen set to 25 minutes, with the Start 25 minutes button." loading="lazy" decoding="async">
+            </figure>
+            <figure class="phone story-phone" data-shot="keep">
+              <img src="/assets/img/shot-today.png" width="540" height="960" alt="Lockin's Today screen: 1h 33m focused of a 2-hour daily target, a Start button, the current block and the week's bars." loading="lazy" decoding="async">
+            </figure>
+            <span class="story-tag" data-tag="plan"><i></i>06:30 · Morning maths</span>
+            <span class="story-tag" data-tag="hold"><i></i>Hold · wake lock on</span>
+            <span class="story-tag" data-tag="keep"><i></i>15:30 · counted</span>
+          </div>
+        </div>
+
+        <ol class="story-steps">
+          <li class="story-step is-current" data-step="plan">
+            <span class="story-step-no">01 · 06:30</span>
             <h3>Plan the week.</h3>
-            <p>Name a block, choose the days. Lockin repeats it, sounds an alarm if you want one, and keeps the next block on your home screen.</p>
+            <p>Name a block, choose the days. Lockin repeats it, sounds an alarm if you want one, and keeps the next block on your home screen — Morning maths, Physics deep work, Revision, Sleep.</p>
+            <span class="story-meta">Plan screen · today's blocks</span>
           </li>
-          <li class="beat">
-            <span class="beat-num">02</span>
+          <li class="story-step" data-step="hold">
+            <span class="story-step-no">02 · 14:00</span>
             <h3>Hold to start.</h3>
-            <p>The ring has to close before a session begins. Leave in the first twenty seconds and nothing is banked against you.</p>
+            <p>The ring has to close before a session begins. A tap cannot start it and a pocket cannot end it. Leave in the first twenty seconds and nothing is banked against you.</p>
+            <span class="story-meta">Focus screen · 25 minute hold</span>
           </li>
-          <li class="beat">
-            <span class="beat-num">03</span>
+          <li class="story-step" data-step="keep">
+            <span class="story-step-no">03 · 15:30</span>
             <h3>Keep the minutes.</h3>
-            <p>Only real time counts. A day meets the target it was set against, and seven days are shown exactly as they happened.</p>
+            <p>Only real time counts. The day meets the target it was set against, and the seven days after it are shown exactly as they happened — a gap is a gap, not a lost streak.</p>
+            <span class="story-meta">Today screen · 1h 33m counted</span>
           </li>
         </ol>
       </div>
@@ -382,10 +413,15 @@
             <h3>Lockin for Android</h3>
             <p>Exact plan alarms, app blocking, the screen-time chart, six themed widgets and the optional kiosk.</p>
             <div class="dl-meta"><span>APK</span><b data-dl-version>v3.4.0</b><span data-dl-apk-size>2.91 MB</span></div>
-            <a class="btn btn-lime" href="/downloads/lockin.apk" download>
-              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
-              Download the APK
-            </a>
+            <div class="dl-actions">
+              <a class="btn btn-lime" href="/downloads/lockin.apk" download>
+                <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+                Download the APK
+              </a>
+              <a class="dl-orion" href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study" rel="noopener">
+                <img src="/assets/img/badge-orion.png" width="560" height="159" alt="Get it on Orion Store" loading="lazy" decoding="async">
+              </a>
+            </div>
           </article>
 
           <article class="dl-card dl-ext">
@@ -396,10 +432,12 @@
             <h3>Block sites on the laptop.</h3>
             <p>Block sites on a schedule, cap daily minutes, and cut Shorts and Reels at the URL. Load it once from <span class="mono">chrome://extensions</span>.</p>
             <div class="dl-meta"><span>ZIP</span><b data-dl-version>v3.4.0</b><span data-dl-zip-size>276 KB</span></div>
-            <a class="btn btn-ink" href="/downloads/lockin-extension.zip" download>
-              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
-              Download the extension
-            </a>
+            <div class="dl-actions">
+              <a class="btn btn-ink" href="/downloads/lockin-extension.zip" download>
+                <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+                Download the extension
+              </a>
+            </div>
           </article>
         </div>
 
@@ -411,10 +449,6 @@
               <p>Nothing is granted until you enable it inside the app. The only permissions Lockin can ask for are Usage access and the optional accessibility service, each explained before you turn it on.</p>
             </div>
           </details>
-          <div class="dl-badges" aria-label="Store badges">
-            <a href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study" rel="noopener"><img src="/assets/img/badge-orion.png" width="560" height="159" alt="Get it on Orion Store" loading="lazy" decoding="async"></a>
-            <a href="/downloads/lockin.apk" download><img src="/assets/img/badge-apk.png" width="560" height="159" alt="Download the Lockin Android APK" loading="lazy" decoding="async"></a>
-          </div>
         </div>
         <div class="dl-links">
           <a href="https://github.com/rudra-th/Lockin/releases" rel="noopener">GitHub Releases</a>
@@ -486,8 +520,7 @@
           <div>
             <h4>Get it</h4>
             <a href="/app/?trial=1">Browser trial</a>
-            <a href="/downloads/lockin.apk" download>Android APK</a>
-            <a href="/downloads/lockin-extension.zip" download>Chrome extension</a>
+            <a href="/downloads/">Android APK &amp; extension</a>
             <a href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study" rel="noopener">Orion Store</a>
           </div>
           <div>
