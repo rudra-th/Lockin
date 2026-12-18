@@ -631,7 +631,7 @@ async function main() {
       const out = {
         headline: null, actions: null, badLinks: [], source: null, shots: [],
         overflow: 0, tiny: [], widget: null, menu: null, downloads: null,
-        story: null, parallax: null,
+        story: null, parallax: null, twists: null,
       };
 
       /* The display headline must paint on frame one, not fade in late. */
@@ -745,10 +745,40 @@ async function main() {
       const drifted = document.querySelector('.feature-visual .phone-stage');
       out.parallax = drifted ? getComputedStyle(drifted).animationTimeline : 'missing';
 
+      /* Twists are driven by scroll timelines (hero/plan/hold/widget/trial)
+         and the hero's --ry must actually advance as the page scrolls. */
+      const timelineOf = (sel) => {
+        const n = document.querySelector(sel);
+        return n ? getComputedStyle(n).animationTimeline : 'missing';
+      };
+      const heroMain = document.querySelector('.hero-visual .phone-main');
+      const heroRy = () => (heroMain
+        ? parseFloat(getComputedStyle(heroMain).getPropertyValue('--ry')) || 0
+        : null);
+      scrollTo({ top: 0, behavior: 'instant' });
+      await sleep(90);
+      const ry0 = heroRy();
+      scrollTo({ top: 680, behavior: 'instant' });
+      await sleep(160);
+      const ry1 = heroRy();
+      scrollTo({ top: 0, behavior: 'instant' });
+      await sleep(80);
+      out.twists = {
+        hero: timelineOf('.hero-visual .phone-main'),
+        heroBack: timelineOf('.hero-visual .phone-back'),
+        plan: timelineOf('.feature-visual .phone-stage'),
+        focus: timelineOf('.focus-visual .phone-dark'),
+        ring: timelineOf('.focus-visual .ring-art'),
+        widget: timelineOf('.widget-stage'),
+        trial: timelineOf('.trial .demo-card'),
+        heroRy: [ry0, ry1],
+      };
+
       /* Scrollytelling: scrolling to each step brings its shot to the pinned phone. */
       const story = document.querySelector('.story');
       const storyStage = story?.querySelector('.story-stage');
-      if (story && storyStage) {
+      const storyWrap = story?.querySelector('.story-phone-wrap');
+      if (story && storyStage && storyWrap) {
         const steps = [...story.querySelectorAll('.story-step')];
         const seen = [];
         for (const step of steps) {
@@ -762,6 +792,7 @@ async function main() {
             on: story.querySelector('.story-phone.is-on')?.dataset.shot,
             current: story.querySelector('.story-step.is-current')?.dataset.step,
             p: Number(story.style.getPropertyValue('--story-p') || 0),
+            twist: getComputedStyle(storyWrap).transform,
           });
         }
         out.story = { sticky: getComputedStyle(storyStage).position, seen };
@@ -834,6 +865,24 @@ async function main() {
       fail(`landing parallax: feature phone timeline is ${landingAudit.parallax || 'missing'}`);
     } else {
       pass('landing parallax: feature phone drift is scroll-driven');
+    }
+
+    const twists = landingAudit.twists || {};
+    if (!/scroll/.test(String(twists.hero || '')) || !/scroll/.test(String(twists.heroBack || ''))
+      || !['plan', 'focus', 'ring', 'widget', 'trial'].every((k) => /view\(\)/.test(String(twists[k] || '')))
+      || !Array.isArray(twists.heroRy) || twists.heroRy.length !== 2
+      || !(Math.abs(twists.heroRy[1] - twists.heroRy[0]) > 5)) {
+      fail(`landing scroll twists: ${JSON.stringify(twists)}`);
+    } else {
+      pass(`landing scroll motion: hero --ry ${twists.heroRy[0]}°→${twists.heroRy[1]}°, plan/hold/widget/demo cards twist on scroll`);
+    }
+
+    if (!(/^matrix3d\(/.test(String(seen[0]?.twist || ''))
+      && /^matrix3d\(/.test(String(seen[2]?.twist || ''))
+      && seen[0].twist !== seen[2].twist)) {
+      fail(`landing scroll story: pinned phone does not twist between steps (${String(seen[0]?.twist || '').slice(0, 40)} → ${String(seen[2]?.twist || '').slice(0, 40)})`);
+    } else {
+      pass('landing scroll story: pinned phone twists in 3D from step 1 to step 3');
     }
 
     const dl = landingAudit.downloads;

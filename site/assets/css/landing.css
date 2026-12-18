@@ -81,6 +81,14 @@
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 
+/* Registered so scroll timelines can twist the phones around both axes,
+   and so hover tilts can transition without touching `transform`. */
+@property --ry { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --rx { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --hov { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --lift { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
 /* ---------- reset ---------- */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -632,6 +640,7 @@ button { font: inherit; color: inherit; }
 .hero-visual {
   position: relative;
   min-height: clamp(500px, 43vw, 610px);
+  perspective: 1200px;
   animation: heroIn .55s .05s var(--ease) both;
 }
 .hero-glow {
@@ -651,7 +660,7 @@ button { font: inherit; color: inherit; }
   left: 53%;
   width: min(96%, 570px);
   aspect-ratio: 1;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(var(--spin, 0deg));
   border-radius: 50%;
   border: 1px solid rgba(23, 21, 15, .16);
   background: repeating-conic-gradient(from 0deg, rgba(23, 21, 15, .34) 0deg .7deg, transparent .7deg 15deg);
@@ -675,8 +684,12 @@ button { font: inherit; color: inherit; }
   top: 49%;
   right: 3%;
   z-index: 3;
-  transform: translateY(-50%) rotate(1.5deg);
-  transition: transform .5s var(--ease);
+  transform:
+    translateY(calc(-50% + var(--lift, 0px)))
+    rotate(calc(1.5deg + var(--hov, 0deg)))
+    rotateY(var(--ry, 0deg))
+    rotateX(var(--rx, 0deg));
+  transition: --hov .5s var(--ease);
 }
 .hero-visual .phone-back {
   position: absolute;
@@ -684,14 +697,18 @@ button { font: inherit; color: inherit; }
   left: 1%;
   z-index: 1;
   width: clamp(194px, 20.4vw, 246px);
-  transform: translateY(-50%) rotate(-7deg);
+  transform:
+    translateY(calc(-50% + var(--lift, 0px)))
+    rotate(-7deg)
+    rotateY(var(--ry, 0deg))
+    rotateX(var(--rx, 0deg));
   opacity: .94;
   filter: saturate(.9);
   box-shadow:
     0 0 0 1px rgba(23, 21, 15, .2),
     0 28px 50px -26px rgba(23, 21, 15, .42);
 }
-.hero-visual:hover .phone-main { transform: translateY(-50%) rotate(.8deg); }
+.hero-visual:hover .phone-main { --hov: -.7deg; }
 
 .float-chip {
   position: absolute;
@@ -733,7 +750,11 @@ button { font: inherit; color: inherit; }
   width: clamp(236px, 23vw, 278px);
   padding: 16px 18px;
   border-radius: 22px;
-  transform: rotate(-1.5deg);
+  transform:
+    translateY(var(--lift, 0px))
+    rotate(-1.5deg)
+    rotateY(var(--ry, 0deg))
+    rotateX(var(--rx, 0deg));
 }
 
 /* ---------- the widget card (hero + preview) ---------- */
@@ -990,6 +1011,8 @@ button { font: inherit; color: inherit; }
   justify-content: center;
   gap: clamp(14px, 2.4vw, 32px);
   height: clamp(470px, calc(100svh - 108px), 780px);
+  perspective: 1300px;
+  perspective-origin: 50% 46%;
 }
 
 .story-rail {
@@ -1091,7 +1114,7 @@ button { font: inherit; color: inherit; }
   height: 100%;
   margin: 0;
   opacity: 0;
-  transform: rotate(-2deg) translateY(16px) scale(.965);
+  transform: rotate(-2deg) translateY(26px) scale(.94);
   transition: opacity .5s var(--ease), transform .6s var(--ease);
   pointer-events: none;
   box-shadow:
@@ -1102,6 +1125,22 @@ button { font: inherit; color: inherit; }
 .story-phone.is-on {
   opacity: 1;
   transform: rotate(-2deg) translateY(0) scale(1);
+}
+
+/* The phone twists continuously with the scroll progress JS paints on
+   the section (--story-p: 0 at step one, 1 at step three). */
+@media (prefers-reduced-motion: no-preference) {
+  .story-phone-wrap {
+    transform:
+      translateY(calc((var(--story-p, .5) - .5) * -26px))
+      rotateY(calc((var(--story-p, .5) - .5) * 30deg))
+      rotateX(calc((.5 - var(--story-p, .5)) * 14deg))
+      rotate(calc((var(--story-p, .5) - .5) * 5deg));
+  }
+  .story-glow {
+    transform: translate(-50%, -50%) scale(calc(.84 + var(--story-p, .5) * .32));
+    opacity: calc(.68 + var(--story-p, .5) * .32);
+  }
 }
 
 .story-tag {
@@ -1275,6 +1314,7 @@ button { font: inherit; color: inherit; }
     var(--paper-3);
   overflow: hidden;
   isolation: isolate;
+  perspective: 1100px;
 }
 .panel::before {
   content: '';
@@ -1302,10 +1342,14 @@ button { font: inherit; color: inherit; }
   position: relative;
   z-index: 1;
   width: clamp(216px, 23vw, 268px);
-  transform: rotate(1.5deg);
-  transition: transform .5s var(--ease);
+  transform:
+    rotate(calc(1.5deg + var(--hov, 0deg)))
+    rotateY(var(--ry, 0deg))
+    rotateX(var(--rx, 0deg))
+    translateY(var(--lift, 0px));
+  transition: --hov .5s var(--ease);
 }
-.panel:hover .phone-stage { transform: rotate(.6deg) translateY(-4px); }
+.panel:hover .phone-stage { --hov: -.9deg; }
 
 .chip-float {
   position: absolute;
@@ -1392,6 +1436,7 @@ button { font: inherit; color: inherit; }
   justify-content: center;
   min-height: clamp(440px, 38vw, 560px);
   min-width: 0;
+  perspective: 1100px;
 }
 .ring-art {
   position: absolute;
@@ -1399,7 +1444,7 @@ button { font: inherit; color: inherit; }
   left: 50%;
   width: min(96%, 580px);
   height: auto;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(var(--spin, 0deg));
   pointer-events: none;
 }
 .ring-track,
@@ -1426,14 +1471,18 @@ button { font: inherit; color: inherit; }
   position: relative;
   z-index: 1;
   width: clamp(212px, 22vw, 258px);
-  transform: rotate(-2deg);
+  transform:
+    rotate(calc(-2deg + var(--hov, 0deg)))
+    rotateY(var(--ry, 0deg))
+    rotateX(var(--rx, 0deg))
+    translateY(var(--lift, 0px));
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, .1),
     0 40px 80px -28px rgba(0, 0, 0, .85),
     inset 0 1px 0 rgba(255, 255, 255, .18);
-  transition: transform .5s var(--ease);
+  transition: --hov .5s var(--ease);
 }
-.focus-visual:hover .phone-dark { transform: rotate(-.8deg) translateY(-4px); }
+.focus-visual:hover .phone-dark { --hov: 1.2deg; }
 
 .chip-dark {
   position: absolute;
@@ -2294,22 +2343,23 @@ button { font: inherit; color: inherit; }
 .rules .rule:nth-child(4) { transition-delay: 140ms; }
 .rules .rule:nth-child(3) { transition-delay: 70ms; }
 
-/* ---------- scroll-driven parallax (progressive enhancement) ---------- */
+/* ---------- scroll-driven twists, tilts & parallax (progressive) ---------- */
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .hero-visual .phone-back {
-      animation: heroBack linear both;
+    /* Hero: the two phones counter-twist and drift apart as the page leaves. */
+    .hero-visual .phone-main {
+      animation: heroMainTwist linear both;
       animation-timeline: scroll(root);
       animation-range: 0px 720px;
     }
-    .hero-visual .phone-main {
-      animation: heroMain linear both;
+    .hero-visual .phone-back {
+      animation: heroBackTwist linear both;
       animation-timeline: scroll(root);
       animation-range: 0px 720px;
     }
     .hero-visual .hero-widget {
-      animation: heroWidget linear both;
+      animation: heroWidgetTwist linear both;
       animation-timeline: scroll(root);
       animation-range: 0px 720px;
     }
@@ -2318,11 +2368,46 @@ button { font: inherit; color: inherit; }
       animation-timeline: scroll(root);
       animation-range: 0px 720px;
     }
-    .feature-visual .phone-stage,
-    .focus-visual .phone-dark {
-      animation: driftUp linear both;
+    .hero-visual .hero-dial {
+      animation: heroDial linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 900px;
+    }
+
+    /* Plan panel: the phone swings round as it crosses the viewport. */
+    .feature-visual .phone-stage {
+      animation: planTwist linear both;
       animation-timeline: view();
       animation-range: cover 6% cover 94%;
+    }
+    .panel .chip-float {
+      animation: chipDrift linear both;
+      animation-timeline: view();
+      animation-range: cover 6% cover 94%;
+    }
+
+    /* Hold band: opposite twist; the ring turns slowly behind the phone. */
+    .focus-visual .phone-dark {
+      animation: focusTwist linear both;
+      animation-timeline: view();
+      animation-range: cover 6% cover 94%;
+    }
+    .focus-visual .ring-art {
+      animation: ringTurn linear both;
+      animation-timeline: view();
+      animation-range: cover 4% cover 96%;
+    }
+    .focus-visual .chip-dark {
+      animation: chipDriftDark linear both;
+      animation-timeline: view();
+      animation-range: cover 6% cover 94%;
+    }
+
+    /* Widget preview & demo card: gentle 3D card drift through the viewport. */
+    .widget-stage {
+      animation: cardTilt linear both;
+      animation-timeline: view();
+      animation-range: cover 8% cover 92%;
     }
     .trial .demo-card {
       animation: driftUp linear both;
@@ -2331,11 +2416,46 @@ button { font: inherit; color: inherit; }
     }
   }
 }
-@keyframes heroBack { from { translate: 0 0; } to { translate: 0 46px; } }
-@keyframes heroMain { from { translate: 0 0; } to { translate: 0 -14px; } }
-@keyframes heroWidget { from { translate: 0 0; } to { translate: 0 -38px; } }
+
+@keyframes heroMainTwist {
+  from { --ry: -12deg; --rx: 4deg; --lift: 0px; }
+  to { --ry: 17deg; --rx: -6deg; --lift: -28px; }
+}
+@keyframes heroBackTwist {
+  from { --ry: 15deg; --rx: -3deg; --lift: 0px; }
+  to { --ry: -17deg; --rx: 7deg; --lift: 54px; }
+}
+@keyframes heroWidgetTwist {
+  from { --ry: -9deg; --rx: 3deg; --lift: 0px; }
+  to { --ry: 11deg; --rx: -5deg; --lift: -42px; }
+}
 @keyframes heroChip { from { translate: 0 0; } to { translate: 0 28px; } }
-@keyframes driftUp { from { translate: 0 40px; } to { translate: 0 -40px; } }
+@keyframes heroDial { from { --spin: 0deg; } to { --spin: 72deg; } }
+@keyframes planTwist {
+  from { --ry: -18deg; --rx: 7deg; --lift: 40px; }
+  to { --ry: 16deg; --rx: -6deg; --lift: -40px; }
+}
+@keyframes focusTwist {
+  from { --ry: 18deg; --rx: 8deg; --lift: 40px; }
+  to { --ry: -16deg; --rx: -7deg; --lift: -40px; }
+}
+@keyframes chipDrift {
+  from { translate: 0 26px; rotate: -2deg; }
+  to { translate: 0 -28px; rotate: 2deg; }
+}
+@keyframes chipDriftDark {
+  from { translate: 0 30px; rotate: 2deg; }
+  to { translate: 0 -30px; rotate: -2deg; }
+}
+@keyframes ringTurn { from { --spin: -28deg; } to { --spin: 28deg; } }
+@keyframes cardTilt {
+  from { transform: perspective(1400px) rotateY(-5deg) rotateX(2.4deg) translateY(26px); }
+  to { transform: perspective(1400px) rotateY(5deg) rotateX(-2.4deg) translateY(-26px); }
+}
+@keyframes driftUp {
+  from { translate: 0 40px; rotate: -1.5deg; }
+  to { translate: 0 -40px; rotate: 1.5deg; }
+}
 
 /* ---------- shared with /downloads/ ---------- */
 
@@ -2476,9 +2596,14 @@ button { font: inherit; color: inherit; }
     left: 50%;
     right: auto;
     width: clamp(212px, 58vw, 246px);
-    transform: translateX(-50%) rotate(1.5deg);
+    transform:
+      translateX(-50%)
+      translateY(var(--lift, 0px))
+      rotate(calc(1.5deg + var(--hov, 0deg)))
+      rotateY(var(--ry, 0deg))
+      rotateX(var(--rx, 0deg));
   }
-  .hero-visual:hover .phone-main { transform: translateX(-50%) rotate(.8deg); }
+  .hero-visual:hover .phone-main { --hov: -.7deg; }
   .hero-widget {
     left: 0;
     bottom: 0;
