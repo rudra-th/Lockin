@@ -710,6 +710,76 @@ button { font: inherit; color: inherit; }
 }
 .hero-visual:hover .phone-main { --hov: -.7deg; }
 
+/* The handoff phone lives outside the hero so it can cross sections without
+   being clipped; the script positions it between the two real slots. */
+.hero-traveler { display: none; }
+
+/* hero → story handoff: the hero phone is the scripted copy while travelling,
+   and the pinned story phone takes over the instant it docks. */
+@media (prefers-reduced-motion: no-preference) {
+  .handoff .hero-visual .phone-main { opacity: 0; }
+  .handoff .story-phone-wrap { opacity: var(--handoff-land, 0); }
+  .handoff .hero-traveler {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    overflow: clip;
+    pointer-events: none;
+    perspective: 1200px;
+    perspective-origin: 50% 50%;
+    animation: heroIn .55s .05s var(--ease) both;
+  }
+  .hero-traveler-rig {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 286px;
+    height: 508px;
+    transform-origin: 50% 50%;
+    will-change: transform;
+  }
+  .hero-traveler-glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 175%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(198, 242, 78, .24), rgba(198, 242, 78, .07) 48%, transparent 72%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(.84);
+  }
+  .hero-traveler .phone-traveler {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 8px;
+    aspect-ratio: auto;
+  }
+  .hero-traveler .trav-screen {
+    position: absolute;
+    inset: 8px;
+    border-radius: clamp(22px, 2.1vw, 34px);
+    overflow: hidden;
+    background: #0e1013;
+    transform: translateZ(0);
+  }
+  .hero-traveler .trav-screen img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    border-radius: 0;
+  }
+  .hero-traveler .trav-plan { transform: translate3d(0, 104%, 0); will-change: transform; }
+}
+
 .float-chip {
   position: absolute;
   top: 4%;
