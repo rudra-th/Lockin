@@ -615,9 +615,9 @@ async function main() {
     await sleep(300);
     await waitFor(async () => evaluate(main.sessionId, 'document.readyState === "complete"'), 'reload');
 
-    /* 4. The landing page: an honest demo chart, a headline that paints on
-       frame one, and links that go where they say. Run without reduced motion,
-       because this section is testing the motion itself. */
+    /* 4. The landing page: real app screenshots, a headline that paints on
+       frame one, widgets you can switch, a menu that opens, and links that
+       go where they say. Run without reduced motion. */
     const site = await serve(join(ROOT, 'site'), { '/app/': APP });
     siteServer = site.server;
     const landing = await open(null, false);
@@ -628,45 +628,16 @@ async function main() {
 
     const landingAudit = await evaluate(landing.sessionId, `(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      const MAX = 310 * 1.08;
-      const out = { bars: [], goal: null, headline: null, actions: null, steps: null, badLinks: [], source: null, total: [], overlap: 0 };
+      const out = {
+        headline: null, actions: null, badLinks: [], source: null, shots: [],
+        overflow: 0, tiny: [], widget: null, menu: null, downloads: null,
+      };
 
-      for (const day of document.querySelectorAll('.cp-day')) {
-        const label = (day.querySelector('b') || {}).textContent || '';
-        const m = /^(\\d+)h\\s*(\\d+)$/.exec(label.trim());
-        const raw = (day.querySelector('i') || {}).style ? day.querySelector('i').style.getPropertyValue('--h') : '';
-        const pct = parseFloat(raw);
-        if (!m || !Number.isFinite(pct)) { out.bars.push({ label, pct: null, want: null }); continue; }
-        const mins = Number(m[1]) * 60 + Number(m[2]);
-        out.bars.push({
-          label, mins, pct,
-          want: Math.round((mins / MAX) * 1000) / 10,
-          over: day.classList.contains('over'),
-          shouldOver: mins > 180,
-        });
-      }
+      /* The display headline must paint on frame one, not fade in late. */
+      const h1 = document.querySelector('.hero h1');
+      out.headline = h1 ? getComputedStyle(h1).animationName : 'missing';
 
-      const bars = document.querySelector('.cp-bars');
-      const firstBar = document.querySelector('.cp-day i');
-      const goal = document.querySelector('.cp-goal');
-      if (bars && firstBar && goal) {
-        const firstPct = parseFloat(firstBar.style.getPropertyValue('--h')) / 100;
-        /* offsetHeight, not getBoundingClientRect: the bars start at scaleY(0)
-           and the rect would read zero until the reveal runs. */
-        const rowH = firstBar.offsetHeight / firstPct;
-        out.goal = {
-          fromBarsTop: Math.round((goal.getBoundingClientRect().top - bars.getBoundingClientRect().top) * 10) / 10,
-          want: Math.round(rowH * (1 - 180 / MAX) * 10) / 10,
-        };
-      }
-
-      const span = document.querySelector('.hero h1 .line > span');
-      out.headline = span ? getComputedStyle(span).animationName : 'missing';
-
-      /* Assert the contract, not the clock: a 240ms rise on a 40ms delay is
-         inside 400ms on any machine, where reading the opacity at a fixed
-         moment only proves the runner was fast enough. getComputedStyle
-         reports durations in seconds ("0.24s"), so read them as ms. */
+      /* The action row may rise, but it has to be readable inside 400ms. */
       const num = (v) => Math.max(...String(v).split(',').map((x) => {
         const n = parseFloat(x) || 0;
         return /ms\\s*$/.test(x.trim()) ? n : n * 1000;
@@ -680,62 +651,87 @@ async function main() {
         out.actions = { ms: Math.round(total), opacity: shown };
       }
 
-      /* The leaving step must finish before the entering one starts, or two
-         bodies of copy are legible at once. Compare the computed numbers
-         rather than sampling mid-transition. */
-      const active = document.querySelector('.step.is-active');
-      const idle = document.querySelector('.step:not(.is-active)');
-      out.steps = active && idle
-        ? { leave: num(getComputedStyle(idle).transitionDuration), enter: num(getComputedStyle(active).transitionDelay) }
-        : null;
-
       for (const a of document.querySelectorAll('a[href^="#"]')) {
         const href = a.getAttribute('href');
         if (!href || href === '#') continue;
         if (!document.getElementById(href.slice(1))) out.badLinks.push(href);
       }
 
-      const src = [...document.querySelectorAll('footer a')].find((a) => /github\\.com/.test(a.href));
+      const src = [...document.querySelectorAll('footer a')]
+        .find((a) => /^https:\\/\\/github\\.com\\/rudra-th\\/Lockin\\/?$/.test(a.href));
       out.source = src ? { href: src.href, rel: src.rel } : null;
 
-      const total = document.querySelector('.cp-total');
-      if (total) {
-        out.total = [...total.childNodes]
-          .map((n) => (n.nodeType === 3 ? n.textContent.trim() : '[' + n.tagName.toLowerCase() + ':' + n.textContent.trim() + ']'))
-          .filter(Boolean);
+      /* Every screenshot on the page is the real 540x960 store capture. Some sit
+         below the fold or in a display:none frame at this viewport, so pull them
+         eager and wait for each file. */
+      const shots = [...document.querySelectorAll('.phone img')];
+      await Promise.all(shots.map((img) => new Promise((resolve) => {
+        if (img.complete && img.naturalWidth) return resolve();
+        img.loading = 'eager';
+        const done = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(done, 5000);
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      })));
+      out.shots = shots.map((img) => ({
+        src: img.getAttribute('src') || '',
+        w: img.naturalWidth, h: img.naturalHeight,
+      }));
+
+      out.overflow = Math.round(
+        Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth,
+      );
+
+      for (const n of document.querySelectorAll('main *, footer *, header *')) {
+        if (n.children.length) continue;
+        if (n.closest('[aria-hidden="true"], svg, .skip, [hidden], noscript')) continue;
+        if (!n.textContent.trim()) continue;
+        const fs = parseFloat(getComputedStyle(n).fontSize);
+        if (fs < 11.99) out.tiny.push({ cls: String(n.className || n.tagName).slice(0, 30), fs: Math.round(fs * 100) / 100, text: n.textContent.trim().slice(0, 24) });
       }
 
-      const story = document.querySelector('.story');
-      if (story) {
-        const steps = [...document.querySelectorAll('.step')];
-        const top = story.getBoundingClientRect().top + scrollY;
-        /* Read each position after the 300ms handover has settled: a step that
-           is still fading out is not "visible" to a reader, but a step that
-           stays legible at rest is. */
-        for (let k = 0; k <= 10; k++) {
-          scrollTo(0, Math.max(0, top + (story.offsetHeight - innerHeight) * (k / 10)));
-          await sleep(320);
-          const on = steps.filter((s) => parseFloat(getComputedStyle(s).opacity) > 0.1).length;
-          out.overlap = Math.max(out.overlap, on);
-        }
-        scrollTo(0, 0);
+      /* The widget preview really switches theme and style. */
+      const preview = document.getElementById('widget-preview');
+      const paper = document.querySelector('.ws-btn[data-wg-theme="paper"]');
+      const midnight = document.querySelector('.ws-btn[data-wg-theme="midnight"]');
+      const focus = document.querySelector('.ws-btn[data-wg-style="focus"]');
+      const timeline = document.querySelector('.ws-btn[data-wg-style="timeline"]');
+      if (preview && paper && midnight && focus && timeline) {
+        paper.click();
+        focus.click();
+        out.widget = {
+          theme: preview.dataset.theme,
+          style: preview.dataset.style,
+          paper: paper.getAttribute('aria-pressed'),
+          midnight: midnight.getAttribute('aria-pressed'),
+          focus: focus.getAttribute('aria-pressed'),
+          timeline: timeline.getAttribute('aria-pressed'),
+          rowsHidden: getComputedStyle(preview.querySelector('.wg-rows')).display === 'none',
+        };
+        midnight.click();
+        timeline.click();
+        out.widget.resetTheme = preview.dataset.theme;
+        out.widget.resetStyle = preview.dataset.style;
       }
+
+      /* At 390 the burger replaces the link row and opens the menu. */
+      const burger = document.getElementById('nav-burger');
+      const menu = document.getElementById('mobile-menu');
+      if (burger && menu) {
+        const before = menu.hidden;
+        burger.click();
+        const opened = !menu.hidden && burger.getAttribute('aria-expanded') === 'true';
+        burger.click();
+        const closed = menu.hidden && burger.getAttribute('aria-expanded') === 'false';
+        out.menu = { display: getComputedStyle(burger).display, before, opened, closed };
+      }
+
+      const apk = document.querySelector('a[href="/downloads/lockin.apk"]');
+      const zip = document.querySelector('a[href="/downloads/lockin-extension.zip"]');
+      const versions = [...document.querySelectorAll('[data-dl-version]')].map((n) => n.textContent.trim());
+      out.downloads = { apk: !!apk, zip: !!zip, versions };
       return out;
     })()`);
-
-    const badBars = landingAudit.bars.filter((b) => b.pct === null || Math.abs(b.pct - b.want) > 1);
-    if (badBars.length) fail(`landing chart: bar height does not match its label - ${badBars.map((b) => `${b.label} ${b.pct}% (want ${b.want}%)`).join(', ')}`);
-    else pass(`landing chart: ${landingAudit.bars.length} bars match their labels`);
-
-    const badOver = landingAudit.bars.filter((b) => b.over !== b.shouldOver);
-    if (badOver.length) fail(`landing chart: wrong over-goal marks - ${badOver.map((b) => `${b.label}${b.over ? ' marked' : ''}`).join(', ')}`);
-    else pass('landing chart: over-goal marks follow the 3 h line');
-
-    if (!landingAudit.goal || Math.abs(landingAudit.goal.fromBarsTop - landingAudit.goal.want) > 8) {
-      fail(`landing chart: goal line sits at ${landingAudit.goal?.fromBarsTop}px, expected ${landingAudit.goal?.want}px`);
-    } else {
-      pass(`landing chart: goal line at ${landingAudit.goal.fromBarsTop}px (want ${landingAudit.goal.want}px)`);
-    }
 
     if (landingAudit.headline !== 'none') fail(`landing hero: headline still animates (${landingAudit.headline})`);
     else pass('landing hero: headline paints on frame one');
@@ -747,10 +743,34 @@ async function main() {
       pass(`landing hero: actions arrive in ${acts.ms}ms`);
     }
 
-    const handover = landingAudit.steps;
-    if (!handover) fail('landing story: no active step to measure');
-    else if (handover.leave >= handover.enter) fail(`landing story: the leaving step (${handover.leave}ms) outlasts the incoming delay (${handover.enter}ms)`);
-    else pass(`landing story: leaves in ${handover.leave}ms, enters at ${handover.enter}ms`);
+    const badShots = landingAudit.shots.filter((s) => s.w !== 540 || s.h !== 960);
+    if (landingAudit.shots.length < 4 || badShots.length) {
+      fail(`landing screenshots: expected 4 real 540x960 captures, got ${landingAudit.shots.map((s) => `${s.src} ${s.w}x${s.h}`).join(', ') || 'none'}`);
+    } else {
+      pass(`landing screenshots: ${landingAudit.shots.length} real 540x960 captures loaded`);
+    }
+
+    if (landingAudit.overflow > 0) fail(`landing 390px: ${landingAudit.overflow}px horizontal overflow`);
+    else pass('landing 390px: no horizontal overflow');
+
+    if (landingAudit.tiny.length) fail(`landing text below 12px: ${landingAudit.tiny.map((t) => `${t.cls} ${t.fs}px "${t.text}"`).join(', ').slice(0, 240)}`);
+    else pass('landing text: nothing visible below 12px');
+
+    const widget = landingAudit.widget;
+    if (!widget || widget.theme !== 'paper' || widget.style !== 'focus' || widget.paper !== 'true' || widget.midnight !== 'false'
+      || widget.focus !== 'true' || widget.timeline !== 'false' || !widget.rowsHidden
+      || widget.resetTheme !== 'midnight' || widget.resetStyle !== 'timeline') {
+      fail(`landing widget switcher: ${JSON.stringify(widget)}`);
+    } else {
+      pass('landing widget: theme and style switches apply');
+    }
+
+    const menu = landingAudit.menu;
+    if (!menu || menu.display === 'none' || menu.before !== true || !menu.opened || !menu.closed) {
+      fail(`landing mobile menu: ${JSON.stringify(menu)}`);
+    } else {
+      pass('landing mobile menu: burger opens and closes it');
+    }
 
     if (landingAudit.badLinks.length) fail(`landing links: no target for ${landingAudit.badLinks.join(', ')}`);
     else pass('landing links: every in-page anchor resolves');
@@ -762,20 +782,12 @@ async function main() {
       pass('landing footer: source link is the repo with noopener');
     }
 
-    const totalText = landingAudit.total.join(' | ');
-    if (!landingAudit.total.some((n) => /this week/.test(n))) {
-      fail(`landing chart: total is one node (${totalText})`);
+    const dl = landingAudit.downloads;
+    if (!dl || !dl.apk || !dl.zip || dl.versions.length < 2 || !dl.versions.every((v) => /^v\d+\.\d+\.\d+$/.test(v))) {
+      fail(`landing downloads: ${JSON.stringify(dl)}`);
     } else {
-      /* The header must be the sum of the bars, not a nicer number. */
-      const sum = landingAudit.bars.reduce((n, b) => n + (b.mins || 0), 0);
-      const want = `${Math.floor(sum / 60)}h ${String(sum % 60).padStart(2, '0')}m`;
-      const said = (landingAudit.total.find((n) => /^\d+h\s*\d+m$/.test(n)) || '').replace(/\s+/, ' ');
-      if (said !== want) fail(`landing chart: header says ${said || 'nothing'}, bars sum to ${want}`);
-      else pass(`landing chart: total ${want} is the sum of the bars`);
+      pass(`landing downloads: APK and extension links, versions ${dl.versions[0]}`);
     }
-
-    if (landingAudit.overlap > 1) fail(`landing story: ${landingAudit.overlap} steps visible at once`);
-    else pass('landing story: one step at a time');
   } finally {
     try { await cdp?.send('Browser.close'); } catch { /* already closing */ }
     try { browser.kill(); } catch { /* gone */ }

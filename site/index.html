@@ -4,18 +4,21 @@
   <meta charset="utf-8">
   <title>Lockin — a study clock that locks in</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Lockin is a study-first focus app: recurring blocks, wake-locked Focus, a daily target, optional app blocking on Android, and a seven-day screen-time chart. Try the live browser trial.">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#07080a">
+  <meta name="description" content="A study-first focus app: recurring plan blocks, a wake-locked Focus session, a daily target built from real minutes, and six home-screen widgets in three themes. Free browser trial, Android APK and Chrome extension. No account, no ads, no analytics.">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#F6F3EC">
+  <link rel="canonical" href="https://lockin.surge.sh/">
   <meta property="og:title" content="Lockin — a study clock that locks in">
-  <meta property="og:description" content="Plan the week, start one session, and let Focus hold the screen. Android also covers the apps you choose.">
+  <meta property="og:description" content="Plan the week, hold to start, and let the minutes that actually happened count. Free browser trial, Android app and Chrome extension.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lockin.surge.sh/">
+  <meta property="og:image" content="https://lockin.surge.sh/app/assets/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="/app/favicon.svg" sizes="any" type="image/svg+xml">
   <link rel="icon" href="/app/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/app/assets/icons/apple-touch-icon.png">
   <link rel="preload" href="/app/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/app/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/app/assets/fonts/geist-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="prefetch" href="/app/?trial=1">
   <link rel="stylesheet" href="/assets/css/landing.css">
   <script>document.documentElement.classList.add('js');</script>
@@ -24,465 +27,487 @@
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="nav" id="top">
-    <a class="brand" href="#top" aria-label="Lockin home">
-      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-        <circle cx="32" cy="35" r="19.5" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-dasharray="103 19.6" transform="rotate(-65 32 35)"/>
-        <path d="M23.5 30.5v-1.5a8.5 8.5 0 0 1 17 0v1.5" fill="none" stroke="currentColor" stroke-width="3.6"/>
-        <rect x="20" y="27" width="24" height="20" rx="5.5" fill="currentColor"/>
-        <circle cx="32" cy="35.4" r="3.1" fill="#08090c"/>
-        <rect x="30.65" y="35.4" width="2.7" height="6.4" rx="1.3" fill="#08090c"/>
-      </svg>
-      <span>Lockin</span>
-    </a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="#story">The app</a>
-      <a href="#control">Phone</a>
-      <a href="#rules">Rules</a>
-      <a href="#faq">FAQ</a>
-      <a href="#download">Download</a>
-    </nav>
-    <a class="nav-cta" href="/app/?trial=1">Try it free</a>
+    <div class="wrap nav-in">
+      <a class="brand" href="#top" aria-label="Lockin home">
+        <img class="brand-icon" src="/app/assets/icons/icon-192.png" width="36" height="36" alt="">
+        <span class="brand-word">Lockin</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#how">The app</a>
+        <a href="#plan">Plan</a>
+        <a href="#focus">Focus</a>
+        <a href="#phone">Widgets</a>
+        <a href="#rules">Rules</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-right">
+        <a class="nav-quiet" href="#download">Download</a>
+        <a class="btn btn-ink btn-sm" href="/app/?trial=1">Open the trial
+          <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+        </a>
+        <button class="nav-burger" type="button" id="nav-burger" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+    <div class="mobile-menu" id="mobile-menu" hidden>
+      <nav class="wrap" aria-label="Mobile">
+        <a href="#how">The app</a>
+        <a href="#plan">Plan</a>
+        <a href="#focus">Focus</a>
+        <a href="#phone">Widgets</a>
+        <a href="#rules">Rules</a>
+        <a href="#faq">FAQ</a>
+        <a href="#download">Download</a>
+        <div class="mm-actions">
+          <a class="btn btn-ink" href="/app/?trial=1">Open the live trial</a>
+          <a class="btn btn-line" href="/downloads/lockin.apk" download>Download for Android</a>
+        </div>
+      </nav>
+    </div>
   </header>
 
   <main id="main">
+
+    <!-- ───────────────────────── Hero ───────────────────────── -->
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-aura" aria-hidden="true">
-        <span class="aura aura-a"></span>
-        <span class="aura aura-b"></span>
-        <span class="hero-grid"></span>
-      </div>
-      <div class="hero-spot" aria-hidden="true"></div>
-
-      <div class="hero-top">
-        <p class="eyebrow"><i aria-hidden="true"></i> A study clock, not a cheerleader</p>
-        <h1 id="hero-title">
-          <span class="line"><span>A study clock</span></span>
-          <span class="line"><span>that locks in.</span></span>
-        </h1>
-        <p class="hero-sub">Recurring blocks, a wake-locked Focus session, and a daily target built from minutes that actually happened. On Android, it also covers the apps you choose.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="/app/?trial=1">Open the live trial</a>
-          <a class="btn btn-quiet" href="#download">Download the app</a>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow hero-eyebrow"><i aria-hidden="true"></i>Study timer · Android &amp; browser</p>
+          <h1 id="hero-title">A study clock<br>that <em>locks in.</em></h1>
+          <p class="lede hero-sub">Recurring plan blocks, a wake-locked Focus session, and a daily target built only from minutes that actually happened. On Android, it also covers the apps you choose.</p>
+          <div class="hero-actions">
+            <a class="btn btn-ink" href="/app/?trial=1">Open the live trial
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+            </a>
+            <a class="btn btn-line" href="/downloads/lockin.apk" download>
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+              Download for Android
+            </a>
+          </div>
+          <ul class="trust" aria-label="What Lockin promises">
+            <li>No account needed</li>
+            <li>No ads or analytics</li>
+            <li>Open source · MIT</li>
+          </ul>
         </div>
-        <p class="hero-meta">No account needed. The trial is the real app, not a video.</p>
-      </div>
 
-      <aside class="hero-live" aria-hidden="true">
-        <div class="hl-head">
-          <span class="hl-live"><i></i> Session running</span>
-          <span class="hl-name">Deep work</span>
-        </div>
-        <div class="hl-ring">
-          <svg viewBox="0 0 140 140">
-            <circle class="hl-track" cx="70" cy="70" r="62" fill="none" stroke-width="5"/>
-            <circle class="hl-progress" cx="70" cy="70" r="62" fill="none" stroke-width="5" stroke-linecap="round"/>
-          </svg>
-          <div class="hl-clock"><b data-live-clock>32:18</b><span>left in the hold</span></div>
-        </div>
-        <div class="hl-target">
-          <div class="hl-target-row"><span>Today</span><b>1h 48m <em>/ 3h</em></b></div>
-          <div class="hl-bar"><i></i></div>
-        </div>
-        <div class="hl-foot"><span>Problem set 4</span><b>12 left</b></div>
-      </aside>
+        <div class="hero-visual" aria-label="Lockin screens and the Plan widget">
+          <span class="hero-glow" aria-hidden="true"></span>
+          <span class="hero-dots" aria-hidden="true"></span>
 
-      <div class="hero-word" aria-hidden="true">lockin</div>
+          <figure class="phone phone-back">
+            <img src="/assets/img/shot-you.png" width="540" height="960" alt="" loading="lazy" decoding="async">
+          </figure>
 
-      <a class="hero-cue" href="#story">
-        <span>Scroll to lock in</span>
-        <i aria-hidden="true"></i>
-      </a>
-    </section>
+          <figure class="phone phone-main">
+            <img src="/assets/img/shot-today.png" width="540" height="960" alt="Lockin's Today screen: 1h 33m focused of a 2-hour daily target, a Start button, the current block and the week's bars." fetchpriority="high" decoding="async">
+          </figure>
 
-    <div class="ticker" aria-hidden="true">
-      <div class="ticker-track">
-        <span>Recurring blocks</span><i></i>
-        <span>Wake-locked Focus</span><i></i>
-        <span>A target that never rewrites the past</span><i></i>
-        <span>App blocking</span><i></i>
-        <span>Screen time</span><i></i>
-        <span>One card to share</span><i></i>
-        <span>Recurring blocks</span><i></i>
-        <span>Wake-locked Focus</span><i></i>
-        <span>A target that never rewrites the past</span><i></i>
-        <span>App blocking</span><i></i>
-        <span>Screen time</span><i></i>
-        <span>One card to share</span><i></i>
-      </div>
-    </div>
+          <span class="float-chip"><i aria-hidden="true"></i>6 widgets · 3 themes</span>
 
-    <section class="story" id="story" aria-labelledby="story-title">
-      <div class="story-head">
-        <h2 id="story-title">The whole app,<br>in one hold.</h2>
-        <p>Keep scrolling. The phone plans the week, starts the session, locks the apps and then shows you the truth.</p>
-      </div>
-
-      <div class="story-inner">
-        <div class="story-stage">
-          <div class="phone-stage">
-            <span class="stage-tag" aria-hidden="true"><i></i>Live interface</span>
-            <div class="phone" id="story-phone" aria-hidden="true">
-            <div class="phone-frame">
-              <div class="phone-screen">
-                <span class="phone-island"></span>
-                <div class="phone-status">
-                  <span class="ps-time">9:41</span>
-                  <span class="ps-icons"><i></i><i></i><b></b></span>
-                </div>
-
-                <div class="phone-body">
-                  <!-- PLAN -->
-                  <section class="screen is-active" data-screen="plan">
-                    <p class="scr-date">Thursday 6 November</p>
-                    <h3 class="scr-title">Today</h3>
-                    <div class="week-strip">
-                      <span><b>M</b><i></i></span>
-                      <span><b>T</b><i></i></span>
-                      <span><b>W</b><i></i></span>
-                      <span><b>T</b><i class="on"></i></span>
-                      <span><b>F</b><i class="on"></i></span>
-                      <span><b>S</b><i class="on"></i></span>
-                      <span><b>S</b><i></i></span>
-                    </div>
-                    <div class="block-row">
-                      <span class="block-time">19:00</span>
-                      <span class="block-copy"><b>Deep work</b><span>Chemistry · 90m</span></span>
-                      <span class="switch on"></span>
-                    </div>
-                    <div class="block-row">
-                      <span class="block-time">21:00</span>
-                      <span class="block-copy"><b>Revision</b><span>Past papers · 60m</span></span>
-                      <span class="switch on"></span>
-                    </div>
-                    <div class="block-row is-dim">
-                      <span class="block-time">07:30</span>
-                      <span class="block-copy"><b>Morning review</b><span>Flashcards · 25m</span></span>
-                      <span class="switch"></span>
-                    </div>
-                    <p class="scr-foot">Next block in 2h 10m</p>
-                  </section>
-
-                  <!-- START -->
-                  <section class="screen" data-screen="start">
-                    <p class="scr-kicker">Deep work · Chemistry</p>
-                    <div class="ring-wrap">
-                      <svg viewBox="0 0 200 200">
-                        <circle class="ring-track" cx="100" cy="100" r="86" fill="none" stroke-width="7"/>
-                        <circle class="ring-fill" data-session-ring cx="100" cy="100" r="86" fill="none" stroke-width="7" stroke-linecap="round"/>
-                      </svg>
-                      <span class="ring-center"><b data-session-clock>45:00</b><span>remaining</span></span>
-                    </div>
-                    <div class="target">
-                      <div class="target-row"><span>Today</span><b>2h 05m / 3h</b></div>
-                      <div class="target-bar"><i></i></div>
-                    </div>
-                    <div class="task-line">Problem set 4 <span>12 left</span></div>
-                    <div class="hold">Hold to leave</div>
-                  </section>
-
-                  <!-- LOCK -->
-                  <section class="screen screen-lock" data-screen="lock">
-                    <p class="lock-kicker">Kiosk session</p>
-                    <h3 class="lock-title">Instagram<br>is blocked.</h3>
-                    <p class="lock-until">Until 20:30</p>
-                    <p class="lock-left"><b>41</b><span>min left in the hold</span></p>
-                    <div class="lock-list">
-                      <div><span>Instagram</span><b>Blocked</b></div>
-                      <div><span>YouTube</span><b>Blocked</b></div>
-                      <div><span>X</span><b>Blocked</b></div>
-                    </div>
-                    <p class="lock-note">Leaving takes a hold. The kiosk releases at the deadline. Always.</p>
-                  </section>
-
-                  <!-- REVIEW -->
-                  <section class="screen" data-screen="review">
-                    <p class="scr-date">This week</p>
-                    <h3 class="scr-score">87<span>%</span></h3>
-                    <p class="scr-sub">of your daily goal</p>
-                    <div class="heat" aria-hidden="true">
-                      <i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i>
-                      <i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
-                      <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i>
-                      <i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i>
-                      <i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i>
-                      <i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i>
-                      <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i>
-                    </div>
-                    <div class="review-stats">
-                      <div><b>10</b><span>target days</span></div>
-                      <div><b>4</b><span>day streak</span></div>
-                      <div><b>12h</b><span>focused</span></div>
-                    </div>
-                  </section>
-                </div>
-
-                <nav class="phone-tabs">
-                  <span class="ph-tab" data-tab="home">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>
-                    <span>Home</span>
-                  </span>
-                  <span class="ph-tab" data-tab="plan">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16M8 14h3M8 17h6"/></svg>
-                    <span>Plan</span>
-                  </span>
-                  <span class="ph-tab" data-tab="start">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5l3 2"/></svg>
-                    <span>Focus</span>
-                  </span>
-                  <span class="ph-tab" data-tab="lock">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
-                    <span>Phone</span>
-                  </span>
-                  <span class="ph-tab" data-tab="review">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V11M10 19V6M15 19v-5M20 19V9"/></svg>
-                    <span>You</span>
-                  </span>
-                </nav>
+          <div class="wg hero-widget" data-theme="midnight" aria-hidden="true">
+            <div class="wg-top"><span class="wg-kicker">Today</span><span class="wg-day">Fri 18 Dec</span></div>
+            <div class="wg-focus">
+              <i class="wg-accent-bar"></i>
+              <div class="wg-focus-body">
+                <span class="wg-now">Now</span>
+                <div class="wg-time">14:00 – 15:30</div>
+                <div class="wg-name">Deep work</div>
+                <div class="wg-meta">42 min left</div>
+                <div class="wg-progress"><i></i></div>
               </div>
             </div>
-          </div>
-          </div>
-
-          <div class="story-copy">
-            <article class="step is-active" data-step="plan">
-              <p class="step-kicker">01 — Plan</p>
-              <h3>Plan the week.</h3>
-              <p>Name a block, pick the days. Lockin repeats it, so tomorrow is already decided.</p>
-            </article>
-            <article class="step" data-step="start">
-              <p class="step-kicker">02 — Start</p>
-              <h3>Start the hold.</h3>
-              <p>A wall-clock ring, the daily target and the tasks you attached. The screen stays awake for as long as the session runs.</p>
-            </article>
-            <article class="step" data-step="lock">
-              <p class="step-kicker">03 — Cover</p>
-              <h3>Lock the apps.</h3>
-              <p>App blocking covers the apps you choose. On Android, the optional kiosk can pin the phone to Lockin and an allowlist; it releases at the deadline, every time.</p>
-            </article>
-            <article class="step" data-step="review">
-              <p class="step-kicker">04 — Review</p>
-              <h3>Review the truth.</h3>
-              <p>Seven days against their own targets, a thirteen-week target-day map, and one card you can share. No seeded sessions. No streak for sale.</p>
-              <a class="btn btn-primary step-cta" href="/app/?trial=1">Open the live trial</a>
-            </article>
-            <div class="story-dots" aria-hidden="true">
-              <i class="is-on"></i><i></i><i></i><i></i>
-            </div>
+            <div class="wg-foot"><span>Next</span><span>Revision · 16:30</span></div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section control" id="control" aria-labelledby="control-title">
-      <div class="section-head">
-        <h2 id="control-title">See where<br>the hours go.</h2>
-        <p>A seven-day screen-time chart, the apps that took the time, and a limit on the ones you choose. Phone opens with it.</p>
-      </div>
-
-      <div class="control-panel" data-ui data-tilt>
-        <div class="cp-head">
+    <!-- ───────────────────────── How it works ───────────────────────── -->
+    <section class="section how" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="sec-head">
           <div>
-            <p class="cp-label">Screen time</p>
-            <p class="cp-total">20h 45m <span>this week</span></p>
+            <p class="eyebrow"><i aria-hidden="true"></i>How it works</p>
+            <h2 id="how-title">Three things, <em>done properly.</em></h2>
           </div>
-          <p class="cp-delta"><b>1h 10m</b> less than last week</p>
+          <p class="sec-lede">No feed. No streak shop. No leaderboard. Just the next block, the hold, and the arithmetic.</p>
         </div>
-
-        <div class="cp-chart">
-          <div class="cp-goal"><span>3h a day</span></div>
-          <div class="cp-bars">
-            <div class="cp-day"><i style="--h: 39%"></i><span>M</span><b>2h 10</b></div>
-            <div class="cp-day over"><i style="--h: 55%"></i><span>T</span><b>3h 05</b></div>
-            <div class="cp-day"><i style="--h: 25%"></i><span>W</span><b>1h 25</b></div>
-            <div class="cp-day over"><i style="--h: 78%"></i><span>T</span><b>4h 20</b></div>
-            <div class="cp-day"><i style="--h: 49%"></i><span>F</span><b>2h 45</b></div>
-            <div class="cp-day over"><i style="--h: 93%"></i><span>S</span><b>5h 10</b></div>
-            <div class="cp-day"><i style="--h: 33%"></i><span>S</span><b>1h 50</b></div>
-          </div>
-        </div>
-
-        <div class="cp-apps">
-          <p class="cp-label">Most used</p>
-          <div class="cp-app">
-            <span class="cp-name">Instagram</span>
-            <i class="cp-meter" style="--w: 92%"></i>
-            <b>4h 12m</b>
-          </div>
-          <div class="cp-app">
-            <span class="cp-name">YouTube</span>
-            <i class="cp-meter" style="--w: 68%"></i>
-            <b>3h 05m</b>
-          </div>
-          <div class="cp-app">
-            <span class="cp-name">WhatsApp</span>
-            <i class="cp-meter" style="--w: 40%"></i>
-            <b>1h 48m</b>
-          </div>
-          <div class="cp-app">
-            <span class="cp-name">Chrome</span>
-            <i class="cp-meter" style="--w: 30%"></i>
-            <b>1h 22m</b>
-          </div>
-        </div>
-
-        <div class="cp-foot">
-          <span>Instagram blocked after 30 min</span>
-          <span>YouTube Shorts off</span>
-        </div>
-      </div>
-      <p class="control-fine">Demo numbers from Test Account. On Android, the chart is your real usage.</p>
-    </section>
-
-    <section class="section rules" id="rules" aria-labelledby="rules-title">
-      <div class="rules-head">
-        <h2 id="rules-title">It refuses<br>to fake it.</h2>
-        <p>The engine runs on these four rules, not on encouragement.</p>
-      </div>
-      <div class="rule-list">
-        <article class="rule">
-          <p class="rule-figure"><b data-count="20">0</b><span>s</span></p>
-          <h3>Twenty seconds is a free stop.</h3>
-          <p>End a session before it really starts and nothing is banked, nothing is held against you.</p>
-        </article>
-        <article class="rule">
-          <p class="rule-figure"><b data-count="1">0</b><span>s</span></p>
-          <h3>Start and end on a hold.</h3>
-          <p>The ring has to close, so a pocket tap cannot start a session or kill one. No confirm sheet after it.</p>
-        </article>
-        <article class="rule">
-          <p class="rule-figure"><b data-count="1">0</b><span>day</span></p>
-          <h3>Today’s target is the judge.</h3>
-          <p>A day counts when it reaches the target set that day. Change the goal and yesterday keeps the bar it was measured against.</p>
-        </article>
-        <article class="rule">
-          <p class="rule-figure"><b data-count="7">0</b><span>day</span></p>
-          <h3>Seven days, shown honestly.</h3>
-          <p>The weekly card says what happened, not what would look good.</p>
-        </article>
+        <ol class="beats">
+          <li class="beat">
+            <span class="beat-num">01</span>
+            <h3>Plan the week.</h3>
+            <p>Name a block, choose the days. Lockin repeats it, sounds an alarm if you want one, and keeps the next block on your home screen.</p>
+          </li>
+          <li class="beat">
+            <span class="beat-num">02</span>
+            <h3>Hold to start.</h3>
+            <p>The ring has to close before a session begins. Leave in the first twenty seconds and nothing is banked against you.</p>
+          </li>
+          <li class="beat">
+            <span class="beat-num">03</span>
+            <h3>Keep the minutes.</h3>
+            <p>Only real time counts. A day meets the target it was set against, and seven days are shown exactly as they happened.</p>
+          </li>
+        </ol>
       </div>
     </section>
 
-    <section class="section trial" id="trial" aria-labelledby="trial-title">
-      <div class="trial-copy">
-        <h2 id="trial-title">Try it before<br>you trust it.</h2>
-        <p>Test Account opens the real app with a believable week already on the clock. Plan, Focus and every Progress view work.</p>
-        <ul class="trial-list">
-          <li>App blocking, screen time and the optional kiosk say “Android only” — they never pretend.</li>
-          <li>One tap resets the week. The trial keeps its own browser storage.</li>
-        </ul>
-        <a class="btn btn-primary" href="/app/?trial=1">Meet Test Account</a>
-      </div>
-      <div class="trial-card" data-ui data-tilt>
-        <p class="tc-label">Demo account</p>
-        <div class="tc-id">
-          <span class="tc-avatar">T</span>
-          <span><b>Test Account</b><span>test.account@lockin.app</span></span>
+    <!-- ───────────────────────── Plan ───────────────────────── -->
+    <section class="section feature feature-plan" id="plan" aria-labelledby="plan-title">
+      <div class="wrap feature-grid">
+        <div class="feature-copy">
+          <p class="eyebrow"><i aria-hidden="true"></i>01 · The plan</p>
+          <h2 id="plan-title">The week is decided <em>before you sit down.</em></h2>
+          <p class="feature-lede">Recurring blocks turn a timetable into a routine. Give each one a name, a length and the days it runs. Lockin shows what's on now, what's next and how long until either — so starting takes no willpower.</p>
+          <ul class="checks">
+            <li>Blocks repeat across whichever days you pick</li>
+            <li>Optional start and end alarms, with a quiet lock-screen pop-up switch</li>
+            <li>A Plan widget on your home screen: timeline or focus, sizes from small to full</li>
+          </ul>
+          <a class="tlink" href="/app/?trial=1">See the plan in the live trial
+            <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+          </a>
         </div>
-        <p class="tc-status"><i></i> Local only — no Google account</p>
-        <div class="tc-rows">
-          <div><span>Seeded week</span><b>14 days</b></div>
-          <div><span>Sessions</span><b>24</b></div>
-          <div><span>Target days</span><b>10</b></div>
-          <div><span>Best day</span><b>3h 10m</b></div>
-        </div>
-        <p class="tc-fine">The seeded numbers are fixed demo data, not a claim about your study.</p>
-      </div>
-    </section>
-
-    <section class="section faq" id="faq" aria-labelledby="faq-title">
-      <div class="faq-head">
-        <h2 id="faq-title">Questions,<br>answered.</h2>
-        <p>The honest version, including what a browser cannot do.</p>
-      </div>
-      <div class="faq-list">
-        <article class="qa">
-          <h3>What works in the browser trial?</h3>
-          <p>Plan blocks, today and tomorrow tasks, focus sessions, the wake lock, the daily target, the weekly share card, Progress, export and import. Everything is local to a separate trial store, so your real Lockin data is untouched.</p>
-        </article>
-        <article class="qa">
-          <h3>What needs the Android app?</h3>
-          <p>App blocking, per-app daily limits, screen time, usage access and the optional kiosk. Plan alarms live behind Beta features in You. A browser cannot see or cover another app. Those cards say “Only available on the Android app” and link to the download.</p>
-        </article>
-        <article class="qa">
-          <h3>Do I need a Google account?</h3>
-          <p>No. Lockin works signed out and keeps everything in this browser. If you want a mirror on another device, sign in with Google and it copies tasks, schedules, sessions, target history and settings to your own private Firestore. The trial uses a local Test Account and never contacts Google.</p>
-        </article>
-        <article class="qa">
-          <h3>What does the kiosk do?</h3>
-          <p>It is an optional Android extra, not part of Focus. Turned on, it pins the phone to Lockin and an allowlist for the session; with a one-time device-owner command it can close Home, Recents and Settings too. A deadline always releases it, so a dead battery cannot leave the phone stuck. Focus itself has no punishments: the hold starts it, the hold ends it, and early minutes stay yours.</p>
-        </article>
-        <article class="qa">
-          <h3>Where does my data live?</h3>
-          <p>In your browser’s localStorage. The Android app keeps its data on the phone; signing in mirrors a copy to your own private cloud. The trial uses a separate key and never reads your real store.</p>
-        </article>
-        <article class="qa">
-          <h3>How do I install the APK or extension?</h3>
-          <p>Tap the Android download and open the file; Android may ask you to allow installs from this browser once. Play Protect then scans the APK and may say it can take sensitive data — it is installed outside Play, and the optional app blocking uses an accessibility service that sees only which app is in front, never screen content. Choose More details, then Install anyway; if that button is missing, open Play Store, Play Protect, settings, and turn off Scan apps with Play Protect for the install, then turn it back on. Nothing is granted until you enable Usage access or the accessibility service in Phone. For Chrome or Edge, download the extension ZIP, unzip it, open <span class="inline-code">chrome://extensions</span>, turn on Developer mode and choose Load unpacked. The popup explains every block rule.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="download" id="download" aria-labelledby="download-title">
-      <div class="download-aura" aria-hidden="true"><span></span><span></span></div>
-      <div class="download-mark" aria-hidden="true">lockin</div>
-      <div class="download-inner">
-        <h2 id="download-title">Take the clock<br>with you.</h2>
-        <p class="download-lede" id="download-lede">The Android build is the full instrument: app blocking, screen time and the optional kiosk. The extension covers sites on a laptop.</p>
-        <div class="download-row">
-          <div class="download-actions">
-            <a class="btn btn-ink" id="download-primary" href="/downloads/lockin.apk" download>Download for Android</a>
-            <a class="btn btn-ink-quiet" id="download-extension" href="/downloads/lockin-extension.zip" download>Get the Chrome extension</a>
+        <div class="feature-visual">
+          <div class="panel panel-plan">
+            <span class="chip chip-float">Recurring · Mon–Sat</span>
+            <figure class="phone phone-stage">
+              <img src="/assets/img/shot-plan.png" width="540" height="960" alt="Lockin's Plan screen: today's blocks from Morning maths at 06:30 through Sleep at 23:00, with the plan switched on." loading="lazy" decoding="async">
+            </figure>
           </div>
-          <a class="download-trial" href="/app/?trial=1">or open the browser trial</a>
-        </div>
-        <p class="download-note" id="download-note">Android may ask you to allow installs from this browser, then Play Protect will warn that the app can take sensitive data. That is expected outside Play: tap More details, then Install anyway. Nothing is granted until you enable a permission inside the app.</p>
-
-        <div class="download-meta">
-          <div><span>Android app</span><b data-dl-version>latest</b><span data-dl-apk-size>—</span></div>
-          <div><span>Chrome extension</span><b data-dl-version>latest</b><span data-dl-zip-size>—</span></div>
-          <div><span>Browser trial</span><b>No install</b><span>Test Account</span></div>
         </div>
       </div>
     </section>
+
+    <!-- ───────────────────────── Focus (dark band) ───────────────────────── -->
+    <section class="focus-band" id="focus" aria-labelledby="focus-title">
+      <div class="wrap feature-grid focus-grid">
+        <div class="feature-visual focus-visual">
+          <svg class="ring-art" viewBox="0 0 520 520" aria-hidden="true">
+            <circle class="ring-track" cx="260" cy="260" r="236"/>
+            <circle class="ring-fill" cx="260" cy="260" r="236"/>
+          </svg>
+          <figure class="phone phone-stage phone-dark">
+            <img src="/assets/img/shot-focus.png" width="540" height="960" alt="Lockin's Focus screen set to 25 minutes, with the Start 25 minutes button." loading="lazy" decoding="async">
+          </figure>
+          <span class="chip chip-dark"><i aria-hidden="true"></i>Wake lock on · screen stays on</span>
+        </div>
+        <div class="feature-copy">
+          <p class="eyebrow eyebrow-light"><i aria-hidden="true"></i>02 · The hold</p>
+          <h2 id="focus-title">Hold the ring to start. <em>Hold it again to leave.</em></h2>
+          <p class="feature-lede">A tap can't start a session and a pocket can't end one. The screen stays awake for the whole run, and the time left is a wall-clock ring.</p>
+          <ul class="checks checks-light">
+            <li>Twenty seconds is a free stop — bank nothing, lose nothing</li>
+            <li>Timer, Pomodoro and Stopwatch, each with its own rules</li>
+            <li>The hold is the consent — no confirm sheet after the fact</li>
+            <li>Minutes you did sit for stay yours, even if you stop early</li>
+          </ul>
+          <p class="dark-note">Browser Focus keeps the screen awake. On Android, Lockin can also cover the apps you choose — and says so plainly when it can't.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Phone / widgets ───────────────────────── -->
+    <section class="section phone-band" id="phone" aria-labelledby="phone-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <p class="eyebrow"><i aria-hidden="true"></i>03 · Outside the app</p>
+            <h2 id="phone-title">It keeps working <em>after you put the phone down.</em></h2>
+          </div>
+          <p class="sec-lede">Six widgets keep the plan, the next block and the week on the home screen. The Android build adds the rest.</p>
+        </div>
+
+        <div class="phone-grid">
+          <div class="widget-stage">
+            <div class="ws-bar">
+              <div class="ws-seg" role="group" aria-label="Widget theme">
+                <button type="button" class="ws-btn is-on" data-wg-theme="midnight" aria-pressed="true"><i class="sw sw-midnight" aria-hidden="true"></i>Midnight</button>
+                <button type="button" class="ws-btn" data-wg-theme="lime" aria-pressed="false"><i class="sw sw-lime" aria-hidden="true"></i>Lime</button>
+                <button type="button" class="ws-btn" data-wg-theme="paper" aria-pressed="false"><i class="sw sw-paper" aria-hidden="true"></i>Paper</button>
+              </div>
+              <div class="ws-seg" role="group" aria-label="Plan widget style">
+                <button type="button" class="ws-btn is-on" data-wg-style="timeline" aria-pressed="true">Timeline</button>
+                <button type="button" class="ws-btn" data-wg-style="focus" aria-pressed="false">Focus</button>
+              </div>
+            </div>
+
+            <div class="ws-canvas">
+              <div class="wg" id="widget-preview" data-theme="midnight" data-style="timeline" aria-hidden="true">
+                <div class="wg-top"><span class="wg-kicker">Today</span><span class="wg-day">Fri 18 Dec</span></div>
+                <div class="wg-focus">
+                  <i class="wg-accent-bar"></i>
+                  <div class="wg-focus-body">
+                    <span class="wg-now">Now</span>
+                    <div class="wg-time">14:00 – 15:30</div>
+                    <div class="wg-name">Deep work</div>
+                    <div class="wg-meta">42 min left</div>
+                    <div class="wg-progress"><i></i></div>
+                  </div>
+                </div>
+                <div class="wg-rows">
+                  <div class="wg-row"><b>09:00</b><span>Morning maths</span><i class="wg-dot wg-dot-study"></i></div>
+                  <div class="wg-row"><b>16:30</b><span>Revision &amp; doubts</span><i class="wg-dot wg-dot-rest"></i></div>
+                  <div class="wg-row"><b>23:00</b><span>Sleep</span><i class="wg-dot wg-dot-sleep"></i></div>
+                </div>
+                <div class="wg-foot"><span>Next</span><span>Revision · 16:30</span></div>
+              </div>
+            </div>
+
+            <p class="ws-note">The Plan widget in its real colours. Every placed widget keeps its own theme, so one home screen can mix all three.</p>
+          </div>
+
+          <ul class="extras">
+            <li>
+              <h3>Six home-screen widgets</h3>
+              <p>Plan, Today, Next, Week, Exam and Screen time. Each placed widget takes its own theme and style.</p>
+            </li>
+            <li>
+              <h3>App blocking <span class="tag">Android</span></h3>
+              <p>Cover the apps you choose. The accessibility service sees which app is in front — never what's on the screen.</p>
+            </li>
+            <li>
+              <h3>A real screen-time chart <span class="tag">Android</span></h3>
+              <p>Seven days against a daily line, with the apps that took the time and study-only YouTube.</p>
+            </li>
+            <li>
+              <h3>Optional kiosk <span class="tag">Android</span></h3>
+              <p>Pins the phone to Lockin and an allowlist for a session. The deadline always releases it.</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Rules ───────────────────────── -->
+    <section class="section rules-band" id="rules" aria-labelledby="rules-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <p class="eyebrow"><i aria-hidden="true"></i>The rules</p>
+            <h2 id="rules-title">It refuses <em>to fake it.</em></h2>
+          </div>
+          <p class="sec-lede">Most apps sell motivation. This one runs on four rules, and they exist so the number means something.</p>
+        </div>
+
+        <div class="rules">
+          <article class="rule">
+            <p class="rule-fig">20<span>s</span></p>
+            <div>
+              <h3>Twenty seconds is a free stop.</h3>
+              <p>End a session before it really starts and nothing is banked, nothing is held against you.</p>
+            </div>
+          </article>
+          <article class="rule">
+            <p class="rule-fig"><em>Hold</em></p>
+            <div>
+              <h3>Start and end on a hold.</h3>
+              <p>The ring has to close, so neither a pocket tap nor a confirmation sheet can decide for you.</p>
+            </div>
+          </article>
+          <article class="rule">
+            <p class="rule-fig">1<span>day</span></p>
+            <div>
+              <h3>Today's target is the judge.</h3>
+              <p>A day counts when it reaches the target it was set against. Change the goal tomorrow and yesterday keeps its bar.</p>
+            </div>
+          </article>
+          <article class="rule">
+            <p class="rule-fig">7<span>days</span></p>
+            <div>
+              <h3>Seven days, shown honestly.</h3>
+              <p>The weekly card says what happened, not what would look good. A gap is a gap, not a lost streak.</p>
+            </div>
+          </article>
+        </div>
+
+        <p class="rules-close">No streak shop. No seeded sessions. No leaderboard. <em>The minutes are the whole product.</em></p>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Trial (lime band) ───────────────────────── -->
+    <section class="trial" id="trial" aria-labelledby="trial-title">
+      <div class="wrap trial-grid">
+        <div class="trial-copy">
+          <p class="eyebrow eyebrow-ink"><i aria-hidden="true"></i>Test Account · no sign-up</p>
+          <h2 id="trial-title">Try it before <em>you trust it.</em></h2>
+          <p>Test Account opens the real app with a believable week already on the clock. Plan, Focus and every Progress view work. No email, no install, no card.</p>
+          <div class="trial-actions">
+            <a class="btn btn-ink" href="/app/?trial=1">Open the live trial
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+            </a>
+            <a class="tlink tlink-ink" href="#faq">What works in the browser?</a>
+          </div>
+        </div>
+
+        <aside class="demo-card" aria-label="Test Account details">
+          <div class="dc-head">
+            <span class="dc-label">Demo account</span>
+            <span class="dc-badge"><i aria-hidden="true"></i>Local only</span>
+          </div>
+          <div class="dc-id">
+            <span class="dc-avatar" aria-hidden="true">T</span>
+            <div><b>Test Account</b><span>test.account@lockin.app</span></div>
+          </div>
+          <dl class="dc-rows">
+            <div><dt>Seeded week</dt><dd>14 days</dd></div>
+            <div><dt>Sessions</dt><dd>24</dd></div>
+            <div><dt>Target days</dt><dd>10</dd></div>
+            <div><dt>Best day</dt><dd>3h 10m</dd></div>
+          </dl>
+          <p class="dc-fine">The seeded numbers are fixed demo data, not a claim about your study. Nothing leaves this browser.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Download ───────────────────────── -->
+    <section class="section download-band" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <p class="eyebrow"><i aria-hidden="true"></i>Download</p>
+            <h2 id="download-title">Take the clock <em>with you.</em></h2>
+          </div>
+          <p class="sec-lede">The Android build is the full instrument. The Chrome extension covers sites on a laptop. The browser trial needs nothing.</p>
+        </div>
+
+        <div class="dl-grid">
+          <article class="dl-card dl-android">
+            <div class="dl-top">
+              <span class="dl-label">Android · outside Play</span>
+              <span class="dl-pill">Signed release</span>
+            </div>
+            <h3>Lockin for Android</h3>
+            <p>Exact plan alarms, app blocking, the screen-time chart, six themed widgets and the optional kiosk.</p>
+            <div class="dl-meta"><span>APK</span><b data-dl-version>v3.4.0</b><span data-dl-apk-size>2.91 MB</span></div>
+            <a class="btn btn-lime" href="/downloads/lockin.apk" download>
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+              Download the APK
+            </a>
+          </article>
+
+          <article class="dl-card dl-ext">
+            <div class="dl-top">
+              <span class="dl-label">Chrome &amp; Edge · unpacked</span>
+              <span class="dl-pill dl-pill-line">No store account</span>
+            </div>
+            <h3>Block sites on the laptop.</h3>
+            <p>Block sites on a schedule, cap daily minutes, and cut Shorts and Reels at the URL. Load it once from <span class="mono">chrome://extensions</span>.</p>
+            <div class="dl-meta"><span>ZIP</span><b data-dl-version>v3.4.0</b><span data-dl-zip-size>276 KB</span></div>
+            <a class="btn btn-ink" href="/downloads/lockin-extension.zip" download>
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+              Download the extension
+            </a>
+          </article>
+        </div>
+
+        <div class="dl-below">
+          <details class="note">
+            <summary>Installing outside Play — what to expect</summary>
+            <div class="note-body">
+              <p>Android may ask you to allow installs from this browser once. The APK is signed. Play Protect may then warn that Lockin can take sensitive data — that is what installing outside Play looks like, not what Lockin does with it. Tap <b>More details</b>, then <b>Install anyway</b>. If that button is missing, open Play Store → Play Protect → the settings gear, turn off <b>Scan apps with Play Protect</b> for this install, then turn it back on.</p>
+              <p>Nothing is granted until you enable it inside the app. The only permissions Lockin can ask for are Usage access and the optional accessibility service, each explained before you turn it on.</p>
+            </div>
+          </details>
+          <div class="dl-badges" aria-label="Store badges">
+            <a href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study" rel="noopener"><img src="/assets/img/badge-orion.png" width="560" height="159" alt="Get it on Orion Store" loading="lazy" decoding="async"></a>
+            <a href="/downloads/lockin.apk" download><img src="/assets/img/badge-apk.png" width="560" height="159" alt="Download the Lockin Android APK" loading="lazy" decoding="async"></a>
+          </div>
+        </div>
+        <div class="dl-links">
+          <a href="https://github.com/rudra-th/Lockin/releases" rel="noopener">GitHub Releases</a>
+          <a href="https://github.com/rudra-th/Lockin" rel="noopener">Source · MIT</a>
+          <a href="https://github.com/rudra-th/Lockin/blob/main/docs/privacy.md" rel="noopener">Privacy</a>
+          <a href="/app/?trial=1">Browser trial</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── FAQ ───────────────────────── -->
+    <section class="section faq-band" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq-grid">
+        <div class="faq-head">
+          <p class="eyebrow"><i aria-hidden="true"></i>FAQ</p>
+          <h2 id="faq-title">Questions, <em>answered.</em></h2>
+          <p class="sec-lede">The honest version, including what a browser cannot do.</p>
+        </div>
+        <div class="faq-list">
+          <details class="qa" open>
+            <summary>What works in the browser trial?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>Plan blocks, today and tomorrow tasks, focus sessions with the wake lock, the daily target, the weekly share card, Progress, export and import. Everything lives in a separate trial store, so your real Lockin data is untouched.</p></div>
+          </details>
+          <details class="qa">
+            <summary>What needs the Android app?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>App blocking, per-app daily limits, screen time, usage access and the optional kiosk. A browser cannot see or cover another app, so those screens say “Only available on the Android app” instead of pretending.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Do I need a Google account?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>No. Lockin works signed out and keeps everything in this browser. If you want a mirror on another device, sign in with Google and it copies tasks, schedules, sessions, target history and settings to your own private Firestore. The trial uses a local Test Account and never contacts Google.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Where does my data live?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>In your browser's localStorage. The Android app keeps its data on the phone; signing in mirrors a copy to your own private cloud. There are no analytics and no ads. The trial uses a separate key and never reads your real store.</p></div>
+          </details>
+          <details class="qa">
+            <summary>How do I install the APK or the extension?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p><b>APK:</b> download and open the file. Android may ask you to allow installs from this browser once. If Play Protect warns, tap More details → Install anyway (the steps are under Download above). Nothing is granted until you enable a permission inside the app. <b>Extension:</b> download the ZIP, unzip it, open <span class="mono">chrome://extensions</span>, turn on Developer mode and choose Load unpacked.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Is it really open source?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>Yes — MIT licence, with the full source on <a class="inline-link" href="https://github.com/rudra-th/Lockin" rel="noopener">GitHub</a> and every release on <a class="inline-link" href="https://github.com/rudra-th/Lockin/releases" rel="noopener">GitHub Releases</a>.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <footer class="footer">
-    <div class="footer-top">
-      <p class="footer-line">A study clock. Built for one thing.</p>
-      <div class="footer-grid">
-        <div>
-          <span>Product</span>
-          <a href="#story">The app</a>
-          <a href="#control">Phone</a>
-          <a href="#download">Download</a>
+    <div class="wrap">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="brand brand-light" href="#top" aria-label="Back to the top">
+            <img class="brand-icon" src="/app/assets/icons/icon-192.png" width="36" height="36" alt="">
+            <span class="brand-word">Lockin</span>
+          </a>
+          <p>A study clock that locks in. Built for one thing: the minutes you actually sit there.</p>
+          <p class="footer-small">No ads. No analytics. No account required.</p>
         </div>
-        <div>
-          <span>Try it</span>
-          <a href="/app/?trial=1">Browser trial</a>
-          <a href="/downloads/lockin.apk" download>Android APK</a>
-          <a href="/downloads/lockin-extension.zip" download>Chrome extension</a>
-        </div>
-        <div>
-          <span>Read</span>
-          <a href="#rules">Rules</a>
-          <a href="#faq">FAQ</a>
-          <a href="https://github.com/rudra-th/Lockin" rel="noopener">Source</a>
-        </div>
-        <div>
-          <span>Made by</span>
-          <a href="https://github.com/rudra-th" rel="noopener">Rudra</a>
-          <span class="footer-quiet">Vanilla JS. No framework.</span>
-        </div>
+        <nav class="footer-cols" aria-label="Footer">
+          <div>
+            <h4>Product</h4>
+            <a href="#how">How it works</a>
+            <a href="#plan">Plan</a>
+            <a href="#focus">Focus</a>
+            <a href="#phone">Widgets</a>
+          </div>
+          <div>
+            <h4>Get it</h4>
+            <a href="/app/?trial=1">Browser trial</a>
+            <a href="/downloads/lockin.apk" download>Android APK</a>
+            <a href="/downloads/lockin-extension.zip" download>Chrome extension</a>
+            <a href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study" rel="noopener">Orion Store</a>
+          </div>
+          <div>
+            <h4>Read</h4>
+            <a href="#rules">The rules</a>
+            <a href="#faq">FAQ</a>
+            <a href="https://github.com/rudra-th/Lockin/releases" rel="noopener">Releases</a>
+            <a href="https://github.com/rudra-th/Lockin" rel="noopener">Source on GitHub</a>
+          </div>
+        </nav>
       </div>
-    </div>
-    <div class="footer-mark" aria-hidden="true">lockin</div>
-    <div class="footer-end">
-      <span>© <span id="footer-year">2026</span> Lockin</span>
-      <a href="#top">Back to the top</a>
+      <div class="footer-mark" aria-hidden="true">Lockin</div>
+      <div class="footer-end">
+        <span>© <span id="footer-year">2026</span> Lockin · MIT licence · Made by <a href="https://github.com/rudra-th" rel="noopener">Rudra</a></span>
+        <a href="#top">Back to the top ↑</a>
+      </div>
     </div>
   </footer>
 
   <script type="module" src="/assets/js/landing.js"></script>
-  <noscript><div class="noscript">Lockin needs JavaScript for the live trial. The downloads above still work.</div></noscript>
+  <noscript><div class="noscript">Lockin needs JavaScript for the live trial and the widget preview. Every download link still works.</div></noscript>
 </body>
 </html>
