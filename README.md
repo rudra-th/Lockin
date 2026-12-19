@@ -5,16 +5,16 @@ Plan recurring blocks, hold the ring to start, and only the minutes you actually
 
 [![check](https://github.com/rudra-th/Lockin/actions/workflows/check.yml/badge.svg?branch=main&style=flat-square)](https://github.com/rudra-th/Lockin/actions/workflows/check.yml)
 [![Release](https://img.shields.io/github/v/release/rudra-th/Lockin?style=flat-square&color=17150f)](https://github.com/rudra-th/Lockin/releases/latest)
-[![Live site](https://img.shields.io/badge/live-lockin.surge.sh-c6f24e?style=flat-square&labelColor=14161C)](https://lockin.surge.sh)
+[![Live site](https://img.shields.io/badge/live-rudra--th.github.io%2FLockin-c6f24e?style=flat-square&labelColor=14161C)](https://rudra-th.github.io/Lockin)
 [![Tests](https://img.shields.io/badge/tests-302%20passing-17150f?style=flat-square)](tools/run-tests.mjs)
 [![License](https://img.shields.io/github/license/rudra-th/Lockin?style=flat-square&color=c6f24e)](LICENSE)
 
 <p>
   <a href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study"><img src="docs/store/orion-badge.png" height="52" alt="Get it on Orion Store"></a>
-  <a href="https://lockin.surge.sh/downloads/lockin.apk"><img src="docs/store/apk-badge.png" height="52" alt="Download the Android APK"></a>
+  <a href="https://rudra-th.github.io/Lockin/downloads/lockin.apk"><img src="docs/store/apk-badge.png" height="52" alt="Download the Android APK"></a>
 </p>
 
-**[Open the app](https://lockin.surge.sh/app/)** · **[Live trial](https://lockin.surge.sh/app/?trial=1)** · **[Chrome extension](extension/)** · **[Releases](https://github.com/rudra-th/Lockin/releases)** · **[Privacy](docs/privacy.md)**
+**[Open the app](https://rudra-th.github.io/Lockin/app/)** · **[Live trial](https://rudra-th.github.io/Lockin/app/?trial=1)** · **[Chrome extension](extension/)** · **[Releases](https://github.com/rudra-th/Lockin/releases)** · **[Privacy](docs/privacy.md)**
 
 | Today | Plan |
 |---|---|
@@ -61,7 +61,7 @@ A 1:1 focus card rendered at 2× on the device — the day's minutes, the target
 - **Per-app daily limits** use the same foreground signal to count minutes. Lockin, your launcher, Settings and the dialer are never blocked.
 - **A kiosk Room** can hold the phone to Lockin and an allowlist during a session. With device-owner rights it is a real kiosk; without them Lockin uses screen pinning and says **Limited kiosk**. A deadline always releases it.
 - **Screen time** lives in Phone, beside blocking, limits, the kiosk and the widgets.
-- **NFC tags** can start a session or open a screen: write `lockin.surge.sh/actions/focus` (or `/stopwatch`, `/pomodoro`, `/open`) with any NFC app. The tag holds an https link, so a phone without Lockin still gets a page with the download.
+- **NFC tags** can start a session or open a screen: write `rudra-th.github.io/Lockin/actions/focus` (or `/stopwatch`, `/pomodoro`, `/open`) with any NFC app. The tag holds an https link, so a phone without Lockin still gets a page with the download.
 - **Exact plan alarms** fire closed, locked, or after a reboot.
 
 ### Six widgets, three themes
@@ -104,7 +104,7 @@ One quiet daily notification (20:00 by default, adjustable) says how much is lef
 
 | Surface | What it is | Where |
 |---|---|---|
-| **Web app** | The whole study clock: tasks, Focus sessions, daily targets, Progress, the focus and week cards, and Phone's web explanation. Installable, offline. | `app/` → **[lockin.surge.sh](https://lockin.surge.sh/app/)** |
+| **Web app** | The whole study clock: tasks, Focus sessions, daily targets, Progress, the focus and week cards, and Phone's web explanation. Installable, offline. | `app/` → **[rudra-th.github.io/Lockin](https://rudra-th.github.io/Lockin/app/)** |
 | **Browser extension** | Blocking, per-site manual blocks, Quiet filters, daily limits and the same session from the side panel. No tasks, no streaks. | `extension/` → `npm run pack:extension` |
 | **Android app** | The same UI in a Capacitor shell: plan alarms (beta), exact alarms, lock-screen alerts, Start/Skip actions, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, six widgets, a Quick Settings tile, `lockin://` action links and optional Google sign-in. | `android/` → `npm run android:build` |
 
@@ -187,7 +187,7 @@ npm run lint    # ESLint over app and tools
 npm run pack:extension
 ```
 
-Open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, pick `dist/extension`. The pack step copies the shared core, fonts and generated assets into the package. `npm run qa:extension` loads the packed folder in a real Chromium and checks the panel, popup, options, blocked page and a live DNR redirect. Prefer a file? Download the packed zip from **[lockin.surge.sh/downloads/lockin-extension.zip](https://lockin.surge.sh/downloads/lockin-extension.zip)**.
+Open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, pick `dist/extension`. The pack step copies the shared core, fonts and generated assets into the package. `npm run qa:extension` loads the packed folder in a real Chromium and checks the panel, popup, options, blocked page and a live DNR redirect. Prefer a file? Download the packed zip from **[rudra-th.github.io/Lockin/downloads/lockin-extension.zip](https://rudra-th.github.io/Lockin/downloads/lockin-extension.zip)**.
 
 ### Build the APK
 
