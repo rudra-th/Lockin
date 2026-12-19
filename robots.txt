@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rudra-th.github.io/Lockin/sitemap.xml
