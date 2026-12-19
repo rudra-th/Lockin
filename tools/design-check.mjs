@@ -631,7 +631,7 @@ async function main() {
       const out = {
         headline: null, actions: null, badLinks: [], source: null, shots: [],
         overflow: 0, tiny: [], widget: null, menu: null, downloads: null,
-        story: null, parallax: null, twists: null, handoff: null,
+        story: null, parallax: null, twists: null, handoff: null, mobileNav: null,
       };
 
       /* The display headline must paint on frame one, not fade in late. */
@@ -800,15 +800,51 @@ async function main() {
         await sleep(90);
       }
 
-      /* The desktop hero→story handoff must stay off in the single-column
-         layout, so the hero phone and pinned story phone stay visible. */
+      /* One phone travels hero → story → Plan → Focus on every viewport.
+         At rest the hero owns the phone; inside the journey the traveler
+         takes over and the native slots step aside. */
       const traveler = document.querySelector('.hero-traveler');
-      out.handoff = traveler ? {
+      const rig = traveler?.querySelector('.hero-traveler-rig');
+      const snapHandoff = () => ({
         active: document.documentElement.classList.contains('handoff'),
-        traveler: getComputedStyle(traveler).display,
+        traveler: getComputedStyle(traveler).visibility,
+        rig: rig ? rig.style.transform.slice(0, 40) : '',
         hero: getComputedStyle(document.querySelector('.hero-visual .phone-main')).opacity,
-        story: getComputedStyle(storyWrap).opacity,
-      } : null;
+        story: getComputedStyle(storyWrap.querySelector('.story-phone')).opacity,
+      });
+      if (traveler) {
+        scrollTo({ top: 0, behavior: 'instant' });
+        await sleep(620);
+      }
+      out.handoff = traveler ? { top: snapHandoff(), mid: null } : null;
+      if (traveler && story) {
+        const step = story.querySelectorAll('.story-step')[1] || story.querySelector('.story-step');
+        if (step) {
+          const r = step.getBoundingClientRect();
+          const line = innerHeight * (matchMedia('(max-width: 960px)').matches ? 0.72 : 0.5);
+          scrollTo({ top: scrollY + r.top + r.height / 2 - line, behavior: 'instant' });
+          await sleep(620);
+          out.handoff.mid = snapHandoff();
+          scrollTo({ top: 0, behavior: 'instant' });
+          await sleep(620);
+        }
+      }
+
+      /* On phones the header tucks away as you read down and returns on the
+         way back up, at the top, and whenever the menu is open. */
+      const nav = document.querySelector('.nav');
+      if (nav) {
+        const navState = () => ({ hidden: nav.classList.contains('is-hidden'), tf: getComputedStyle(nav).transform });
+        scrollTo({ top: 700, behavior: 'instant' });
+        await sleep(450);
+        const down = navState();
+        scrollTo({ top: 580, behavior: 'instant' });
+        await sleep(450);
+        const up = navState();
+        scrollTo({ top: 0, behavior: 'instant' });
+        await sleep(450);
+        out.mobileNav = { down, up, top: navState() };
+      }
       return out;
     })()`);
 
@@ -896,10 +932,24 @@ async function main() {
     }
 
     const handoff = landingAudit.handoff;
-    if (!handoff || handoff.active || handoff.traveler !== 'none' || handoff.hero !== '1' || handoff.story !== '1') {
+    const handoffTop = handoff?.top;
+    const handoffMid = handoff?.mid;
+    if (!handoffTop || handoffTop.active || handoffTop.traveler !== 'hidden'
+      || handoffTop.hero !== '1' || handoffTop.story !== '1'
+      || !handoffMid || !handoffMid.active || handoffMid.traveler !== 'visible'
+      || handoffMid.hero !== '0' || handoffMid.story !== '0' || !/^translate3d|^matrix/.test(handoffMid.rig)) {
       fail(`landing 390px handoff: ${JSON.stringify(handoff)}`);
     } else {
-      pass('landing 390px: phone handoff stays off on mobile');
+      pass('landing 390px: phone handoff travels the story, Plan and Focus');
+    }
+
+    const mobileNav = landingAudit.mobileNav;
+    if (!mobileNav || !mobileNav.down.hidden || mobileNav.down.tf === 'none'
+      || mobileNav.up.hidden || mobileNav.up.tf !== 'none'
+      || mobileNav.top.hidden) {
+      fail(`landing 390px header: ${JSON.stringify(mobileNav)}`);
+    } else {
+      pass('landing 390px: header tucks away on scroll down and returns on scroll up');
     }
 
     const dl = landingAudit.downloads;

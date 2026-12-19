@@ -539,6 +539,22 @@ button { font: inherit; color: inherit; }
   border-radius: clamp(22px, 2.1vw, 34px);
   background: #0e1013;
 }
+/* A quiet glass edge over every handset: top rim light, soft vignette and a
+   thin diagonal sheen that catches the paper light. */
+.phone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, .11) 0%, rgba(255, 255, 255, .035) 16%, transparent 30%, transparent 80%, rgba(255, 255, 255, .035) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .24),
+    inset 0 0 0 1px rgba(255, 255, 255, .06),
+    inset 0 -28px 46px -34px rgba(0, 0, 0, .55);
+}
 
 /* ---------- hero ---------- */
 
@@ -711,31 +727,34 @@ button { font: inherit; color: inherit; }
 .hero-visual:hover .phone-main { --hov: -.7deg; }
 
 /* The handoff phone lives outside the hero so it can cross sections without
-   being clipped; the script positions it between the two real slots. */
+   being clipped; the script moves this one phone through the hero, story,
+   Plan and Focus slots, switching screens with the app's own rise. */
 .hero-traveler { display: none; }
 
-/* hero → story handoff: the hero phone is the scripted copy while travelling,
-   and the pinned story phone takes over the instant it docks. */
-@media (prefers-reduced-motion: no-preference) and (min-width: 1081px) {
-  .handoff .hero-visual .phone-main { opacity: 0; }
-  .handoff .story-phone-wrap { opacity: var(--handoff-land, 0); }
-  .handoff .hero-traveler {
+@media (prefers-reduced-motion: no-preference) {
+  .handoff .hero-visual .phone-main,
+  .handoff .story-phone-wrap .story-phone,
+  .handoff .story-phone-wrap .story-glow,
+  .handoff .panel-plan .phone-stage,
+  .handoff .focus-visual .phone-dark { opacity: 0; }
+
+  .hero-traveler {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 80;
-    overflow: clip;
     pointer-events: none;
+    visibility: hidden;
     perspective: 1200px;
     perspective-origin: 50% 50%;
-    animation: heroIn .55s .05s var(--ease) both;
   }
+  .handoff .hero-traveler { visibility: visible; }
   .hero-traveler-rig {
     position: absolute;
     top: 0;
     left: 0;
     width: 286px;
-    height: 508px;
+    height: 508.444px;
     transform-origin: 50% 50%;
     will-change: transform;
   }
@@ -743,13 +762,14 @@ button { font: inherit; color: inherit; }
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 175%;
+    width: 185%;
     aspect-ratio: 1;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(198, 242, 78, .24), rgba(198, 242, 78, .07) 48%, transparent 72%);
+    background: radial-gradient(closest-side, rgba(198, 242, 78, .22), rgba(198, 242, 78, .06) 48%, transparent 72%);
     opacity: 0;
     pointer-events: none;
-    transform: translate(-50%, -50%) scale(.84);
+    transform: translate(-50%, -50%) scale(.9);
+    will-change: opacity;
   }
   .hero-traveler .phone-traveler {
     position: absolute;
@@ -763,10 +783,22 @@ button { font: inherit; color: inherit; }
   .hero-traveler .trav-screen {
     position: absolute;
     inset: 8px;
-    border-radius: clamp(22px, 2.1vw, 34px);
+    border-radius: 30px;
     overflow: hidden;
     background: #0e1013;
     transform: translateZ(0);
+  }
+  .hero-traveler .trav-screen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      linear-gradient(116deg, rgba(255, 255, 255, .075) 0%, rgba(255, 255, 255, .018) 15%, transparent 28%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .06),
+      inset 0 -22px 38px -30px rgba(0, 0, 0, .5);
   }
   .hero-traveler .trav-screen img {
     position: absolute;
@@ -776,8 +808,18 @@ button { font: inherit; color: inherit; }
     max-width: none;
     object-fit: cover;
     border-radius: 0;
+    opacity: 0;
   }
-  .hero-traveler .trav-plan { transform: translate3d(0, 104%, 0); will-change: transform; }
+  .hero-traveler .trav-screen img.is-on { opacity: 1; }
+  .hero-traveler .trav-screen img.is-on.rise {
+    animation: lockin-rise 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+}
+
+/* The app's own view transition: a 6px rise and fade, 200ms, strong ease-out. */
+@keyframes lockin-rise {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 .float-chip {
@@ -2553,6 +2595,20 @@ button { font: inherit; color: inherit; }
   .nav-in { gap: 12px; }
   .nav-right { margin-left: auto; }
   .nav-burger { display: inline-flex; }
+}
+
+/* Small screens: the header tucks away as you read down and comes back
+   the moment you scroll up, reach the top, or reach for the menu. */
+@media (max-width: 1020px) and (prefers-reduced-motion: no-preference) {
+  .nav {
+    transition: background-color .25s ease, border-color .25s ease, transform .26s var(--ease);
+  }
+  .nav.is-hidden {
+    transform: translateY(-104%);
+  }
+  .nav:focus-within {
+    transform: none;
+  }
 }
 
 @media (max-width: 1080px) {

@@ -51,7 +51,7 @@ const SHOTS = [
 const SEED_FN = `(async () => {
   const { trialSeed } = await import('/assets/js/trial.js');
   const state = trialSeed();
-  state.profile = { ...state.profile, name: 'Aarav' };
+  state.profile = { ...state.profile, name: 'Name' };
   state.settings = { ...state.settings, theme: 'dark', look: 'study', accent: 'lime' };
   localStorage.setItem('lockin.store.v1', JSON.stringify(state));
   return 'seeded';
