@@ -1,66 +1,165 @@
 package com.lockin.app;
 
 /**
- * The three voices a home-screen widget can speak in.
+ * Resolves the home-screen palette from the app's Appearance: look, accent
+ * and canvas. Widgets no longer carry a theme of their own; every placed
+ * widget reads the same resolved palette so the home screen matches the app.
  *
- * A widget is a RemoteViews window: there is no app theme to inherit and no
- * stylesheet to swap, so a theme here is a small set of exact colours plus the
- * surface drawable. Everything a provider paints comes from one palette, which
- * is what keeps the six widgets looking like the same family in any voice.
- *
- * The choice is stored per placed widget id by {@link WidgetStore}, never
- * globally: two widgets on one home screen may disagree.
+ * Pure value rules: no Context, so the resolution can be unit-tested.
  */
 final class WidgetTheme {
 
-    static final String MIDNIGHT = "midnight";
-    static final String LIME = "lime";
-    static final String PAPER = "paper";
+    static final String LOOK_STUDY = "study";
+    static final String LOOK_WARM = "warm";
+    static final String LOOK_NOCTURNE = "nocturne";
+    static final String LOOK_MOMENTUM = "momentum";
+
+    static final String ACCENT_LIME = "lime";
+    static final String ACCENT_BRASS = "brass";
+    static final String ACCENT_VIOLET = "violet";
+    static final String ACCENT_AMBER = "amber";
+    static final String ACCENT_CYAN = "cyan";
+    static final String ACCENT_ROSE = "rose";
+
+    /* Legacy per-widget theme ids, still read while old installs migrate. */
+    static final String LEGACY_MIDNIGHT = "midnight";
+    static final String LEGACY_LIME = "lime";
+    static final String LEGACY_PAPER = "paper";
 
     final String id;
+    final String look;
+    final String accentName;
+    final boolean dim;
     final int background;
     final int ink;
     final int muted;
     final int faint;
     final int hair;
     final int accent;
+    final int accentInk;
 
-    private WidgetTheme(String id, int background, int ink, int muted,
-                        int faint, int hair, int accent) {
-        this.id = id;
+    private WidgetTheme(String look, String accentName, boolean dim,
+                        int background, int ink, int muted, int faint,
+                        int hair, int accent, int accentInk) {
+        this.look = look;
+        this.accentName = accentName;
+        this.dim = dim;
+        this.id = look + "-" + accentName + (dim ? "-dim" : "");
         this.background = background;
         this.ink = ink;
         this.muted = muted;
         this.faint = faint;
         this.hair = hair;
         this.accent = accent;
+        this.accentInk = accentInk;
     }
 
-    private static final WidgetTheme MIDNIGHT_THEME = new WidgetTheme(
-            MIDNIGHT, R.drawable.widget_bg,
-            0xFFF4F5F7, 0xFF99A0AA, 0xFF6B7280, 0xFF2A2D36, 0xFFC6F24E);
-
-    private static final WidgetTheme LIME_THEME = new WidgetTheme(
-            LIME, R.drawable.widget_bg_themed,
-            0xFFE4F3C4, 0xFF9FB86C, 0xFF8AA45B, 0xFF33451D, 0xFFC6F24E);
-
-    private static final WidgetTheme PAPER_THEME = new WidgetTheme(
-            PAPER, R.drawable.widget_bg_paper,
-            0xFF191A14, 0xFF5F6253, 0xFF8A8D7C, 0xFFD8D4C8, 0xFF5B7A10);
-
-    /** A palette by id; anything a future version does not know is Midnight. */
-    static WidgetTheme byId(String id) {
-        if (LIME.equals(id)) return LIME_THEME;
-        if (PAPER.equals(id)) return PAPER_THEME;
-        return MIDNIGHT_THEME;
+    static String normalizeLook(String raw) {
+        if (LOOK_WARM.equals(raw)) return LOOK_WARM;
+        if (LOOK_NOCTURNE.equals(raw)) return LOOK_NOCTURNE;
+        if (LOOK_MOMENTUM.equals(raw)) return LOOK_MOMENTUM;
+        return LOOK_STUDY;
     }
 
-    /** The one colour a block kind is allowed to use inside this palette. */
+    static String normalizeAccent(String raw) {
+        if (ACCENT_BRASS.equals(raw)) return ACCENT_BRASS;
+        if (ACCENT_VIOLET.equals(raw)) return ACCENT_VIOLET;
+        if (ACCENT_AMBER.equals(raw)) return ACCENT_AMBER;
+        if (ACCENT_CYAN.equals(raw)) return ACCENT_CYAN;
+        if (ACCENT_ROSE.equals(raw)) return ACCENT_ROSE;
+        return ACCENT_LIME;
+    }
+
+    /** Map an old per-widget theme id to its nearest new appearance. */
+    static WidgetTheme fromLegacy(String raw) {
+        if (LEGACY_PAPER.equals(raw)) {
+            return resolve(LOOK_WARM, ACCENT_LIME, false);
+        }
+        return resolve(LOOK_STUDY, ACCENT_LIME, false);
+    }
+
+    static WidgetTheme resolve(String rawLook, String rawAccent, boolean dim) {
+        String look = normalizeLook(rawLook);
+        String accentName = normalizeAccent(rawAccent);
+
+        int background;
+        int ink;
+        int muted;
+        int faint;
+        int hair;
+        if (dim) {
+            /* The app's dim canvas overrides every look to warm neutrals. */
+            background = R.drawable.widget_bg_warm;
+            ink = 0xFFECEEE6;
+            muted = 0xFFA8AC9F;
+            faint = 0xFF868A7E;
+            hair = 0xFF33342D;
+        } else if (LOOK_WARM.equals(look)) {
+            background = R.drawable.widget_bg_warm;
+            ink = 0xFFECEEE6;
+            muted = 0xFFA8AC9F;
+            faint = 0xFF868A7E;
+            hair = 0xFF33342D;
+        } else if (LOOK_NOCTURNE.equals(look)) {
+            background = R.drawable.widget_bg_nocturne;
+            ink = 0xFFF2F6EF;
+            muted = 0xFF9AA39A;
+            faint = 0xFF7C857D;
+            hair = 0xFF24262D;
+        } else if (LOOK_MOMENTUM.equals(look)) {
+            background = R.drawable.widget_bg_momentum;
+            ink = 0xFFF1F6F2;
+            muted = 0xFF9CA89E;
+            faint = 0xFF7E8A80;
+            hair = 0xFF24382A;
+        } else {
+            background = R.drawable.widget_bg;
+            ink = 0xFFF2F6EF;
+            muted = 0xFF9AA39A;
+            faint = 0xFF7C857D;
+            hair = 0xFF2A2D36;
+        }
+
+        int accent;
+        int accentInk;
+        switch (accentName) {
+            case ACCENT_BRASS:
+                accent = 0xFFD5A44E;
+                accentInk = 0xFF24150A;
+                break;
+            case ACCENT_VIOLET:
+                accent = 0xFFB7A6FF;
+                accentInk = 0xFF140B2E;
+                break;
+            case ACCENT_AMBER:
+                accent = 0xFFFF9D4D;
+                accentInk = 0xFF2A1703;
+                break;
+            case ACCENT_CYAN:
+                accent = 0xFF69E6FF;
+                accentInk = 0xFF04191F;
+                break;
+            case ACCENT_ROSE:
+                accent = 0xFFFF8FA3;
+                accentInk = 0xFF2A0710;
+                break;
+            case ACCENT_LIME:
+            default:
+                accent = 0xFFC8F75A;
+                accentInk = 0xFF0A1004;
+                break;
+        }
+
+        return new WidgetTheme(look, accentName, dim, background, ink, muted,
+                faint, hair, accent, accentInk);
+    }
+
+    /** Block kinds keep a readable hue on every dark surface. */
     int kindColor(String kind) {
-        boolean light = PAPER.equals(id);
+        if (kind == null) return 0xFF5A606C;
         if ("study".equals(kind)) return accent;
-        if ("sleep".equals(kind)) return light ? 0xFF5A6B9A : 0xFF7C8AB8;
-        if ("rest".equals(kind)) return light ? 0xFF2F7A5C : 0xFF4FA07E;
-        return light ? 0xFF9A9C8C : 0xFF5A606C;
+        if ("sleep".equals(kind)) return 0xFF7C8AB8;
+        if ("rest".equals(kind)) return 0xFF4FA07E;
+        return 0xFF5A606C;
     }
 }

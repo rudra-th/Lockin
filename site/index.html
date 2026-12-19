@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Lockin — a study clock that locks in</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="A study-first focus app: recurring plan blocks, a wake-locked Focus session, a daily target built from real minutes, and six home-screen widgets in three themes. Free browser trial, Android APK and Chrome extension. No account, no ads, no analytics.">
+  <meta name="description" content="A study-first focus app: recurring plan blocks, a wake-locked Focus session, a daily target built from real minutes, and six home-screen widgets that follow the app's look and accent. Free browser trial, Android APK and Chrome extension. No account, no ads, no analytics.">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#F6F3EC">
   <link rel="canonical" href="https://lockin.surge.sh/">
@@ -111,6 +111,7 @@
           <span class="hero-glow" aria-hidden="true"></span>
           <span class="hero-dial" aria-hidden="true"></span>
           <span class="hero-dots" aria-hidden="true"></span>
+          <canvas class="hero-gpu" aria-hidden="true"></canvas>
 
           <figure class="phone phone-back">
             <img src="/assets/img/shot-you.png" width="540" height="960" alt="" loading="lazy" decoding="async">
@@ -120,9 +121,9 @@
             <img src="/assets/img/shot-today.png" width="540" height="960" alt="Lockin's Today screen: Good afternoon, Name, 1h 35m focused of a 2-hour daily target, a Start 50 minutes button, the next block and the week's bars." fetchpriority="high" decoding="async">
           </figure>
 
-          <span class="float-chip"><i aria-hidden="true"></i>6 widgets · 3 themes</span>
+          <span class="float-chip"><i aria-hidden="true"></i>6 widgets · your look</span>
 
-          <div class="wg hero-widget" data-theme="midnight" aria-hidden="true">
+          <div class="wg hero-widget" data-look="study" data-accent="lime" data-canvas="dark" aria-hidden="true">
             <div class="wg-top"><span class="wg-kicker">Today</span><span class="wg-day">Fri 18 Dec</span></div>
             <div class="wg-focus">
               <i class="wg-accent-bar"></i>
@@ -263,25 +264,50 @@
             <p class="eyebrow"><i aria-hidden="true"></i>03 · Outside the app</p>
             <h2 id="phone-title">It keeps working <em>after you put the phone down.</em></h2>
           </div>
-          <p class="sec-lede">Six widgets keep the plan, the next block and the week on the home screen. The Android build adds the rest.</p>
+          <p class="sec-lede">Six widgets keep the plan, the next block and the week on the home screen, in your app's look and accent. The Android build adds the rest.</p>
         </div>
 
         <div class="phone-grid">
           <div class="widget-stage">
             <div class="ws-bar">
-              <div class="ws-seg" role="group" aria-label="Widget theme">
-                <button type="button" class="ws-btn is-on" data-wg-theme="midnight" aria-pressed="true"><i class="sw sw-midnight" aria-hidden="true"></i>Midnight</button>
-                <button type="button" class="ws-btn" data-wg-theme="lime" aria-pressed="false"><i class="sw sw-lime" aria-hidden="true"></i>Lime</button>
-                <button type="button" class="ws-btn" data-wg-theme="paper" aria-pressed="false"><i class="sw sw-paper" aria-hidden="true"></i>Paper</button>
+              <div class="ws-field">
+                <span class="ws-lab">Look</span>
+                <div class="ws-seg" role="group" aria-label="Widget look">
+                  <button type="button" class="ws-btn is-on" data-wg-look="study" aria-pressed="true"><i class="sw sw-study" aria-hidden="true"></i>Study</button>
+                  <button type="button" class="ws-btn" data-wg-look="warm" aria-pressed="false"><i class="sw sw-warm" aria-hidden="true"></i>Warm</button>
+                  <button type="button" class="ws-btn" data-wg-look="nocturne" aria-pressed="false"><i class="sw sw-nocturne" aria-hidden="true"></i>Nocturne</button>
+                  <button type="button" class="ws-btn" data-wg-look="momentum" aria-pressed="false"><i class="sw sw-momentum" aria-hidden="true"></i>Momentum</button>
+                </div>
               </div>
-              <div class="ws-seg" role="group" aria-label="Plan widget style">
-                <button type="button" class="ws-btn is-on" data-wg-style="timeline" aria-pressed="true">Timeline</button>
-                <button type="button" class="ws-btn" data-wg-style="focus" aria-pressed="false">Focus</button>
+              <div class="ws-field">
+                <span class="ws-lab">Accent</span>
+                <div class="ws-seg ws-seg-dots" role="group" aria-label="Widget accent">
+                  <button type="button" class="ws-btn ws-dot is-on" data-wg-accent="lime" aria-label="Lime accent" aria-pressed="true"><i class="sw sw-lime" aria-hidden="true"></i></button>
+                  <button type="button" class="ws-btn ws-dot" data-wg-accent="brass" aria-label="Brass accent" aria-pressed="false"><i class="sw sw-brass" aria-hidden="true"></i></button>
+                  <button type="button" class="ws-btn ws-dot" data-wg-accent="violet" aria-label="Violet accent" aria-pressed="false"><i class="sw sw-violet" aria-hidden="true"></i></button>
+                  <button type="button" class="ws-btn ws-dot" data-wg-accent="amber" aria-label="Amber accent" aria-pressed="false"><i class="sw sw-amber" aria-hidden="true"></i></button>
+                  <button type="button" class="ws-btn ws-dot" data-wg-accent="cyan" aria-label="Cyan accent" aria-pressed="false"><i class="sw sw-cyan" aria-hidden="true"></i></button>
+                  <button type="button" class="ws-btn ws-dot" data-wg-accent="rose" aria-label="Rose accent" aria-pressed="false"><i class="sw sw-rose" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <div class="ws-field">
+                <span class="ws-lab">Canvas</span>
+                <div class="ws-seg" role="group" aria-label="Widget canvas">
+                  <button type="button" class="ws-btn is-on" data-wg-canvas="dark" aria-pressed="true"><i class="sw sw-canvas-dark" aria-hidden="true"></i>Dark</button>
+                  <button type="button" class="ws-btn" data-wg-canvas="dim" aria-pressed="false"><i class="sw sw-canvas-dim" aria-hidden="true"></i>Dim</button>
+                </div>
+              </div>
+              <div class="ws-field">
+                <span class="ws-lab">Plan style</span>
+                <div class="ws-seg" role="group" aria-label="Plan widget style">
+                  <button type="button" class="ws-btn is-on" data-wg-style="timeline" aria-pressed="true">Timeline</button>
+                  <button type="button" class="ws-btn" data-wg-style="focus" aria-pressed="false">Focus</button>
+                </div>
               </div>
             </div>
 
             <div class="ws-canvas">
-              <div class="wg" id="widget-preview" data-theme="midnight" data-style="timeline" aria-hidden="true">
+              <div class="wg" id="widget-preview" data-look="study" data-accent="lime" data-canvas="dark" data-style="timeline" aria-hidden="true">
                 <div class="wg-top"><span class="wg-kicker">Today</span><span class="wg-day">Fri 18 Dec</span></div>
                 <div class="wg-focus">
                   <i class="wg-accent-bar"></i>
@@ -302,13 +328,13 @@
               </div>
             </div>
 
-            <p class="ws-note">The Plan widget in its real colours. Every placed widget keeps its own theme, so one home screen can mix all three.</p>
+            <p class="ws-note">Pick a look, accent and canvas. Every Lockin widget follows the same palette, and the Plan widget also picks its shape.</p>
           </div>
 
           <ul class="extras">
             <li>
               <h3>Six home-screen widgets</h3>
-              <p>Plan, Today, Next, Week, Exam and Screen time. Each placed widget takes its own theme and style.</p>
+              <p>Plan, Today, Next, Week, Exam and Screen time. Every widget follows your app's Appearance; the Plan widget also picks its shape.</p>
             </li>
             <li>
               <h3>App blocking <span class="tag">Android</span></h3>
@@ -426,7 +452,7 @@
               <span class="dl-pill">Signed release</span>
             </div>
             <h3>Lockin for Android</h3>
-            <p>Exact plan alarms, app blocking, the screen-time chart, six themed widgets and the optional kiosk.</p>
+            <p>Exact plan alarms, app blocking, the screen-time chart, six widgets that follow your look and the optional kiosk.</p>
             <div class="dl-meta"><span>APK</span><b data-dl-version>v3.4.0</b><span data-dl-apk-size>2.91 MB</span></div>
             <div class="dl-actions">
               <a class="btn btn-lime" href="/downloads/lockin.apk" download>

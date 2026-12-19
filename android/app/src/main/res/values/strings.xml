@@ -100,7 +100,7 @@
     <string name="widget_plan_done">All done for today</string>
 
     <string name="widget_screen_name">Lockin screen time</string>
-    <string name="widget_screen_desc">Today’s screen time, the apps behind it, and a style that is yours.</string>
+    <string name="widget_screen_desc">Today’s screen time, the apps behind it, in your app’s look.</string>
     <string name="widget_screen_title">Screen time</string>
     <string name="widget_screen_today">today</string>
     <plurals name="widget_screen_apps">
@@ -111,17 +111,21 @@
     <string name="widget_screen_unset">Open Lockin to allow usage</string>
 
     <string name="widget_config_title">Make it yours</string>
-    <string name="widget_config_lede">Each widget on your home screen keeps its own look.</string>
+    <string name="widget_config_lede">Every widget follows your app’s Appearance. Change the look, accent or canvas in Settings.</string>
+    <string name="widget_config_follows">Following Appearance: %1$s · %2$s</string>
+    <string name="widget_look_study">Study</string>
+    <string name="widget_look_warm">Warm</string>
+    <string name="widget_look_nocturne">Nocturne</string>
+    <string name="widget_look_momentum">Momentum</string>
+    <string name="widget_accent_lime">Lime</string>
+    <string name="widget_accent_brass">Brass</string>
+    <string name="widget_accent_violet">Violet</string>
+    <string name="widget_accent_amber">Amber</string>
+    <string name="widget_accent_cyan">Cyan</string>
+    <string name="widget_accent_rose">Rose</string>
     <string name="widget_config_preview_time">4h 12m</string>
     <string name="widget_config_preview_name">Focus today</string>
     <string name="widget_config_preview_meta">next · Deep work at 14:00</string>
-    <string name="widget_config_theme">Theme</string>
-    <string name="widget_config_midnight">Midnight</string>
-    <string name="widget_config_midnight_sub">White ink on the dark surface</string>
-    <string name="widget_config_lime">Lime</string>
-    <string name="widget_config_lime_sub">Lockin green on a warmed dark</string>
-    <string name="widget_config_paper">Paper</string>
-    <string name="widget_config_paper_sub">Dark ink on warm paper</string>
     <string name="widget_config_plan_style">Plan style</string>
     <string name="widget_config_timeline">Timeline</string>
     <string name="widget_config_timeline_sub">The whole day, the current block lit</string>

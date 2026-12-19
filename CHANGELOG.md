@@ -3,40 +3,42 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## 3.4.0 — 2026-12-16
+## 3.4.0 — 2026-12-19
 
-### Widgets dress for the room, and the plan gets a window
+### Widgets follow your Appearance, and the landing page tells the story
 
-The home-screen widgets used to come in one colour and one shape. Now every
-placed widget picks its own palette — **Midnight**, **Lime** or **Paper** — and
-the Plan widget draws the day the way the room needs it: a clean timeline, or
-one block held in focus.
+The home-screen widgets no longer carry their own themes. Every placed widget
+now wears the app's **Appearance** — its look and accent — and the Plan widget
+still chooses its shape.
 
-- **Three themes, per widget.** Midnight is the dark card the widgets have
-  always worn; Lime is the dark card warmed at the edge; Paper is a light card
-  for a light home screen. The picker opens when a widget is added and again
-  from the launcher's **Reconfigure**, so two widgets on the same home screen
-  can speak in different voices. Existing widgets keep the look they had.
+- **One look and accent everywhere.** The four looks and six accents in
+  Appearance (Study, Warm, Nocturne, Momentum; Lime, Brass, Violet, Amber,
+  Cyan, Rose) paint every placed widget at once, and a Dim canvas turns them
+  warm. Widgets already on the home screen keep their place and adopt the
+  saved look; old per-widget themes are read once and folded in.
 - **A shared configure screen.** All six widgets — Today, Exam, Next block,
-  This week, Screen time and Plan — now open the same sheet with a live
-  preview, instead of only the screen-time widget having one.
+  This week, Screen time and Plan — open the same sheet with a live preview.
+  The sheet now points to Appearance instead of offering a separate theme, so
+  widgets on one home screen cannot drift apart. The Plan widget keeps its
+  **Timeline** and **Focus** styles.
 - **The Plan widget, rebuilt.** It reads the day top to bottom: a header with
   the date, a panel for the current block, the rest of the day's blocks, and a
-  footer for what comes next. Two styles: **Timeline** lists the day with the
-  current block lit, and **Focus** gives the current block the stage and the
-  neighbouring blocks the lines underneath.
+  footer for what comes next. **Timeline** lists the day with the current
+  block lit; **Focus** gives the current block the stage and the neighbouring
+  blocks the lines underneath.
 - **It fits the cell you gave it.** Rows are chosen from the widget's height —
   two in a short cell, up to eight in a tall one — instead of one fixed list
   with dead space. While a block is running the widget refreshes each minute;
   removed from the home screen, it stops ticking.
-- **The screen-time card in Phone** uses the same Midnight/Lime/Paper picker,
-  so the in-app choice and the widget agree.
 - **The lock-screen pop-up can be skipped.** You → Plan → **Lock-screen
   pop-up** turns off the full-screen takeover without silencing anything: the
   notification and the tone still arrive at every block start. Off means "tell
   me, don't take over the screen", not "stay quiet".
-- Cleanup: deleting a widget clears its saved theme and style, and every
-  provider redraws only its own ids.
+- **The landing page on phones.** The hero hands off smoothly into a pinned
+  story, every section scrolls with motion tied to its place on screen, and
+  reduced-motion phones stay still. The widget preview on the page switches
+  the same looks, accents, canvas and Plan style the app uses. A WebGPU
+  backdrop on the hero is optional and falls back to the CSS artwork.
 
 ## 3.3.1 — 2026-12-14
 

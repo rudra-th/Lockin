@@ -11,27 +11,26 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 
 /**
- * The style chooser for one placed widget — any of the six.
+ * The placement sheet for one widget — any of the six.
  *
  * Android starts this when a widget is added, and again when the launcher
- * offers "Reconfigure". The launcher only passes the widget id; the provider
- * class in its info says which widget this is, so the Plan widget can offer a
- * shape choice the others do not need.
+ * offers "Reconfigure". Widgets no longer carry a theme of their own: every
+ * placed widget follows the app's Appearance, so this sheet only previews the
+ * current palette. The Plan widget additionally picks a shape (timeline or
+ * focus), which is the one choice that stays per widget.
  *
- * The choice is written against this widget's id, so two widgets on the same
- * home screen can speak in different voices. Cancelling a first placement
- * removes the widget; cancelling a reconfigure leaves it exactly as it was.
+ * Cancelling a first placement removes the widget; cancelling a reconfigure
+ * leaves it exactly as it was.
  */
 public class WidgetConfigureActivity extends Activity {
 
     private int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
-    private RadioGroup themeGroup;
     private RadioGroup styleGroup;
     private View preview;
     private TextView previewTime;
     private TextView previewName;
     private TextView previewMeta;
-    private String theme = WidgetTheme.MIDNIGHT;
+    private TextView appearanceNote;
     private String planStyle = WidgetStore.PLAN_TIMELINE;
     private boolean planWidget;
     private boolean styleReady;
@@ -55,17 +54,15 @@ public class WidgetConfigureActivity extends Activity {
         setContentView(R.layout.activity_widget_config);
 
         planWidget = isPlanWidget();
-        theme = WidgetStore.themeFor(this, appWidgetId);
         planStyle = WidgetStore.planStyleFor(this, appWidgetId);
 
-        themeGroup = findViewById(R.id.widget_theme_group);
         styleGroup = findViewById(R.id.widget_style_group);
         preview = findViewById(R.id.widget_config_preview);
         previewTime = findViewById(R.id.widget_config_preview_time);
         previewName = findViewById(R.id.widget_config_preview_name);
         previewMeta = findViewById(R.id.widget_config_preview_meta);
+        appearanceNote = findViewById(R.id.widget_config_appearance_note);
 
-        ((RadioButton) findViewById(themeButton(theme))).setChecked(true);
         findViewById(R.id.widget_config_plan_section)
                 .setVisibility(planWidget ? View.VISIBLE : View.GONE);
         ((RadioButton) findViewById(WidgetStore.PLAN_FOCUS.equals(planStyle)
@@ -73,12 +70,6 @@ public class WidgetConfigureActivity extends Activity {
         styleReady = true;
         paintPreview();
 
-        themeGroup.setOnCheckedChangeListener((ignored, checkedId) -> {
-            theme = checkedId == R.id.widget_theme_lime ? WidgetTheme.LIME
-                    : checkedId == R.id.widget_theme_paper ? WidgetTheme.PAPER
-                    : WidgetTheme.MIDNIGHT;
-            paintPreview();
-        });
         styleGroup.setOnCheckedChangeListener((ignored, checkedId) -> {
             if (!styleReady) return;
             planStyle = checkedId == R.id.widget_style_focus
@@ -89,12 +80,6 @@ public class WidgetConfigureActivity extends Activity {
         findViewById(R.id.widget_config_apply).setOnClickListener(v -> apply());
     }
 
-    private int themeButton(String value) {
-        if (WidgetTheme.LIME.equals(value)) return R.id.widget_theme_lime;
-        if (WidgetTheme.PAPER.equals(value)) return R.id.widget_theme_paper;
-        return R.id.widget_theme_midnight;
-    }
-
     /** The provider in the launcher's info is the only honest kind signal. */
     private boolean isPlanWidget() {
         AppWidgetProviderInfo info = AppWidgetManager.getInstance(this)
@@ -103,18 +88,37 @@ public class WidgetConfigureActivity extends Activity {
                 && TimetableWidgetProvider.class.getName().equals(info.provider.getClassName());
     }
 
-    /** The preview is the widget's own surface, so the choice reads at a glance. */
+    /** The preview wears the app's current Appearance, so there is no surprise. */
     private void paintPreview() {
         if (preview == null) return;
-        WidgetTheme palette = WidgetTheme.byId(theme);
+        WidgetTheme palette = WidgetStore.appearanceFor(this, appWidgetId);
         preview.setBackgroundResource(palette.background);
         previewTime.setTextColor(palette.ink);
         previewName.setTextColor(palette.ink);
         previewMeta.setTextColor(palette.muted);
+        if (appearanceNote != null) {
+            appearanceNote.setText(getString(R.string.widget_config_follows,
+                    lookName(palette.look), accentName(palette.accentName)));
+        }
+    }
+
+    private String lookName(String look) {
+        if (WidgetTheme.LOOK_WARM.equals(look)) return getString(R.string.widget_look_warm);
+        if (WidgetTheme.LOOK_NOCTURNE.equals(look)) return getString(R.string.widget_look_nocturne);
+        if (WidgetTheme.LOOK_MOMENTUM.equals(look)) return getString(R.string.widget_look_momentum);
+        return getString(R.string.widget_look_study);
+    }
+
+    private String accentName(String accent) {
+        if (WidgetTheme.ACCENT_BRASS.equals(accent)) return getString(R.string.widget_accent_brass);
+        if (WidgetTheme.ACCENT_VIOLET.equals(accent)) return getString(R.string.widget_accent_violet);
+        if (WidgetTheme.ACCENT_AMBER.equals(accent)) return getString(R.string.widget_accent_amber);
+        if (WidgetTheme.ACCENT_CYAN.equals(accent)) return getString(R.string.widget_accent_cyan);
+        if (WidgetTheme.ACCENT_ROSE.equals(accent)) return getString(R.string.widget_accent_rose);
+        return getString(R.string.widget_accent_lime);
     }
 
     private void apply() {
-        WidgetStore.setTheme(this, appWidgetId, theme);
         if (planWidget) WidgetStore.setPlanStyle(this, appWidgetId, planStyle);
         redraw();
 
@@ -124,7 +128,7 @@ public class WidgetConfigureActivity extends Activity {
         finish();
     }
 
-    /** Redraw only this widget: its siblings keep their own choices. */
+    /** Redraw this widget; appearance is global, so it already matches. */
     private void redraw() {
         AppWidgetProviderInfo info = AppWidgetManager.getInstance(this)
                 .getAppWidgetInfo(appWidgetId);

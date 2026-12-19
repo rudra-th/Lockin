@@ -137,7 +137,9 @@ for (const button of widgetButtons) {
       }
     }
     if (!widget) return;
-    if (button.dataset.wgTheme) widget.dataset.theme = button.dataset.wgTheme;
+    if (button.dataset.wgLook) widget.dataset.look = button.dataset.wgLook;
+    if (button.dataset.wgAccent) widget.dataset.accent = button.dataset.wgAccent;
+    if (button.dataset.wgCanvas) widget.dataset.canvas = button.dataset.wgCanvas;
     if (button.dataset.wgStyle) widget.dataset.style = button.dataset.wgStyle;
   });
 }
@@ -150,6 +152,7 @@ if (story) {
   const steps = [...story.querySelectorAll('.story-step')];
   const shots = [...story.querySelectorAll('.story-phone')];
   const railFill = story.querySelector('.story-rail-track i');
+  const storyStage = story.querySelector('.story-stage');
   const small = matchMedia('(max-width: 960px)');
 
   const setActive = (key) => {
@@ -163,6 +166,13 @@ if (story) {
 
   function paintStory() {
     storyTicking = false;
+    /* The band above a stuck stage closes the gap under the hidden nav. It
+       only exists while the stage is actually pinned — before that it would
+       paint over the heading that is still scrolling into place. */
+    if (storyStage) {
+      const pin = parseFloat(getComputedStyle(storyStage).top) || 72;
+      storyStage.classList.toggle('is-stuck', storyStage.getBoundingClientRect().top <= pin + 0.5);
+    }
     /* The read line sits at mid-screen on desktop. On narrow screens the
        sticky stage occupies the top, so the line moves below it. */
     const line = innerHeight * (small.matches ? 0.72 : 0.5);
@@ -359,7 +369,7 @@ if (!reduceMotion) {
         originY: heroPoy,
       };
       const bottomAtTop = heroRect.bottom + scrollY;
-      const startA = Math.max(0, bottomAtTop + 14 - vh);
+      const flightStartA = Math.max(0, bottomAtTop + 14 - vh);
 
       /* Story: sticky stage release, step centres and the wrap slot. */
       const gridDoc = untransformed(storyGrid);
@@ -398,7 +408,11 @@ if (!reduceMotion) {
         originX: stagePox,
         originY: stagePoy,
       };
-      const endA = Math.max(startA + 1, gridDoc.top - stickyTop);
+      /* On phones the story stage scrolls in with its heading and locks under
+         the header. The traveler takes over only at that lock, so it never
+         flies across the story copy on the way in. */
+      const endA = Math.max(flightStartA + 1, gridDoc.top - stickyTop);
+      const startA = small ? endA : flightStartA;
       storyG.pEnd = clamp((endA + storyG.line - storyG.firstStep) / Math.max(1, storyG.lastStep - storyG.firstStep));
       const startB = Math.max(endA + 1, storyG.gridBottom - stageH - stickyTop);
 
@@ -442,7 +456,11 @@ if (!reduceMotion) {
       const focusCenterY = focusDocTop + focus.h / 2;
       const endC = Math.max(endB + 1, focusCenterY - vh * 0.5);
       const startC = Math.min(endC - 1, endB + (endC - endB) * 0.34);
-      const endJourney = focusDocTop + focus.h + 90;
+      /* On phones the traveler carries the phone into the story only. Once
+         the pinned stage releases, the phone hands back to the native Plan
+         and Focus slots, which sit below their copy and scroll in cleanly
+         instead of flying across the text. */
+      const endJourney = small ? startB : focusDocTop + focus.h + 90;
 
       geometry = {
         vw, vh, hero, story: storyG, plan, focus,
@@ -682,6 +700,136 @@ if (!reduceMotion) {
       observer.observe(planPanel);
       observer.observe(focusVisual);
     }
+  }
+}
+
+/* ---------- optional WebGPU backdrop behind the hero phones ----------
+   Progressive enhancement only: the CSS glow, dial and dots already draw the
+   hero. This adds a slow WebGPU light plane when the browser and device offer
+   WebGPU and the visitor has not asked for reduced motion. Any failure leaves
+   the CSS hero untouched; the DOM scroll motion is never replaced. */
+
+if (!reduceMotion && 'gpu' in navigator) {
+  const heroVisual = document.querySelector('.hero-visual');
+  const canvas = heroVisual?.querySelector('.hero-gpu');
+  if (heroVisual && canvas) {
+    (async () => {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) return;
+      const device = await adapter.requestDevice();
+      const context = canvas.getContext('webgpu');
+      if (!context) return;
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      context.configure({ device, format, alphaMode: 'premultiplied' });
+
+      const shader = device.createShaderModule({
+        code: `
+          struct U { t: f32, pad: vec3<f32> };
+          @group(0) @binding(0) var<uniform> u: U;
+          struct V { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
+          @vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+            var pts = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+            let xy = pts[i];
+            var o: V;
+            o.p = vec4<f32>(xy, 0.0, 1.0);
+            o.uv = xy * 0.5 + 0.5;
+            return o;
+          }
+          fn hash(p: vec2<f32>) -> f32 {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          }
+          fn noise(p: vec2<f32>) -> f32 {
+            let i = floor(p);
+            let f = fract(p);
+            let w = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i), hash(i + vec2(1.0, 0.0)), w.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), w.x),
+              w.y
+            );
+          }
+          @fragment fn fs(v: V) -> @location(0) vec4<f32> {
+            let q = v.uv * vec2(1.7, 1.0);
+            let t = u.t;
+            let n1 = noise(q * 2.6 + vec2(t * 0.045, -t * 0.03));
+            let n2 = noise(q * 2.0 + vec2(-t * 0.035, t * 0.05) + n1 * 1.4);
+            let band = smoothstep(0.28, 0.86, 0.52 + (n2 - 0.5) * 0.9);
+            let lime = vec3<f32>(0.78, 0.95, 0.34);
+            let brass = vec3<f32>(0.88, 0.65, 0.31);
+            let col = mix(brass, lime, smoothstep(0.15, 0.85, n1));
+            let vig = smoothstep(1.0, 0.2, length(v.uv - vec2(0.54, 0.5)));
+            let a = band * vig * 0.34;
+            return vec4<f32>(col * a, a);
+          }
+        `,
+      });
+      const pipeline = device.createRenderPipeline({
+        layout: 'auto',
+        vertex: { module: shader, entryPoint: 'vs' },
+        fragment: { module: shader, entryPoint: 'fs', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+      });
+      const uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const bindGroup = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: uniform } }],
+      });
+
+      const resize = () => {
+        const rect = heroVisual.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const w = Math.max(1, Math.round(rect.width * dpr));
+        const h = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+      };
+      resize();
+      const resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(heroVisual);
+
+      let raf = 0;
+      let t0 = 0;
+      let visible = true;
+      const frame = (now) => {
+        if (!visible || document.hidden) { raf = 0; return; }
+        if (!t0) t0 = now;
+        resize();
+        device.queue.writeBuffer(uniform, 0, new Float32Array([(now - t0) / 1000, 0, 0, 0]));
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass({
+          colorAttachments: [{
+            view: context.getCurrentTexture().createView(),
+            clearValue: { r: 0, g: 0, b: 0, a: 0 },
+            loadOp: 'clear',
+            storeOp: 'store',
+          }],
+        });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindGroup);
+        pass.draw(3);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        raf = requestAnimationFrame(frame);
+      };
+      const play = () => {
+        if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      };
+      const observer = new IntersectionObserver((entries) => {
+        visible = entries.some((entry) => entry.isIntersecting);
+        if (visible) play();
+      }, { threshold: 0.02 });
+      observer.observe(heroVisual);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) play(); });
+      device.lost.then(() => {
+        observer.disconnect();
+        resizeObserver.disconnect();
+        heroVisual.classList.remove('is-gpu');
+      }).catch(() => {});
+      heroVisual.classList.add('is-gpu');
+      play();
+    })().catch(() => { /* no WebGPU: keep the CSS hero */ });
   }
 }
 

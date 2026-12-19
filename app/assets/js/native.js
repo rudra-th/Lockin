@@ -843,9 +843,24 @@ export async function requestWidgetPin(kind = 'today') {
   }
 }
 
+/** Mirror the app's Appearance to every home-screen widget and tile. */
+export async function setWidgetAppearance(appearance) {
+  if (!isNative || !appearance) return null;
+  try {
+    const { look, accent, dim } = appearance;
+    const res = await plugin.setWidgetAppearance({ look, accent, dim: Boolean(dim) });
+    return res && typeof res === 'object'
+      ? { look: res.look, accent: res.accent, dim: Boolean(res.dim) }
+      : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /**
- * The screen-time widgets on this home screen. Each row is one placed widget
- * with its own theme: { id, index, theme, minHeight, minWidth }.
+ * The screen-time widgets on this home screen. Every placed widget follows the
+ * app's Appearance, so each row is only position and size:
+ * { id, index, minHeight, minWidth }.
  */
 export async function screenWidgets() {
   if (!isNative) return [];
@@ -856,25 +871,12 @@ export async function screenWidgets() {
       .map((row) => ({
         id: Number(row.id),
         index: Number(row.index) || 0,
-        theme: ['lime', 'paper'].includes(row.theme) ? row.theme : 'midnight',
         minHeight: Number(row.minHeight) || 0,
         minWidth: Number(row.minWidth) || 0,
       }))
       .filter((row) => Number.isFinite(row.id) && row.id >= 0);
   } catch (_) {
     return [];
-  }
-}
-
-/** Change one placed widget's theme; the bridge redraws only that widget. */
-export async function setScreenWidgetTheme(id, theme) {
-  if (!isNative) return null;
-  const safe = ['lime', 'paper'].includes(theme) ? theme : 'midnight';
-  try {
-    const res = await plugin.setScreenWidgetTheme({ id: Number(id), theme: safe });
-    return ['lime', 'paper'].includes(res?.theme) ? res.theme : 'midnight';
-  } catch (_) {
-    return null;
   }
 }
 

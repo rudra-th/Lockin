@@ -15,7 +15,8 @@ import { initSettings } from './views/settings.js';
 import { initWalkthrough } from './views/walkthrough.js';
 import { startNudge } from './nudge.js';
 import { syncAlarmEngine } from './alarm-engine.js';
-import { startNative, isNative } from './native.js';
+import { startNative, isNative, setWidgetAppearance } from './native.js';
+import { resolveAppearance } from './appearance.js';
 import { startGlance } from './glance.js';
 import { startUsageSnapshots } from './usage.js';
 import { startUpdateWatch } from './update.js';
@@ -52,25 +53,20 @@ if (isTrial) mountTrialBar();
 
 /* ---------- theme ---------- */
 
-const LOOKS = new Set(['study', 'warm', 'nocturne', 'momentum']);
-const ACCENTS = new Set(['lime', 'brass', 'violet', 'amber', 'cyan', 'rose']);
-const CANVAS = { study: '#08090b', warm: '#121311', nocturne: '#08090b', momentum: '#060907' };
-
 function applyTheme() {
-  const s = Store.state.settings;
-  const pref = s.theme || 'dark';
-  const dim = pref === 'dim'
-    || (pref === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches);
-  const look = LOOKS.has(s.look) ? s.look : 'study';
-  const accent = ACCENTS.has(s.accent) ? s.accent : 'lime';
+  const { look, accent, dim, color } = resolveAppearance(
+    Store.state.settings,
+    matchMedia('(prefers-color-scheme: dark)').matches,
+  );
   const root = document.documentElement;
   root.dataset.theme = dim ? 'dim' : 'dark';
   root.dataset.look = look;
   root.dataset.accent = accent;
   root.style.colorScheme = 'dark';
-  const color = dim ? '#121311' : CANVAS[look] || CANVAS.study;
   root.style.background = color;
   $$('meta[name="theme-color"]').forEach((m) => { m.content = color; });
+  /* Home-screen widgets follow the same look, accent and canvas. */
+  setWidgetAppearance({ look, accent, dim });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 document.addEventListener('lockin:changed', applyTheme); // Theme switches apply live

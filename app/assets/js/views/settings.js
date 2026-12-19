@@ -671,9 +671,7 @@ function nativeCard(opts = {}) {
       onclick: async () => {
         close();
         const res = await requestWidgetPin(w.kind);
-        if (res.requested) hint(w.kind === 'screen'
-          ? 'Place it, then pick its theme'
-          : 'Place the widget wherever you want it');
+        if (res.requested) hint('Place the widget wherever you want it');
         else hint('Long-press the home screen → Widgets → Lockin');
       },
     },
@@ -860,7 +858,7 @@ function lookCard(opts = {}) {
     el('div', { class: 'appear-preview' },
       el('p', { class: 'accent-label' }, 'Accent'),
       accentRow,
-      el('p', { class: 'accent-note' }, 'Six accents. Lime stays the factory default.'),
+      el('p', { class: 'accent-note' }, 'Six accents. Every widget on your home screen follows this look and accent.'),
       setrow('Canvas', null, seg),
     ),
   );

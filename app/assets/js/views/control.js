@@ -12,7 +12,7 @@ import {
   isNative, blockingStatus, saveBlocking, listLaunchableApps,
   saveAppLimits, openAccessibilitySettings, strictStatus, saveStrictPackages,
   nativeStatus, queryUsageToday, queryUsageDaily, openUsageAccessSettings,
-  requestWidgetPin, screenWidgets, setScreenWidgetTheme, appIcons,
+  requestWidgetPin, screenWidgets, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { brandIcon } from '../app-icons.js';
@@ -1236,7 +1236,7 @@ function widgetCard(opts = {}) {
     const res = await requestWidgetPin('screen');
     add.disabled = false;
     hint(res.requested
-      ? 'Place the widget, then pick its theme'
+      ? 'Place it on your home screen. It follows Appearance.'
       : 'Long-press the home screen, then Widgets → Lockin');
     if (res.requested) setTimeout(load, 1400);
   };
@@ -1275,40 +1275,6 @@ function widgetCard(opts = {}) {
     );
   }
 
-  async function chooseTheme(widget, theme) {
-    if (widget.theme === theme) return;
-    const previous = widget.theme;
-    widget.theme = theme;
-    paintPlaced();
-    haptic(3);
-    const saved = await setScreenWidgetTheme(widget.id, theme);
-    if (!saved) {
-      widget.theme = previous;
-      paintPlaced();
-      hint('Could not change that widget. Try again.');
-      return;
-    }
-    widget.theme = saved;
-    paintPlaced();
-  }
-
-  function styleToggle(widget) {
-    const seg = el('div', {
-      class: 'segmented wp-style', role: 'group',
-      'aria-label': `Theme for screen-time widget ${widget.index || ''}`.trim(),
-    }, [
-      ['midnight', 'Midnight'],
-      ['lime', 'Lime'],
-      ['paper', 'Paper'],
-    ].map(([theme, label]) => el('button', {
-      class: 'seg-btn', type: 'button',
-      'aria-pressed': String(widget.theme === theme),
-      onclick: () => chooseTheme(widget, theme),
-    }, label)));
-    slideThumb(seg);
-    return seg;
-  }
-
   function paintPlaced() {
     placedWrap.replaceChildren();
 
@@ -1319,7 +1285,7 @@ function widgetCard(opts = {}) {
     }
     if (!placed.length) {
       placedWrap.append(el('p', { class: 'tiny wp-empty' },
-        'No screen-time widget is placed yet. Add one, then choose its voice here or when you place it.'));
+        'No screen-time widget is placed yet. Add one, and it follows your Appearance.'));
       return;
     }
 
@@ -1335,8 +1301,7 @@ function widgetCard(opts = {}) {
             el('b', {}, `Widget ${widget.index || i + 1}`),
             el('span', {}, tall
               ? 'Tall · apps and times'
-              : two ? 'Two app rows' : 'Compact')),
-          styleToggle(widget));
+              : two ? 'Two app rows' : 'Compact')));
       }),
     );
   }
@@ -1375,7 +1340,7 @@ function widgetCard(opts = {}) {
     node: el('div', { class: 'card ctl-widget' },
       opts.head !== false ? el('h2', {}, 'Screen time widget') : null,
       el('p', { class: 'tiny', style: 'margin:0 0 14px' },
-        'Today’s minutes, then the apps behind them as you make it taller.'),
+        'Today’s minutes, then the apps behind them as you make it taller. Every widget follows your Appearance.'),
       preview,
       add,
       placedWrap,

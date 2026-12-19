@@ -691,27 +691,45 @@ async function main() {
         if (fs < 11.99) out.tiny.push({ cls: String(n.className || n.tagName).slice(0, 30), fs: Math.round(fs * 100) / 100, text: n.textContent.trim().slice(0, 24) });
       }
 
-      /* The widget preview really switches theme and style. */
+      /* The widget preview really switches look, accent, canvas and style. */
       const preview = document.getElementById('widget-preview');
-      const paper = document.querySelector('.ws-btn[data-wg-theme="paper"]');
-      const midnight = document.querySelector('.ws-btn[data-wg-theme="midnight"]');
+      const warm = document.querySelector('.ws-btn[data-wg-look="warm"]');
+      const study = document.querySelector('.ws-btn[data-wg-look="study"]');
+      const brass = document.querySelector('.ws-btn[data-wg-accent="brass"]');
+      const lime = document.querySelector('.ws-btn[data-wg-accent="lime"]');
+      const dim = document.querySelector('.ws-btn[data-wg-canvas="dim"]');
+      const dark = document.querySelector('.ws-btn[data-wg-canvas="dark"]');
       const focus = document.querySelector('.ws-btn[data-wg-style="focus"]');
       const timeline = document.querySelector('.ws-btn[data-wg-style="timeline"]');
-      if (preview && paper && midnight && focus && timeline) {
-        paper.click();
+      if (preview && warm && study && brass && lime && dim && dark && focus && timeline) {
+        warm.click();
+        brass.click();
+        dim.click();
         focus.click();
         out.widget = {
-          theme: preview.dataset.theme,
+          look: preview.dataset.look,
+          accent: preview.dataset.accent,
+          canvas: preview.dataset.canvas,
           style: preview.dataset.style,
-          paper: paper.getAttribute('aria-pressed'),
-          midnight: midnight.getAttribute('aria-pressed'),
+          warm: warm.getAttribute('aria-pressed'),
+          study: study.getAttribute('aria-pressed'),
+          brass: brass.getAttribute('aria-pressed'),
+          lime: lime.getAttribute('aria-pressed'),
+          dim: dim.getAttribute('aria-pressed'),
+          dark: dark.getAttribute('aria-pressed'),
           focus: focus.getAttribute('aria-pressed'),
           timeline: timeline.getAttribute('aria-pressed'),
+          accentColor: getComputedStyle(preview).getPropertyValue('--wg-accent').trim(),
+          bgColor: getComputedStyle(preview).getPropertyValue('--wg-bg').trim(),
           rowsHidden: getComputedStyle(preview.querySelector('.wg-rows')).display === 'none',
         };
-        midnight.click();
+        study.click();
+        lime.click();
+        dark.click();
         timeline.click();
-        out.widget.resetTheme = preview.dataset.theme;
+        out.widget.resetLook = preview.dataset.look;
+        out.widget.resetAccent = preview.dataset.accent;
+        out.widget.resetCanvas = preview.dataset.canvas;
         out.widget.resetStyle = preview.dataset.style;
       }
 
@@ -872,12 +890,14 @@ async function main() {
     else pass('landing text: nothing visible below 12px');
 
     const widget = landingAudit.widget;
-    if (!widget || widget.theme !== 'paper' || widget.style !== 'focus' || widget.paper !== 'true' || widget.midnight !== 'false'
-      || widget.focus !== 'true' || widget.timeline !== 'false' || !widget.rowsHidden
-      || widget.resetTheme !== 'midnight' || widget.resetStyle !== 'timeline') {
+    if (!widget || widget.look !== 'warm' || widget.accent !== 'brass' || widget.canvas !== 'dim' || widget.style !== 'focus'
+      || widget.warm !== 'true' || widget.study !== 'false' || widget.brass !== 'true' || widget.lime !== 'false'
+      || widget.dim !== 'true' || widget.dark !== 'false' || widget.focus !== 'true' || widget.timeline !== 'false'
+      || widget.accentColor !== '#d5a44e' || widget.bgColor !== '#1a1b17' || !widget.rowsHidden
+      || widget.resetLook !== 'study' || widget.resetAccent !== 'lime' || widget.resetCanvas !== 'dark' || widget.resetStyle !== 'timeline') {
       fail(`landing widget switcher: ${JSON.stringify(widget)}`);
     } else {
-      pass('landing widget: theme and style switches apply');
+      pass('landing widget: look, accent, canvas and style switches apply');
     }
 
     const menu = landingAudit.menu;

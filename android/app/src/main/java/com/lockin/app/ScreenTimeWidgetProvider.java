@@ -131,8 +131,7 @@ public class ScreenTimeWidgetProvider extends AppWidgetProvider {
                 || (snapshot.updatedAt > 0L && snapshot.screenMinutesToday(now) > 0)
                 || ScreenUsage.allowed(ctx);
 
-        String style = WidgetStore.themeFor(ctx, id);
-        WidgetTheme theme = WidgetTheme.byId(style);
+        WidgetTheme theme = WidgetStore.appearanceFor(ctx, id);
 
         RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_screen, theme);
 

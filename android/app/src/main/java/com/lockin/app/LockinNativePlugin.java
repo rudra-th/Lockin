@@ -295,6 +295,11 @@ public class LockinNativePlugin extends Plugin {
                 snapshot.screenMinutes = Math.max(0,
                         Math.min(1440, screen.optInt("minutes", 0)));
             }
+
+            /* Appearance rides in the same snapshot so one push also carries
+               look, accent and canvas to every home-screen widget. */
+            JSONObject appearance = input.optJSONObject("appearance");
+            if (appearance != null) applyAppearance(appearance);
         }
         snapshot.updatedAt = System.currentTimeMillis();
         if (snapshot.day.isEmpty()) snapshot.day = GlanceMath.todayKey(snapshot.updatedAt);
@@ -304,6 +309,49 @@ public class LockinNativePlugin extends Plugin {
         WidgetTicker.schedule(getContext());
         WidgetTicker.scheduleTimetable(getContext());
         call.resolve();
+    }
+
+    /** Store a partial or full appearance; missing fields keep their value. */
+    private void applyAppearance(JSONObject appearance) {
+        if (appearance == null) return;
+        String currentLook = WidgetStore.appearanceLook(getContext());
+        String currentAccent = WidgetStore.appearanceAccent(getContext());
+        boolean currentDim = WidgetStore.appearanceDim(getContext());
+        String look = appearance.has("look")
+                ? appearance.optString("look", currentLook) : currentLook;
+        String accent = appearance.has("accent")
+                ? appearance.optString("accent", currentAccent) : currentAccent;
+        boolean dim = currentDim;
+        if (appearance.has("dim")) {
+            dim = appearance.optBoolean("dim", currentDim);
+        } else if (appearance.has("canvas")) {
+            dim = "dim".equals(appearance.optString("canvas", "dark"));
+        }
+        WidgetStore.setAppearance(getContext(), look, accent, dim);
+    }
+
+    private JSObject appearanceResult() {
+        JSObject out = new JSObject();
+        out.put("look", WidgetStore.appearanceLook(getContext()));
+        out.put("accent", WidgetStore.appearanceAccent(getContext()));
+        out.put("dim", WidgetStore.appearanceDim(getContext()));
+        return out;
+    }
+
+    /** Live push when Appearance changes, even before the next glance sync. */
+    @PluginMethod
+    public void setWidgetAppearance(PluginCall call) {
+        String look = call.getString("look", WidgetStore.appearanceLook(getContext()));
+        String accent = call.getString("accent", WidgetStore.appearanceAccent(getContext()));
+        Boolean dimParam = call.getBoolean("dim", null);
+        if (dimParam == null) {
+            String canvas = call.getString("canvas", null);
+            if (canvas != null) dimParam = "dim".equals(canvas);
+        }
+        boolean dim = dimParam != null ? dimParam : WidgetStore.appearanceDim(getContext());
+        WidgetStore.setAppearance(getContext(), look, accent, dim);
+        LockinWidgetProvider.refreshAll(getContext());
+        call.resolve(appearanceResult());
     }
 
     /** Ask the launcher to place the widget; not every launcher allows it. */
@@ -342,9 +390,8 @@ public class LockinNativePlugin extends Plugin {
     }
 
     /**
-     * The screen-time widgets actually on this home screen, each with its own
-     * theme. Theme is stored per appWidgetId, never globally: two widgets can
-     * sit side by side in different voices.
+     * The screen-time widgets actually on this home screen, with their sizes.
+     * Every widget follows the app's global Appearance.
      */
     @PluginMethod
     public void screenWidgets(PluginCall call) {
@@ -365,7 +412,6 @@ public class LockinNativePlugin extends Plugin {
             JSObject row = new JSObject();
             row.put("id", id);
             row.put("index", ++index);
-            row.put("theme", WidgetStore.themeFor(getContext(), id));
             row.put("minHeight", minHeight);
             row.put("minWidth", minWidth);
             rows.put(row);
@@ -373,24 +419,33 @@ public class LockinNativePlugin extends Plugin {
 
         JSObject result = new JSObject();
         result.put("widgets", rows);
+        result.put("appearance", appearanceResult());
         call.resolve(result);
     }
 
-    /** Change one placed widget's theme and redraw only that widget. */
+    /**
+     * Legacy bridge kept for older web bundles: a per-widget theme choice now
+     * means the app-wide Appearance, so every widget follows it.
+     */
     @PluginMethod
     public void setScreenWidgetTheme(PluginCall call) {
         int id = call.getInt("id", AppWidgetManager.INVALID_APPWIDGET_ID);
-        String theme = call.getString("theme", WidgetTheme.MIDNIGHT);
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
             call.reject("No widget");
             return;
         }
-        WidgetStore.setTheme(getContext(), id, theme);
-        ScreenTimeWidgetProvider.updateOne(getContext(), id);
+        String theme = call.getString("theme", WidgetTheme.LEGACY_MIDNIGHT);
+        String look = WidgetTheme.LEGACY_PAPER.equals(theme)
+                ? WidgetTheme.LOOK_WARM : WidgetTheme.LOOK_STUDY;
+        WidgetStore.setAppearance(getContext(), look, WidgetTheme.ACCENT_LIME, false);
+        LockinWidgetProvider.refreshAll(getContext());
 
         JSObject result = new JSObject();
         result.put("id", id);
-        result.put("theme", WidgetStore.themeFor(getContext(), id));
+        result.put("theme", WidgetTheme.LEGACY_PAPER.equals(theme)
+                ? WidgetTheme.LEGACY_PAPER
+                : WidgetTheme.LEGACY_MIDNIGHT);
+        result.put("appearance", appearanceResult());
         call.resolve(result);
     }
 

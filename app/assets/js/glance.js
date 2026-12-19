@@ -9,6 +9,7 @@ import { Store } from './store.js';
 import { dateKey } from './util.js';
 import { glanceFacts } from '../../shared/core/glance.js';
 import { isNative, pushWidget } from './native.js';
+import { resolveAppearance } from './appearance.js';
 
 /* A running session moves without a store write; the rest is drawn natively. */
 const REFRESH_MS = 60000;
@@ -41,6 +42,14 @@ function snapshot() {
       day,
       minutes: Number((Store.state.screenTime || []).find((row) => row.day === day)?.mins) || 0,
     },
+    /* Widgets follow Settings → Appearance; resolved here so a sync carries it. */
+    appearance: (() => {
+      const { look, accent, dim } = resolveAppearance(
+        Store.state.settings,
+        matchMedia('(prefers-color-scheme: dark)').matches,
+      );
+      return { look, accent, dim };
+    })(),
   };
 }
 

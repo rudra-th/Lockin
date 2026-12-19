@@ -110,7 +110,7 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
-        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
+        WidgetTheme theme = WidgetStore.appearanceFor(ctx, id);
         RemoteViews views = WidgetSurface.frame(ctx, R.layout.widget_timetable, theme);
 
         SimpleDateFormat dayFormat = new SimpleDateFormat("EEE d MMM", Locale.getDefault());

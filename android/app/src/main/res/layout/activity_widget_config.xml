@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Per-widget style. One chooser for all six widgets; the Plan widget also
-     picks a shape. The choice is stored against this widget's id, so two
-     widgets can differ. -->
+<!-- Placement sheet for any of the six widgets. Every widget follows the app's
+     Appearance; the Plan widget additionally picks a shape (timeline or focus),
+     which stays per placed widget. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -70,79 +70,13 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/widget_config_appearance_note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:letterSpacing="0.14"
-            android:text="@string/widget_config_theme"
-            android:textAllCaps="true"
+            android:layout_marginTop="12dp"
+            android:text="@string/widget_config_follows"
             android:textColor="#99A0AA"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/widget_theme_group"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="vertical">
-
-            <RadioButton
-                android:id="@+id/widget_theme_midnight"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:buttonTint="#C6F24E"
-                android:minHeight="44dp"
-                android:text="@string/widget_config_midnight"
-                android:textColor="#F4F5F7"
-                android:textSize="16sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="34dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/widget_config_midnight_sub"
-                android:textColor="#99A0AA"
-                android:textSize="12sp" />
-
-            <RadioButton
-                android:id="@+id/widget_theme_lime"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:buttonTint="#C6F24E"
-                android:minHeight="44dp"
-                android:text="@string/widget_config_lime"
-                android:textColor="#F4F5F7"
-                android:textSize="16sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="34dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/widget_config_lime_sub"
-                android:textColor="#99A0AA"
-                android:textSize="12sp" />
-
-            <RadioButton
-                android:id="@+id/widget_theme_paper"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:buttonTint="#C6F24E"
-                android:minHeight="44dp"
-                android:text="@string/widget_config_paper"
-                android:textColor="#F4F5F7"
-                android:textSize="16sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="34dp"
-                android:text="@string/widget_config_paper_sub"
-                android:textColor="#99A0AA"
-                android:textSize="12sp" />
-        </RadioGroup>
+            android:textSize="13sp" />
 
         <LinearLayout
             android:id="@+id/widget_config_plan_section"

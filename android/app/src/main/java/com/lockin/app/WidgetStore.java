@@ -26,10 +26,12 @@ final class WidgetStore {
 
     private static final String PREFS = "lockin_widget";
 
-    /* The theme is one of WidgetTheme's ids. The first screen-time chooser
-       wrote "dark"/"themed"; those two values still exist on phones that
-       updated, so they are read as Midnight/Lime and rewritten on the next
-       save. The Plan widget also stores a shape, independent of the theme. */
+    /* Appearance is global: every placed widget follows the app's look,
+       accent and canvas. The old per-widget theme keys are only read to
+       migrate phones that updated from the per-widget-theme release. */
+    private static final String APPEARANCE_LOOK = "appearance_look";
+    private static final String APPEARANCE_ACCENT = "appearance_accent";
+    private static final String APPEARANCE_DIM = "appearance_dim";
     private static final String THEME_PREFIX = "theme_";
     private static final String LEGACY_STYLE_PREFIX = "style_";
     static final String PLAN_TIMELINE = "timeline";
@@ -38,26 +40,60 @@ final class WidgetStore {
 
     private WidgetStore() {}
 
-    /** The theme chosen for one placed widget. Midnight is the default. */
-    static String themeFor(Context ctx, int appWidgetId) {
+    static String appearanceLook(Context ctx) {
         String raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(THEME_PREFIX + appWidgetId, null);
-        if (raw == null) {
-            raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .getString(LEGACY_STYLE_PREFIX + appWidgetId, WidgetTheme.MIDNIGHT);
-        }
-        if ("dark".equals(raw)) return WidgetTheme.MIDNIGHT;
-        if ("themed".equals(raw)) return WidgetTheme.LIME;
-        return WidgetTheme.byId(raw).id;
+                .getString(APPEARANCE_LOOK, null);
+        return WidgetTheme.normalizeLook(raw);
     }
 
-    /** Per-widget, keyed by the launcher's id — never a single global switch. */
-    static void setTheme(Context ctx, int appWidgetId, String theme) {
-        String safe = WidgetTheme.byId(theme).id;
+    static String appearanceAccent(Context ctx) {
+        String raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(APPEARANCE_ACCENT, null);
+        return WidgetTheme.normalizeAccent(raw);
+    }
+
+    static boolean appearanceDim(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(APPEARANCE_DIM, false);
+    }
+
+    static void setAppearance(Context ctx, String look, String accent, boolean dim) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(THEME_PREFIX + appWidgetId, safe)
-                .remove(LEGACY_STYLE_PREFIX + appWidgetId)
+                .putString(APPEARANCE_LOOK, WidgetTheme.normalizeLook(look))
+                .putString(APPEARANCE_ACCENT, WidgetTheme.normalizeAccent(accent))
+                .putBoolean(APPEARANCE_DIM, dim)
                 .apply();
+    }
+
+    /** The resolved palette for every widget; legacy keys only feed migration. */
+    static WidgetTheme appearanceFor(Context ctx, int appWidgetId) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (prefs.contains(APPEARANCE_LOOK)
+                || prefs.contains(APPEARANCE_ACCENT)
+                || prefs.contains(APPEARANCE_DIM)) {
+            return WidgetTheme.resolve(
+                    prefs.getString(APPEARANCE_LOOK, null),
+                    prefs.getString(APPEARANCE_ACCENT, null),
+                    prefs.getBoolean(APPEARANCE_DIM, false));
+        }
+        return WidgetTheme.fromLegacy(legacyThemeFor(ctx, appWidgetId));
+    }
+
+    /** Read-only view of the old per-widget theme, for migration only. */
+    static String legacyThemeFor(Context ctx, int appWidgetId) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String raw = prefs.getString(THEME_PREFIX + appWidgetId, null);
+        if (raw == null) {
+            raw = prefs.getString(LEGACY_STYLE_PREFIX + appWidgetId, null);
+        }
+        if (raw == null || "dark".equals(raw) || WidgetTheme.LEGACY_MIDNIGHT.equals(raw)) {
+            return WidgetTheme.LEGACY_MIDNIGHT;
+        }
+        if ("themed".equals(raw) || WidgetTheme.LEGACY_LIME.equals(raw)) {
+            return WidgetTheme.LEGACY_LIME;
+        }
+        if (WidgetTheme.LEGACY_PAPER.equals(raw)) return WidgetTheme.LEGACY_PAPER;
+        return WidgetTheme.LEGACY_MIDNIGHT;
     }
 
     static void forgetTheme(Context ctx, int appWidgetId) {

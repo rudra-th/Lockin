@@ -39,7 +39,7 @@ public class WeekWidgetProvider extends AppWidgetProvider {
     private static void update(Context ctx, AppWidgetManager manager, int id) {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
-        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
+        WidgetTheme theme = WidgetStore.appearanceFor(ctx, id);
         String big;
         String kicker;
         String badge;

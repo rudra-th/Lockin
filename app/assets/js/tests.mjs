@@ -62,6 +62,7 @@ import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
 import { ownership } from '../../shared/core/owner.js';
 import { buildSummary } from './summary.js';
 import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../shared/core/glance.js';
+import { resolveAppearance } from './appearance.js';
 import { utf8Bytes, utf8Text, bytesToBase64, base64ToBytes } from '../../shared/core/pdf/base64.js';
 import { pdfModel } from '../../shared/core/pdf/model.js';
 import { timetablePayload, payloadLine, readPayload } from '../../shared/core/pdf/payload.js';
@@ -522,6 +523,30 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(facts.examDate, '2026-12-18');
     eq(facts.examDays, 30);           // legacy field
     eq(facts.next, 'Morning · 06:30'); // legacy field
+  });
+
+  group('Appearance');
+  test('resolveAppearance falls back to Study, Lime and the dark canvas', () => {
+    eq(resolveAppearance({}, true), { look: 'study', accent: 'lime', dim: false, canvas: 'dark', color: '#08090b' });
+    eq(resolveAppearance({ look: 'nope', accent: 'nope' }, true).look, 'study');
+    eq(resolveAppearance({ look: 'nope', accent: 'nope' }, true).accent, 'lime');
+  });
+  test('resolveAppearance keeps valid look and accent and resolves canvas', () => {
+    const warm = resolveAppearance({ look: 'warm', accent: 'brass', theme: 'dark' }, true);
+    eq(warm.look, 'warm');
+    eq(warm.accent, 'brass');
+    eq(warm.dim, false);
+    eq(warm.color, '#121311');
+    const dim = resolveAppearance({ look: 'momentum', accent: 'rose', theme: 'dim' }, true);
+    eq(dim.dim, true);
+    eq(dim.canvas, 'dim');
+    eq(dim.color, '#121311');
+    const systemLight = resolveAppearance({ look: 'study', accent: 'cyan', theme: 'system' }, false);
+    eq(systemLight.dim, true);
+    const systemDark = resolveAppearance({ look: 'study', accent: 'cyan', theme: 'system' }, true);
+    eq(systemDark.dim, false);
+    eq(resolveAppearance({ look: 'nocturne', accent: 'violet' }, true).color, '#08090b');
+    eq(resolveAppearance({ look: 'momentum', accent: 'amber' }, true).color, '#060907');
   });
 
   group('Update check');

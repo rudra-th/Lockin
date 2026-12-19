@@ -41,7 +41,7 @@ public class NextWidgetProvider extends AppWidgetProvider {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
         WidgetStore.Block next = snapshot.nextBlock(now);
-        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
+        WidgetTheme theme = WidgetStore.appearanceFor(ctx, id);
 
         String big;
         String kicker;

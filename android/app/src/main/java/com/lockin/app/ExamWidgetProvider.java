@@ -40,7 +40,7 @@ public class ExamWidgetProvider extends AppWidgetProvider {
         WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
         long now = System.currentTimeMillis();
         int days = snapshot.examDaysLeft(now);
-        WidgetTheme theme = WidgetTheme.byId(WidgetStore.themeFor(ctx, id));
+        WidgetTheme theme = WidgetStore.appearanceFor(ctx, id);
 
         String big;
         String kicker;
