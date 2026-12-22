@@ -3,6 +3,24 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 3.5.1 - 2026-12-22
+
+### Plan with AI: pick your model, and only plan what you asked
+
+- **The Gemini default was retired.** The preset now uses a current model, and
+  **Fetch models** lists what your key can actually use so you can pick one
+  from a menu instead of guessing a name. The same button works for OpenRouter,
+  Groq, Ollama and custom endpoints.
+- **A key never follows you to another provider.** Switching provider chips
+  clears the saved key so a Gemini key cannot be sent to OpenRouter or a custom
+  address.
+- **Short requests stay short.** Asking for “study till 2pm” now drafts only
+  that study block; the rest of the day is left empty instead of being filled
+  with invented meals, breaks and sleep.
+- **Smaller fixes:** clearer 404 text, midnight-end blocks parse correctly,
+  voice cancel no longer shows an error, local Ollama works on Android, and
+  erasing all data also removes the saved AI key.
+
 ## 3.5.0 - 2026-12-22
 
 ### Plan with AI, and a Plan page that is easier by hand

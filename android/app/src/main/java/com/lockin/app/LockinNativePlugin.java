@@ -178,7 +178,8 @@ public class LockinNativePlugin extends Plugin {
         if (host == null) return false;
         if ("https".equals(scheme)) return true;
         if ("http".equals(scheme)) {
-            return "localhost".equals(host) || "127.0.0.1".equals(host) || "10.0.2.2".equals(host);
+            return "localhost".equals(host) || "127.0.0.1".equals(host) || "10.0.2.2".equals(host)
+                    || "[::1]".equals(host) || "::1".equals(host);
         }
         return false;
     }
@@ -241,6 +242,52 @@ public class LockinNativePlugin extends Plugin {
         }, "lockin-ai-request").start();
     }
 
+    /** GET JSON from the same allowlist (used to list models). */
+    @PluginMethod
+    public void aiGet(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!isAllowedAiUrl(url)) {
+            call.reject("That address is not allowed");
+            return;
+        }
+        JSONObject headers = call.getObject("headers");
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setInstanceFollowRedirects(false);
+                if (headers != null) {
+                    Iterator<String> keys = headers.keys();
+                    while (keys.hasNext()) {
+                        String key = keys.next();
+                        String lower = key.toLowerCase();
+                        if (lower.equals("host") || lower.equals("content-length")) continue;
+                        conn.setRequestProperty(key, headers.optString(key, ""));
+                    }
+                }
+                int status = conn.getResponseCode();
+                boolean ok = status >= 200 && status < 300;
+                String reply = readAll(ok ? conn.getInputStream() : conn.getErrorStream());
+                JSObject result = new JSObject();
+                result.put("ok", ok);
+                result.put("status", status);
+                result.put("body", reply);
+                call.resolve(result);
+            } catch (Exception err) {
+                JSObject result = new JSObject();
+                result.put("ok", false);
+                result.put("status", 0);
+                result.put("body", err.getMessage() == null ? "Could not reach the provider" : err.getMessage());
+                call.resolve(result);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "lockin-ai-models").start();
+    }
+
     /** The system speech sheet; no microphone permission is needed. */
     @PluginMethod
     public void recognizeSpeech(PluginCall call) {
@@ -259,13 +306,18 @@ public class LockinNativePlugin extends Plugin {
     private void speechResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-            call.reject("Nothing was heard");
+            /* Backing out of the speech sheet is not an error. */
+            JSObject out = new JSObject();
+            out.put("text", "");
+            call.resolve(out);
             return;
         }
         ArrayList<String> matches =
                 result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (matches == null || matches.isEmpty()) {
-            call.reject("Nothing was heard");
+            JSObject out = new JSObject();
+            out.put("text", "");
+            call.resolve(out);
             return;
         }
         JSObject out = new JSObject();

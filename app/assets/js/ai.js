@@ -2,13 +2,14 @@
    The key lives only in this browser (localStorage `lockin.ai.v1`), never in
    the synced Store and never sent anywhere except the chosen provider. */
 
-import { isNative, aiPost } from './native.js';
+import { isNative, aiPost, aiGet } from './native.js';
 import {
-  AI_PROVIDERS, aiProvider, aiConfigProblem, buildAiRequest,
-  extractAiText, parsePlanReply, aiErrorText,
+  AI_PROVIDERS, aiProvider, aiConfigProblem, preferModel, buildAiRequest,
+  extractAiText, parsePlanReply, aiErrorText, modelsRequest, parseModelsReply,
+  isAllowedAiUrl, needsAiKey,
 } from '../../shared/core/plan-ai.js';
 
-export { AI_PROVIDERS, aiProvider, aiConfigProblem };
+export { AI_PROVIDERS, aiProvider, aiConfigProblem, preferModel };
 
 const KEY = 'lockin.ai.v1';
 
@@ -47,6 +48,59 @@ export function saveAiConfig(cfg) {
 export function clearAiKey() {
   const cfg = loadAiConfig();
   return saveAiConfig({ ...cfg, apiKey: '' });
+}
+
+async function getModelList(req) {
+  if (isNative) {
+    const res = await aiGet({ url: req.url, headers: req.headers });
+    if (!res) throw new Error('The Android bridge is not available.');
+    return { ok: res.ok, status: Number(res.status) || 0, body: String(res.body || '') };
+  }
+  let r;
+  try {
+    r = await fetch(req.url, { method: 'GET', headers: req.headers });
+  } catch (err) {
+    throw new Error('Could not reach the provider to list models. On the web, some providers block browser requests — try the Android app, Ollama, or another provider.', { cause: err });
+  }
+  return { ok: r.ok, status: r.status, body: await r.text() };
+}
+
+/** List the models the configured endpoint/key can use. */
+export async function listModels(cfg) {
+  const primary = modelsRequest(cfg);
+  if (!primary.url || !isAllowedAiUrl(primary.url)) throw new Error('Add the endpoint address first.');
+  if (needsAiKey(cfg?.baseUrl) && !String(cfg?.apiKey || '').trim()) {
+    throw new Error('Add your API key first.');
+  }
+  const attempts = [primary];
+  if (cfg?.provider === 'gemini' || /generativelanguage\.googleapis\.com/i.test(String(cfg?.baseUrl || ''))) {
+    const nativeReq = modelsRequest(cfg, true);
+    if (nativeReq.url && nativeReq.url !== primary.url) attempts.push(nativeReq);
+  }
+  let data = null;
+  let lastStatus = 0;
+  let lastBody = '';
+  for (let i = 0; i < attempts.length; i += 1) {
+    const res = await getModelList(attempts[i]);
+    if (res.ok) {
+      try {
+        const parsed = JSON.parse(res.body);
+        if (parsed && typeof parsed === 'object') { data = parsed; break; }
+      } catch (_) { /* try the next shape */ }
+    } else {
+      lastStatus = res.status;
+      lastBody = res.body;
+      const canFallback = i + 1 < attempts.length && (res.status === 404 || res.status === 401 || res.status === 400);
+      if (!canFallback) throw new Error(aiErrorText(res.status, res.body));
+    }
+  }
+  if (!data) {
+    if (lastBody) throw new Error(aiErrorText(lastStatus, lastBody));
+    throw new Error('The provider sent an unreadable model list.');
+  }
+  const models = parseModelsReply(data);
+  if (!models.length) throw new Error('No models came back for this key.');
+  return models;
 }
 
 /**

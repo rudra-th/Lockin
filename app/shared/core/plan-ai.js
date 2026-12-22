@@ -14,7 +14,7 @@ export const AI_PROVIDERS = [
     id: 'gemini',
     name: 'Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.8-flash',
     keyHint: 'Free API key from Google AI Studio',
     keyUrl: 'https://aistudio.google.com/apikey',
   },
@@ -99,10 +99,16 @@ export const AI_SYSTEM_PROMPT = [
   'Reply with JSON only, no prose and no markdown. Shape:',
   '{"blocks":[{"name":"short label","start":"HH:MM","end":"HH:MM","kind":"study|sleep|rest|other"}]}',
   'Rules: 24-hour times; start and end on 15-minute marks; end after start;',
-  'blocks sorted by start and never overlapping; keep the day realistic with',
-  'breaks; kind is study for focused work, sleep for sleep, rest for meals,',
-  'breaks or free time, other for anything else; names at most 28 characters.',
-  'Keep blocks that the user already has unless they ask to change them.',
+  'blocks sorted by start and never overlapping; kind is study for focused work,',
+  'sleep for sleep, rest for meals, breaks or free time, other for anything else;',
+  'names at most 28 characters.',
+  'Plan ONLY what the user actually asked for. Do not invent extra activities or',
+  'filler (wake-up, meals, breaks, sleep, free time) they did not mention, and',
+  'never fill the unmentioned hours of the day. If the user limits the plan to a',
+  'time or range (for example "till 2pm" or "9 to 12"), include only that range',
+  'and leave the rest of the day out. A short request means a short plan.',
+  'Blocks already on the plan are context only: do not repeat them in your reply',
+  'unless the user asks to change them.',
   'Use the user\'s own words and honour their fixed times and preferences.',
 ].join(' ');
 
@@ -134,7 +140,7 @@ export function buildPlanPrompt(ctx = {}) {
   if (min?.on) {
     lines.push(`Daily minimums: sleep ${Math.round((Number(min.sleep) || 0) / 60 * 10) / 10}h, study ${Math.round((Number(min.study) || 0) / 60 * 10) / 10}h.`);
   }
-  lines.push('Plan the day and return the JSON.');
+  lines.push('Plan only what the user asked for, leave every other time of the day empty, and return the JSON.');
   return lines.join('\n');
 }
 
@@ -154,6 +160,63 @@ export function buildAiRequest(cfg, prompt) {
     stream: false,
   });
   return { url, headers, body };
+}
+
+/**
+ * GET request that lists the models this key can use. Gemini's native
+ * /models endpoint is used for Gemini (its OpenAI layer does not always list
+ * models); every other provider uses the OpenAI-compatible /models route.
+ */
+export function modelsRequest(cfg, native = false) {
+  const base = String(cfg?.baseUrl || '').trim().replace(/\/+$/, '');
+  const key = String(cfg?.apiKey || '').trim();
+  const headers = {};
+  const gemini = cfg?.provider === 'gemini'
+    || /^https:\/\/generativelanguage\.googleapis\.com\//i.test(base);
+  let root = base.replace(/\/chat\/completions$/i, '');
+  if (gemini && native) {
+    /* Native fallback for keys that only work on the v1beta surface. */
+    root = root.replace(/\/openai$/i, '');
+    if (key) headers['x-goog-api-key'] = key;
+  } else if (key) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  const url = root ? `${root}/models` : '';
+  return { url, headers };
+}
+
+/** Pick a sensible model from a fetched list, keeping the current one when valid. */
+export function preferModel(models, current, providerId) {
+  const list = Array.isArray(models) ? models : [];
+  if (!list.length) return '';
+  if (current && list.includes(current)) return current;
+  const usable = list.filter((id) => !/(embedding|imagen|veo|aqa|learnlm|whisper|tts|dall-e|moderation)/i.test(id));
+  const pick = (re) => usable.find((id) => re.test(id) && !/(preview|exp|image|vision|guard|audio)/i.test(id));
+  if (providerId === 'gemini') return pick(/gemini.*flash/i) || pick(/gemini/i) || usable[0] || list[0];
+  if (providerId === 'openrouter') return usable.find((id) => /:free$/i.test(id) && !/vision|embed/i.test(id)) || usable[0] || list[0];
+  if (providerId === 'groq') return pick(/llama/i) || pick(/gpt-oss/i) || usable[0] || list[0];
+  return usable[0] || list[0];
+}
+
+/** Model ids from either OpenAI `{ data: [{ id }] }` or Gemini `{ models: [...] }`. */
+export function parseModelsReply(data) {
+  const out = [];
+  if (Array.isArray(data?.data)) {
+    for (const m of data.data) {
+      if (typeof m?.id === 'string' && m.id.trim()) out.push(m.id.trim());
+    }
+  }
+  if (Array.isArray(data?.models)) {
+    for (const m of data.models) {
+      const methods = m?.supportedGenerationMethods;
+      if (Array.isArray(methods) && !methods.includes('generateContent')) continue;
+      const id = String(m?.name || m?.id || '').trim().replace(/^models\//, '');
+      if (id) out.push(id);
+    }
+  }
+  return [...new Set(out)]
+    .filter((id) => !/(embedding|imagen|veo|aqa|learnlm)/i.test(id))
+    .sort();
 }
 
 /** Pull the assistant text out of common chat-completions replies. */
@@ -189,7 +252,7 @@ function cleanKind(value) {
   const k = String(value || '').trim().toLowerCase();
   if (k === 'study' || k === 'sleep' || k === 'rest' || k === 'other') return k;
   if (/(sleep|nap|bed|rest night)/.test(k)) return 'sleep';
-  if (/(break|meal|lunch|dinner|breakfast|rest|free|relax|walk|gym|exercise)/.test(k)) return 'rest';
+  if (/(break|meal|lunch|dinner|breakfast|rest|free|relax|walk|gym|exercise|workout)/.test(k)) return 'rest';
   if (/(study|learn|read|revise|homework|practice|class|lecture|focus|work)/.test(k)) return 'study';
   return 'other';
 }
@@ -209,20 +272,47 @@ function snapEnd(min) {
  * Returns [] when the reply holds nothing usable.
  */
 export function parsePlanReply(text) {
-  let raw = String(text || '').trim();
+  const raw = String(text || '').trim();
   if (!raw) return [];
-  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-
-  let parsed = null;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (_) {
-    const obj = raw.match(/\{[\s\S]*\}/);
-    const arr = raw.match(/\[[\s\S]*\]/);
-    for (const candidate of [obj?.[0], arr?.[0]]) {
-      if (!candidate) continue;
-      try { parsed = JSON.parse(candidate); break; } catch (_) { /* try the next shape */ }
+  const candidates = [];
+  for (const m of raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) candidates.push(m[1].trim());
+  candidates.push(raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+  /* Balanced {...} / [...] slices, so braces or brackets in surrounding prose
+     cannot swallow the real plan. */
+  for (let i = 0; i < raw.length; i += 1) {
+    const open = raw[i];
+    if (open !== '{' && open !== '[') continue;
+    const close = open === '{' ? '}' : ']';
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = i; j < raw.length; j += 1) {
+      const ch = raw[j];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+      } else if (ch === '"') {
+        inStr = true;
+      } else if (ch === open) {
+        depth += 1;
+      } else if (ch === close) {
+        depth -= 1;
+        if (depth === 0) {
+          candidates.push(raw.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
     }
+  }
+  let parsed = null;
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const p = JSON.parse(candidate);
+      if (p && typeof p === 'object') { parsed = p; break; }
+    } catch (_) { /* try the next shape */ }
   }
   if (!parsed) return [];
 
@@ -237,8 +327,12 @@ export function parsePlanReply(text) {
   for (const item of list.slice(0, 60)) {
     if (!item || typeof item !== 'object') continue;
     const startRaw = parseClock(item.start ?? item.from ?? item.begin);
-    const endRaw = parseClock(item.end ?? item.to ?? item.finish);
+    let endRaw = parseClock(item.end ?? item.to ?? item.finish);
     if (startRaw == null || endRaw == null) continue;
+    if (startRaw >= AI_DAY) continue;
+    /* "00:00" as an end means midnight, not the start of the day. */
+    if (endRaw === 0 && startRaw > 0) endRaw = AI_DAY;
+    if (endRaw <= startRaw) continue;
     const start = snapStart(startRaw);
     const end = snapEnd(endRaw);
     if (end - start < AI_SLOT) continue;
@@ -320,12 +414,13 @@ export function aiErrorText(status, body) {
   let detail;
   try {
     const data = JSON.parse(text);
-    detail = data?.error?.message || data?.message || data?.error || '';
+    const str = (v) => (typeof v === 'string' ? v.trim() : '');
+    detail = str(data?.error?.message) || str(data?.message) || str(data?.error) || '';
   } catch (_) {
     detail = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   }
   if (status === 401 || status === 403) return 'The provider rejected the key. Check it in AI setup.';
-  if (status === 404) return 'The endpoint or model was not found. Check the model name in AI setup.';
+  if (status === 404) return 'The endpoint or model was not found. Tap Fetch models in AI setup, or check the endpoint and model name.';
   if (status === 429) return 'The provider is rate-limiting this key. Try again in a minute.';
   if (status >= 500) return 'The provider had a server error. Try again shortly.';
   if (status === 0) return detail || 'Could not reach the provider. Check the connection.';

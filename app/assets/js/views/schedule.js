@@ -26,7 +26,7 @@ import { openSheet, hint, isSheetOpen } from '../ui.js';
 import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
 import { ensureNotifyPermission } from '../nudge.js';
 import { isNative, nativeStatus, recognizeSpeech } from '../native.js';
-import { AI_PROVIDERS, aiConfigProblem, loadAiConfig, saveAiConfig, requestPlan } from '../ai.js';
+import { AI_PROVIDERS, aiConfigProblem, loadAiConfig, saveAiConfig, requestPlan, listModels, preferModel } from '../ai.js';
 import { buildPlanPrompt, fitBlocksToGaps, blocksToDrafts, blocksForPrompt } from '../../../shared/core/plan-ai.js';
 import { openSavePdf, openImportPdf } from './plan-pdf.js';
 import {
@@ -951,7 +951,7 @@ function onGridPointerUp(e) {
        open the editor with that time filled in for an hour. */
     const startMin = clamp(d.anchorSlot * SLOT_MIN, 0, DAY_MIN - SLOT_MIN);
     const endMin = Math.min(DAY_MIN, startMin + 60);
-    openEditor(null, { start: toHM(startMin), end: toHM(endMin) });
+    openEditor(null, { start: minToHM(startMin), end: minToHM(endMin) });
     return;
   }
 
@@ -1159,12 +1159,18 @@ function tick() {
   if (isSheetOpen()) return;
   const active = document.activeElement;
   if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
-  /* Only rebuild when the clock crosses a block edge so the live state
-     flips; otherwise a cheap now-line move is all the day needs. */
+  /* Rebuild when the clock crosses a block edge (live state flips) or when
+     the after-six tomorrow line should appear or go; otherwise a cheap
+     now-line move is all the day needs. */
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const edge = selected === t && currentDrafts.some((d) => d.start === nowMin || d.end === nowMin);
-  if (edge) paint();
+  const edge = selected === t && (
+    currentDrafts.some((d) => d.start === nowMin || d.end === nowMin)
+    || currentReadOnly.some((r) => r.start === nowMin || r.end === nowMin));
+  const wantTomorrow = Store.state.settings.planNudge !== false
+    && selected === t && now.getHours() >= 18 && Store.schedules().length > 0;
+  const hasTomorrow = Boolean(hostEl.querySelector('.plan-tomorrow'));
+  if (edge || wantTomorrow !== hasTomorrow) paint();
   else updateNowLine();
 }
 
@@ -1524,7 +1530,7 @@ function weeklyRow(schedule) {
     el('button', {
       class: 'plan-wmain', type: 'button',
       'aria-label': `Edit ${schedule.name}, ${schedule.start} to ${schedule.end}, ${daysLabel(schedule.days)}`,
-      onclick: () => openEditor(schedule, { scope: 'week' }),
+      onclick: () => openEditor(Store.schedule(schedule.id) || schedule, { scope: 'week' }),
     },
       el('span', { class: 'plan-wtime' }, schedule.start),
       el('span', { class: 'plan-wbody' },
@@ -2065,6 +2071,7 @@ function openPlanAi() {
   let error = '';
 
   const startModel = dayModel(selected);
+  const startFixed = startModel.readOnly.map((r) => ({ start: r.start, end: r.end }));
   const startBusy = [
     ...startModel.drafts.map((d) => ({ name: d.name, kind: d.kind, start: d.start, end: d.end })),
     ...startModel.readOnly.map((r) => ({
@@ -2096,8 +2103,14 @@ function openPlanAi() {
       class: 'chip', type: 'button', dataset: { provider: p.id },
       'aria-pressed': String(cfg.provider === p.id),
       onclick: () => {
-        cfg = { ...cfg, provider: p.id, baseUrl: p.baseUrl, model: p.model };
+        const switching = p.id !== cfg.provider;
+        /* A key belongs to one provider: never send it to another host. */
+        cfg = { ...cfg, provider: p.id, baseUrl: p.baseUrl, model: p.model, ...(switching ? { apiKey: '' } : {}) };
         saveAiConfig(cfg);
+        if (switching) {
+          modelSelect.hidden = true;
+          modelSelect.replaceChildren();
+        }
         syncSetup();
         updateDraftState();
       },
@@ -2137,12 +2150,53 @@ function openPlanAi() {
       updateDraftState();
     });
 
+    const modelSelect = el('select', {
+      class: 'inp plan-ai-models', hidden: true, 'aria-label': 'Available models',
+    });
+    const fetchBtn = el('button', {
+      class: 'plan-textbtn plan-ai-fetch', type: 'button',
+    }, 'Fetch models');
+    modelSelect.addEventListener('change', () => {
+      cfg = { ...cfg, model: modelSelect.value };
+      modelInp.value = cfg.model;
+      saveAiConfig(cfg);
+      paintProviderRow();
+      updateDraftState();
+    });
+    fetchBtn.addEventListener('click', async () => {
+      if (fetchBtn.disabled) return;
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = 'Fetching…';
+      showError('');
+      try {
+        const models = await listModels(cfg);
+        modelSelect.replaceChildren(...models.map((id) => el('option', { value: id }, id)));
+        const current = preferModel(models, cfg.model, cfg.provider);
+        modelSelect.value = current;
+        modelSelect.hidden = false;
+        if (current !== cfg.model) {
+          cfg = { ...cfg, model: current };
+          modelInp.value = current;
+          saveAiConfig(cfg);
+          paintProviderRow();
+          updateDraftState();
+        }
+      } catch (err) {
+        showError(String(err?.message || 'Could not fetch models.'));
+      } finally {
+        fetchBtn.disabled = false;
+        fetchBtn.textContent = 'Fetch models';
+      }
+    });
+
     setupPanel.append(
       providerChips,
       el('label', { class: 'field' }, el('span', {}, 'API key'), keyInp),
       keyHintEl,
       el('div', { class: 'plan-ai-two' },
-        el('label', { class: 'field' }, el('span', {}, 'Model'), modelInp),
+        el('div', { class: 'field' }, el('span', {}, 'Model'),
+          el('div', { class: 'plan-ai-modelrow' }, modelInp, fetchBtn),
+          modelSelect),
         el('label', { class: 'field' }, el('span', {}, 'Endpoint'), baseInp)),
       el('p', { class: 'plan-helper' }, 'BYOK: the key stays on this device (never synced) and goes only to the provider you chose.'),
     );
@@ -2178,6 +2232,10 @@ function openPlanAi() {
       placeholder: 'Wake at 7, classes 9 to 1, gym at 6, study physics for two hours after dinner…',
       'aria-label': 'Describe your day',
     });
+    descInp.addEventListener('input', () => {
+      updateDraftState();
+      if (error) showError('');
+    });
     const micBtn = isNative ? el('button', {
       class: 'plan-ai-mic', type: 'button', 'aria-label': 'Speak your day',
       onclick: async () => {
@@ -2192,6 +2250,7 @@ function openPlanAi() {
         if (!res) { showError('Voice input is only available in the Android app.'); return; }
         if (res.error) { showError(res.error); return; }
         showError('');
+        if (!res.text) return;
         const cur = descInp.value.trim();
         descInp.value = cur ? `${cur} ${res.text}` : res.text;
         updateDraftState();
@@ -2229,7 +2288,7 @@ function openPlanAi() {
       const out = [];
       proposed.forEach((b, i) => {
         if (removed.has(i)) return;
-        const segs = mode === 'fill' && hasExisting ? fitBlocksToGaps([b], startBusy) : [b];
+        const segs = fitBlocksToGaps([b], mode === 'fill' && hasExisting ? startBusy : startFixed);
         for (const s of segs) out.push({ ...s, src: i });
       });
       out.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -2262,7 +2321,9 @@ function openPlanAi() {
               onclick: () => { mode = 'fill'; paintReview(); },
             }, 'Fill empty gaps')),
           el('p', { class: 'plan-helper' }, mode === 'replace'
-            ? "Clears this day's blocks and uses the draft instead."
+            ? (startModel.drafts.length
+              ? "Clears this day's blocks and uses the draft instead."
+              : 'Overnight blocks stay put; the draft fits around them.')
             : 'Keeps your blocks and fits the draft into free time.')));
       }
 
@@ -2296,7 +2357,7 @@ function openPlanAi() {
       const applyBtn = el('button', {
         class: 'btn btn-primary btn-block plan-save plan-ai-apply', type: 'button',
         disabled: !blocks.length,
-      }, hasExisting && mode === 'replace'
+      }, hasExisting && mode === 'replace' && startModel.drafts.length
         ? `Replace day with ${plural(blocks.length, 'block')}`
         : `Add ${plural(blocks.length, 'block')}`);
 
@@ -2307,9 +2368,12 @@ function openPlanAi() {
           ...modelNow.drafts.map((d) => ({ start: d.start, end: d.end })),
           ...modelNow.readOnly.map((r) => ({ start: r.start, end: r.end })),
         ];
+        /* Overnight / crossing-midnight segments are not editable here, so
+           they stay put in either mode and the draft must avoid them. */
+        const fixedBusy = modelNow.readOnly.map((r) => ({ start: r.start, end: r.end }));
         const keptNow = proposed.filter((_, i) => !removed.has(i));
         const fill = mode === 'fill' && busyNow.length > 0;
-        const chosen = fill ? fitBlocksToGaps(keptNow, busyNow) : keptNow;
+        const chosen = fitBlocksToGaps(keptNow, fill ? busyNow : fixedBusy);
         if (!chosen.length) {
           showError('No free time for those blocks. Try Replace day or rephrase your day.');
           return;
@@ -2326,7 +2390,7 @@ function openPlanAi() {
           if (s) Store.saveSchedule({ ...s, start: u.start, end: u.end });
         }
         close();
-        hint(hasExisting && mode === 'replace'
+        hint(mode === 'replace' && before.length
           ? `Day replaced with ${plural(chosen.length, 'block')}.`
           : `${plural(chosen.length, 'block')} added.`,
         { action: undoPlan(snapshot, 'AI plan undone.') });

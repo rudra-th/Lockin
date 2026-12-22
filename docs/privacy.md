@@ -1,7 +1,7 @@
 # Privacy
 
 Lockin is a study tool, not an advertising product. This document describes
-what the **shipped 1.35.0 build** does — local-first by default, with optional
+what the **shipped 3.5.1 build** does — local-first by default, with optional
 Google sign-in for cloud sync and an optional paired browser. It is written to
 be read, not to hide behind.
 
@@ -53,9 +53,10 @@ own key.
   Firestore, and never included in exports or backups.
 - **The request** is sent only when you tap **Draft my day** (or an equivalent
   action), only to the endpoint you configured. It carries your description of
-  the day, the selected date, any blocks already on that day, your saved
-  activity names and your daily minimums when they are switched on. Nothing
-  else from your data is attached.
+  the day, the selected date, the current time for today, any blocks already on
+  that day, your saved activity names and your daily minimums when they are
+  switched on. Listing models (the **Fetch models** button) sends a GET to the
+  same provider with your key. Nothing else from your data is attached.
 - **The reply** is turned into draft blocks that you review before applying.
   Nothing is saved to your plan until you tap apply, and applying can be undone.
 - **Voice input** on Android uses the system speech-recognition sheet; the
@@ -65,9 +66,10 @@ own key.
   refuse browser (CORS) requests can still work. On the web the browser makes
   the request directly.
 
-If you do not use Plan with AI, Lockin makes no request to any AI provider. If
-you remove your key in the AI setup, no further requests can be sent from this
-device.
+If you do not use Plan with AI, Lockin makes no request to any AI provider.
+Clearing the key in the AI setup (or erasing all data) removes it from the
+device; local endpoints that need no key still work until you change the
+endpoint back.
 
 ## Extension
 

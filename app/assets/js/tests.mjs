@@ -34,7 +34,8 @@ import { latestOnly } from '../../shared/core/async.js';
 import {
   AI_PROVIDERS, aiProvider, isAllowedAiUrl, needsAiKey, aiConfigProblem,
   buildAiRequest, extractAiText, parsePlanReply, fitBlocksToGaps, blocksToDrafts,
-  blocksForPrompt, aiErrorText, buildPlanPrompt,
+  blocksForPrompt, aiErrorText, buildPlanPrompt, modelsRequest, parseModelsReply,
+  preferModel, AI_SYSTEM_PROMPT,
 } from '../../shared/core/plan-ai.js';
 import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
@@ -3084,6 +3085,17 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq([blocks[2].start, blocks[2].end], [720, 735]);
     eq(blocks[3].kind, 'other');
   });
+  test('a block ending at midnight survives the parser', () => {
+    const blocks = parsePlanReply(JSON.stringify([
+      { name: 'Wind down', start: '22:00', end: '23:30', kind: 'rest' },
+      { name: 'Sleep', start: '23:30', end: '00:00', kind: 'sleep' },
+      { name: 'Nope', start: '24:00', end: '24:00', kind: 'sleep' },
+    ]));
+    eq(blocks.map((b) => [b.name, b.start, b.end]), [
+      ['Wind down', 1320, 1410],
+      ['Sleep', 1410, 1440],
+    ]);
+  });
   test('empty or nonsense replies return no blocks', () => {
     eq(parsePlanReply(''), []);
     eq(parsePlanReply('I cannot plan that.'), []);
@@ -3136,6 +3148,43 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(buildPlanPrompt({ date: '2026-11-03', description: 'x' }).includes('The day is empty.'), true);
     eq(blocksForPrompt([{ name: 'A', start: 540, end: 600, kind: 'study' }])[0].start, '09:00');
   });
+  test('model listing uses the OpenAI /models route, with a Gemini native fallback', () => {
+    const gem = aiProvider('gemini');
+    const req = modelsRequest({ provider: 'gemini', baseUrl: gem.baseUrl, apiKey: 'k' });
+    eq(req.url, 'https://generativelanguage.googleapis.com/v1beta/openai/models');
+    eq(req.headers.Authorization, 'Bearer k');
+    const fallback = modelsRequest({ provider: 'gemini', baseUrl: gem.baseUrl, apiKey: 'k' }, true);
+    eq(fallback.url, 'https://generativelanguage.googleapis.com/v1beta/models');
+    eq(fallback.headers['x-goog-api-key'], 'k');
+    const or = modelsRequest(aiProvider('openrouter'));
+    eq(or.url, 'https://openrouter.ai/api/v1/models');
+    const ollama = modelsRequest(aiProvider('ollama'));
+    eq(ollama.url, 'http://localhost:11434/v1/models');
+    eq('Authorization' in ollama.headers, false);
+  });
+  test('model replies parse from OpenAI and Gemini shapes and drop non-chat models', () => {
+    eq(parseModelsReply({ data: [{ id: 'b' }, { id: 'a' }, { id: 'text-embedding-3' }] }), ['a', 'b']);
+    const gem = parseModelsReply({ models: [
+      { name: 'models/gemini-helium', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-embedding-2', supportedGenerationMethods: ['embedContent'] },
+      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+    ] });
+    eq(gem, ['gemini-3.8-flash', 'gemini-helium']);
+    eq(preferModel(gem, 'gemini-helium', 'gemini'), 'gemini-helium');
+    eq(preferModel(gem, 'old-model', 'gemini'), 'gemini-3.8-flash');
+    eq(preferModel(['x'], '', 'custom'), 'x');
+    eq(preferModel([], 'm', 'gemini'), '');
+  });
+  test('a fenced reply after prose with braces still parses', () => {
+    const reply = 'Note [draft]: use {time}.\n\n```json\n{"blocks":[{"name":"A","start":"09:00","end":"10:00"}]}\n```\nTip: [let me know]';
+    eq(parsePlanReply(reply).map((b) => b.name), ['A']);
+  });
+  test('the prompt asks for only what the user described, never a full-day filler', () => {
+    eq(AI_SYSTEM_PROMPT.includes('Plan ONLY what the user actually asked for'), true);
+    eq(AI_SYSTEM_PROMPT.includes('leave the rest of the day out'), true);
+    const prompt = buildPlanPrompt({ date: '2026-11-03', description: 'Study till 2pm' });
+    eq(prompt.includes('leave every other time of the day empty'), true);
+  });
   test('provider failures map to readable messages', () => {
     eq(aiErrorText(401, '').includes('rejected the key'), true);
     eq(aiErrorText(403, '').includes('rejected the key'), true);
@@ -3143,6 +3192,7 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(aiErrorText(429, '').includes('rate-limiting'), true);
     eq(aiErrorText(503, '').includes('server error'), true);
     eq(aiErrorText(400, '{"error":{"message":"bad model"}}'), 'The provider said: bad model');
+    eq(aiErrorText(400, '{"error":{"code":"bad"}}').includes('[object Object]'), false);
     eq(aiErrorText(400, ''), 'The provider refused the request (400).');
   });
 

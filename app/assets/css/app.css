@@ -4759,6 +4759,18 @@ body[data-mode='onboard'] #view {
 .plan-ai-providers { margin-bottom: 12px; }
 .plan-ai-keyhint { margin: -4px 0 10px; }
 .plan-ai-two { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.plan-ai-modelrow { display: flex; align-items: center; gap: 6px; }
+.plan-ai-modelrow .inp { flex: 1; min-width: 0; }
+.plan-ai-fetch {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  white-space: nowrap;
+  color: var(--acc);
+  font: 600 12px/1 var(--font-sans);
+}
+.plan-ai-models { margin-top: 6px; width: 100%; }
+.plan-ai-models[hidden] { display: none; }
 @media (min-width: 560px) {
   .plan-ai-two { grid-template-columns: 1fr 1.4fr; }
 }
