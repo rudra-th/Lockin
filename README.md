@@ -130,7 +130,9 @@ Every shipped version is tagged and published with a changelog and the signed AP
 
 **[github.com/rudra-th/Lockin/releases](https://github.com/rudra-th/Lockin/releases)**
 
-**v3.5.1** fixes the Gemini preset and adds **Fetch models** so you can pick a model your key can use, keeps a key from following you to another provider, and makes short requests stay short — “study till 2pm” drafts only that block instead of filling the rest of the day.
+**v3.5.2** makes **Plan with AI** think and plan the whole day again — but only when you ask for it: “plan my day around coaching 1–9, as an aspirant” fills the rest realistically (sleep, meals, travel, breaks, focused study blocks), while just mentioning a block or commitment like “coaching 1–9” or “study till 2pm” returns only that block with no random extras.
+
+**v3.5.1** fixes the Gemini preset and adds **Fetch models** so you can pick a model your key can use, and keeps a key from following you to another provider.
 
 **v3.5.0** adds **Plan with AI**: describe or speak your day, bring your own free-tier key (Gemini, OpenRouter, Groq or local Ollama), review the drafted blocks, then replace the day or fill its gaps — plus a calmer Plan page that no longer rebuilds every 30 seconds and a faster way to add blocks by hand.
 

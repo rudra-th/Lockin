@@ -3,6 +3,29 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
+## 3.5.2 - 2026-12-22
+
+### Plan with AI thinks and plans the whole day again
+
+- **Whole-day requests get a whole day.** Ask it to plan your day (including
+  fixed commitments like “coaching 1–9”, or “as an aspirant”) and it now builds
+  the complete day around that anchor — sleep, wake-up, meals, travel, breaks
+  and focused study/revision blocks — instead of returning only the anchor
+  block. This reverses the 3.5.1 rule that limited drafts to only what was
+  named.
+- **Smarter prompt.** The planner now follows an explicit whole-day checklist
+  (fixed anchors → sleep and wake-up → meals and travel → focused study in the
+  preferred subjects with breaks → revision/practice → free time → wind-down),
+  knows a block cannot cross midnight, keeps existing blocks fixed, meets daily
+  minimums, and has a worked full-day example to copy the structure from.
+- **Rest-of-day planning only when asked.** Merely mentioning a commitment or
+  a single block or cutoff (“coaching 1–9”, “study till 2pm”, “study from 2 to
+  4”) without asking to plan the day returns only that block and adds nothing
+  else. Whole-day planning happens only when the user explicitly asks for it
+  (“plan my whole day”, “plan my day around coaching 1–9”, “plan the rest of
+  today”). The prompt also forbids inventing random activities in either mode.
+  **Fill empty gaps** keeps the blocks already on the plan.
+
 ## 3.5.1 - 2026-12-22
 
 ### Plan with AI: pick your model, and only plan what you asked

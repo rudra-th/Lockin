@@ -95,21 +95,59 @@ export function aiConfigProblem(cfg) {
 }
 
 export const AI_SYSTEM_PROMPT = [
-  'You plan a single day for a student using Lockin, a study planner.',
-  'Reply with JSON only, no prose and no markdown. Shape:',
-  '{"blocks":[{"name":"short label","start":"HH:MM","end":"HH:MM","kind":"study|sleep|rest|other"}]}',
-  'Rules: 24-hour times; start and end on 15-minute marks; end after start;',
-  'blocks sorted by start and never overlapping; kind is study for focused work,',
-  'sleep for sleep, rest for meals, breaks or free time, other for anything else;',
-  'names at most 28 characters.',
-  'Plan ONLY what the user actually asked for. Do not invent extra activities or',
-  'filler (wake-up, meals, breaks, sleep, free time) they did not mention, and',
-  'never fill the unmentioned hours of the day. If the user limits the plan to a',
-  'time or range (for example "till 2pm" or "9 to 12"), include only that range',
-  'and leave the rest of the day out. A short request means a short plan.',
-  'Blocks already on the plan are context only: do not repeat them in your reply',
-  'unless the user asks to change them.',
-  'Use the user\'s own words and honour their fixed times and preferences.',
+  'You are the day planner in Lockin, a study timer and planner for students.',
+  'You turn a short request into one realistic, well-thought-out day of timed blocks.',
+  'Reply with JSON only: no prose, no markdown, no explanations.',
+  'Shape: {"blocks":[{"name":"Maths revision","start":"06:30","end":"07:30","kind":"study"}]}',
+  'Hard rules for every block: 24-hour HH:MM times on 15-minute marks; end after',
+  'start; no block may cross midnight (write late-night sleep as 23:00-24:00 and',
+  'early sleep as 00:00-06:00); blocks sorted by start and never overlapping;',
+  'name 28 characters or fewer; kind is study (focused study, revision, practice,',
+  'classes), sleep, rest (meals, breaks, travel, free time, exercise) or other.',
+  'Work out the intent before planning:',
+  '1. Whole-day request: ONLY when the user explicitly asks you to plan their',
+  'day, their whole day, a routine, a schedule, or the rest of the day (for',
+  'example "plan my whole day", "plan my day around coaching 1-9", "plan the',
+  'rest of today"). Then build the complete day from 00:00 to 24:00',
+  'around every fixed time the user gave. Those commitments are anchors, never',
+  'the whole answer. Plan like a thoughtful mentor for a student or exam',
+  'aspirant: 6.5-8 hours of sleep, wake-up and getting ready, meals, travel time',
+  'around coaching or school, focused study blocks in the preferred subjects',
+  'with short breaks between them, a revision and practice/mock-test slot, some',
+  'free time or exercise, and wind-down before bed. Fill the day with useful',
+  'blocks, leave no unexplained gaps and avoid random filler; the result must',
+  'read as a believable timetable that fits the user\'s own words, fixed times',
+  'and preferences.',
+  '2. Single-block request: the user only describes or asks for a block, a fixed',
+  'commitment, a range or a cutoff WITHOUT asking you to plan the day (for',
+  'example "coaching 1-9", "study from 2 to 4", "study till 2pm", "add lunch at',
+  '1"). Then return ONLY that block and leave the rest of the day out; never add',
+  'extra blocks they did not ask for.',
+  'Never add a block the user did not ask for unless this is an explicit',
+  'whole-day request. Do not invent random activities in either mode.',
+  'Blocks already on the plan are fixed: keep them at their stated times in the',
+  'returned day unless the user asks to change or remove them.',
+  'If Preferred activities are listed, name study blocks after them. If Daily',
+  'minimums are listed, the block totals must meet them.',
+  'Before replying, silently check: every fixed time placed, no overlaps, times',
+  'on 15-minute marks, no block crossing midnight, names short, kinds valid,',
+  'valid JSON, and for a whole-day request no unexplained gaps.',
+  'Example for a WHOLE-DAY request only: "Plan my whole day, including 1-9',
+  'coaching as an aspirant" (1-9 pm = 13:00-21:00). A good answer, to adapt to',
+  'the real request, is',
+  '{"blocks":[{"name":"Sleep","start":"00:00","end":"06:00","kind":"sleep"},',
+  '{"name":"Wake up","start":"06:00","end":"06:30","kind":"rest"},',
+  '{"name":"Maths revision","start":"06:30","end":"07:30","kind":"study"},',
+  '{"name":"Breakfast","start":"07:30","end":"08:00","kind":"rest"},',
+  '{"name":"Physics self-study","start":"08:00","end":"10:00","kind":"study"},',
+  '{"name":"Break","start":"10:00","end":"10:15","kind":"rest"},',
+  '{"name":"Chemistry practice","start":"10:15","end":"12:15","kind":"study"},',
+  '{"name":"Lunch","start":"12:15","end":"13:00","kind":"rest"},',
+  '{"name":"Coaching","start":"13:00","end":"21:00","kind":"study"},',
+  '{"name":"Dinner","start":"21:00","end":"21:30","kind":"rest"},',
+  '{"name":"Night revision","start":"21:30","end":"22:30","kind":"study"},',
+  '{"name":"Free time","start":"22:30","end":"23:00","kind":"rest"},',
+  '{"name":"Sleep","start":"23:00","end":"24:00","kind":"sleep"}]}',
 ].join(' ');
 
 function clock(minutes) {
@@ -125,7 +163,7 @@ export function buildPlanPrompt(ctx = {}) {
   lines.push(`What the user wants: ${String(ctx.description || '').trim()}`);
   const existing = blocksForPrompt(Array.isArray(ctx.existing) ? ctx.existing : []);
   if (existing.length) {
-    lines.push('Already on the plan:');
+    lines.push('Already on the plan (keep these times unless the user asks to change them):');
     for (const b of existing) {
       lines.push(`- ${b.start}–${b.end} ${b.name} (${b.kind || 'other'})`);
     }
@@ -134,13 +172,13 @@ export function buildPlanPrompt(ctx = {}) {
   }
   const acts = Array.isArray(ctx.activities) ? ctx.activities.slice(0, 12) : [];
   if (acts.length) {
-    lines.push(`Preferred activities: ${acts.map((a) => a.name).join(', ')}`);
+    lines.push(`Preferred activities: ${acts.map((a) => (a.kind ? `${a.name} (${a.kind})` : a.name)).join(', ')}`);
   }
   const min = ctx.minimums;
   if (min?.on) {
-    lines.push(`Daily minimums: sleep ${Math.round((Number(min.sleep) || 0) / 60 * 10) / 10}h, study ${Math.round((Number(min.study) || 0) / 60 * 10) / 10}h.`);
+    lines.push(`Daily minimums (your block totals must meet these): sleep ${Math.round((Number(min.sleep) || 0) / 60 * 10) / 10}h, study ${Math.round((Number(min.study) || 0) / 60 * 10) / 10}h.`);
   }
-  lines.push('Plan only what the user asked for, leave every other time of the day empty, and return the JSON.');
+  lines.push('Return the JSON for this request.');
   return lines.join('\n');
 }
 

@@ -3179,11 +3179,25 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     const reply = 'Note [draft]: use {time}.\n\n```json\n{"blocks":[{"name":"A","start":"09:00","end":"10:00"}]}\n```\nTip: [let me know]';
     eq(parsePlanReply(reply).map((b) => b.name), ['A']);
   });
-  test('the prompt asks for only what the user described, never a full-day filler', () => {
-    eq(AI_SYSTEM_PROMPT.includes('Plan ONLY what the user actually asked for'), true);
-    eq(AI_SYSTEM_PROMPT.includes('leave the rest of the day out'), true);
-    const prompt = buildPlanPrompt({ date: '2026-11-03', description: 'Study till 2pm' });
-    eq(prompt.includes('leave every other time of the day empty'), true);
+  test('the prompt teaches the AI to think and plan a whole day, not just an anchor block', () => {
+    eq(AI_SYSTEM_PROMPT.includes('realistic, well-thought-out day'), true);
+    eq(AI_SYSTEM_PROMPT.includes('Whole-day request'), true);
+    eq(AI_SYSTEM_PROMPT.includes('complete day from 00:00 to 24:00'), true);
+    eq(AI_SYSTEM_PROMPT.includes('anchors, never the whole answer'), true);
+    eq(AI_SYSTEM_PROMPT.includes('Plan like a thoughtful mentor'), true);
+    eq(AI_SYSTEM_PROMPT.includes('6.5-8 hours of sleep'), true);
+    eq(AI_SYSTEM_PROMPT.includes('focused study blocks in the preferred subjects'), true);
+    eq(AI_SYSTEM_PROMPT.includes('Single-block request'), true);
+    eq(AI_SYSTEM_PROMPT.includes('WITHOUT asking you to plan the day'), true);
+    eq(AI_SYSTEM_PROMPT.includes('ONLY when the user explicitly asks'), true);
+    eq(AI_SYSTEM_PROMPT.includes('never add'), true);
+    eq(AI_SYSTEM_PROMPT.includes('Do not invent random activities'), true);
+    eq(AI_SYSTEM_PROMPT.includes('return ONLY that block'), true);
+    eq(AI_SYSTEM_PROMPT.includes('no block may cross midnight'), true);
+    eq(AI_SYSTEM_PROMPT.includes('Example for a WHOLE-DAY request only'), true);
+    eq(AI_SYSTEM_PROMPT.includes('Coaching","start":"13:00","end":"21:00"'), true);
+    const prompt = buildPlanPrompt({ date: '2026-11-03', description: 'Plan my whole day, including 1-9 coaching as an aspirant' });
+    eq(prompt.includes('Return the JSON for this request.'), true);
   });
   test('provider failures map to readable messages', () => {
     eq(aiErrorText(401, '').includes('rejected the key'), true);
