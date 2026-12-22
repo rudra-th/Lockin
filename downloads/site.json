@@ -1,17 +1,16 @@
 {
   "name": "Lockin",
-  "version": "3.5.1",
-  "title": "Plan with AI: pick your model, and only plan what you asked",
+  "version": "3.5.2",
+  "title": "Plan with AI thinks and plans the whole day again",
   "notes": [
-    "The Gemini default was retired. The preset now uses a current model, and Fetch models lists what your key can actually use so you can pick one from a menu instead of guessing a name. The same button works for OpenRouter, Groq, Ollama and custom endpoints.",
-    "A key never follows you to another provider. Switching provider chips clears the saved key so a Gemini key cannot be sent to OpenRouter or a custom address.",
-    "Short requests stay short. Asking for “study till 2pm” now drafts only that study block; the rest of the day is left empty instead of being filled with invented meals, breaks and sleep.",
-    "Smaller fixes: clearer 404 text, midnight-end blocks parse correctly, voice cancel no longer shows an error, local Ollama works on Android, and erasing all data also removes the saved AI key."
+    "Whole-day requests get a whole day. Ask it to plan your day (including fixed commitments like “coaching 1–9”, or “as an aspirant”) and it now builds the complete day around that anchor — sleep, wake-up, meals, travel, breaks and focused study/revision blocks — instead of returning only the anchor block. This reverses the 3.5.1 rule that limited drafts to only what was named.",
+    "Smarter prompt. The planner now follows an explicit whole-day checklist (fixed anchors → sleep and wake-up → meals and travel → focused study in the preferred subjects with breaks → revision/practice → free time → wind-down), knows a block cannot cross midnight, keeps existing blocks fixed, meets daily minimums, and has a worked full-day example to copy the structure from.",
+    "Rest-of-day planning only when asked. Merely mentioning a commitment or a single block or cutoff (“coaching 1–9”, “study till 2pm”, “study from 2 to 4”) without asking to plan the day returns only that block and adds nothing else. Whole-day planning happens only when the user explicitly asks for it (“plan my whole day”, “plan my day around coaching 1–9”, “plan the rest of today”). The prompt also forbids inventing random activities in either mode. Fill empty gaps keeps the blocks already on the plan."
   ],
-  "builtAt": "2026-12-22T07:49:16.313Z",
+  "builtAt": "2026-12-22T16:05:07.687Z",
   "apk": "/Lockin/downloads/lockin.apk",
   "zip": "/Lockin/downloads/lockin-extension.zip",
-  "apkBytes": 3067757,
-  "apkSha256": "14e1613faac2db938585aad7214007193ee082ed3345ece7e398af2e759fe582",
-  "zipBytes": 288160
+  "apkBytes": 3068733,
+  "apkSha256": "b9c487357b46e7b1f2bf6b4ee31ddb4e50ec05992e8c095ed3c71bea64715447",
+  "zipBytes": 289138
 }
