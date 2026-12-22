@@ -985,6 +985,7 @@ function dataCard() {
           onclick: () => {
             close();
             if (isTrial) { resetTrial(); return; }
+            try { localStorage.removeItem('lockin.ai.v1'); } catch (_) { /* nothing stored */ }
             Store.reset(); Router.go('/start'); hint('Cleared.');
           },
         }, isTrial ? 'Reset it' : 'Wipe it'),

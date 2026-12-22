@@ -986,3 +986,69 @@ export async function readScreenExclusions() {
     return [];
   }
 }
+
+/* ---------- Plan with AI ---------- */
+
+/**
+ * POST JSON through the native layer. The WebView's fetch is subject to CORS,
+ * which many AI providers refuse; the bridge is not. Returns { ok, status, body }.
+ */
+export async function aiPost({ url, headers, body } = {}) {
+  if (!isNative) return null;
+  try {
+    const res = await plugin.aiPost({
+      url: String(url || ''),
+      headers: headers && typeof headers === 'object' ? headers : {},
+      body: String(body || ''),
+    });
+    return {
+      ok: Boolean(res?.ok),
+      status: Number(res?.status) || 0,
+      body: String(res?.body || ''),
+    };
+  } catch (err) {
+    return { ok: false, status: 0, body: String(err?.message || err || '') };
+  }
+}
+
+/** GET JSON through the native layer (model lists). Returns { ok, status, body }. */
+export async function aiGet({ url, headers } = {}) {
+  if (!isNative) return null;
+  try {
+    const res = await plugin.aiGet({
+      url: String(url || ''),
+      headers: headers && typeof headers === 'object' ? headers : {},
+    });
+    return {
+      ok: Boolean(res?.ok),
+      status: Number(res?.status) || 0,
+      body: String(res?.body || ''),
+    };
+  } catch (err) {
+    return { ok: false, status: 0, body: String(err?.message || err || '') };
+  }
+}
+
+/**
+ * Android speech recognition (the system sheet, no microphone permission).
+ * Returns { text } or { error }; null outside the Android shell.
+ */
+export async function recognizeSpeech({ prompt = '' } = {}) {
+  if (!isNative || typeof plugin.recognizeSpeech !== 'function') return null;
+  let timer;
+  try {
+    const res = await Promise.race([
+      plugin.recognizeSpeech({ prompt: String(prompt || '') }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Voice input timed out. Tap Speak to try again.')), 60000);
+      }),
+    ]);
+    const text = String(res?.text || '').trim();
+    /* Empty text means the user backed out: not an error. */
+    return { text };
+  } catch (err) {
+    return { error: String(err?.message || err || 'Voice input is not available on this device.') };
+  } finally {
+    clearTimeout(timer);
+  }
+}

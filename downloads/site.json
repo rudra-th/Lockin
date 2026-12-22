@@ -1,20 +1,17 @@
 {
   "name": "Lockin",
-  "version": "3.4.0",
-  "title": "Widgets follow your Appearance, and the landing page tells the story",
+  "version": "3.5.1",
+  "title": "Plan with AI: pick your model, and only plan what you asked",
   "notes": [
-    "The home-screen widgets no longer carry their own themes. Every placed widget now wears the app's Appearance — its look and accent — and the Plan widget still chooses its shape.",
-    "One look and accent everywhere. The four looks and six accents in Appearance (Study, Warm, Nocturne, Momentum; Lime, Brass, Violet, Amber, Cyan, Rose) paint every placed widget at once, and a Dim canvas turns them warm. Widgets already on the home screen keep their place and adopt the saved look; old per-widget themes are read once and folded in.",
-    "A shared configure screen. All six widgets — Today, Exam, Next block, This week, Screen time and Plan — open the same sheet with a live preview. The sheet now points to Appearance instead of offering a separate theme, so widgets on one home screen cannot drift apart. The Plan widget keeps its Timeline and Focus styles.",
-    "The Plan widget, rebuilt. It reads the day top to bottom: a header with the date, a panel for the current block, the rest of the day's blocks, and a footer for what comes next. Timeline lists the day with the current block lit; Focus gives the current block the stage and the neighbouring blocks the lines underneath.",
-    "It fits the cell you gave it. Rows are chosen from the widget's height — two in a short cell, up to eight in a tall one — instead of one fixed list with dead space. While a block is running the widget refreshes each minute; removed from the home screen, it stops ticking.",
-    "The lock-screen pop-up can be skipped. You → Plan → Lock-screen pop-up turns off the full-screen takeover without silencing anything: the notification and the tone still arrive at every block start. Off means \"tell me, don't take over the screen\", not \"stay quiet\".",
-    "The landing page on phones. The hero hands off smoothly into a pinned story, every section scrolls with motion tied to its place on screen, and reduced-motion phones stay still. The widget preview on the page switches the same looks, accents, canvas and Plan style the app uses. A WebGPU backdrop on the hero is optional and falls back to the CSS artwork."
+    "The Gemini default was retired. The preset now uses a current model, and Fetch models lists what your key can actually use so you can pick one from a menu instead of guessing a name. The same button works for OpenRouter, Groq, Ollama and custom endpoints.",
+    "A key never follows you to another provider. Switching provider chips clears the saved key so a Gemini key cannot be sent to OpenRouter or a custom address.",
+    "Short requests stay short. Asking for “study till 2pm” now drafts only that study block; the rest of the day is left empty instead of being filled with invented meals, breaks and sleep.",
+    "Smaller fixes: clearer 404 text, midnight-end blocks parse correctly, voice cancel no longer shows an error, local Ollama works on Android, and erasing all data also removes the saved AI key."
   ],
-  "builtAt": "2026-12-19T18:08:04.025Z",
+  "builtAt": "2026-12-22T07:49:16.313Z",
   "apk": "/Lockin/downloads/lockin.apk",
   "zip": "/Lockin/downloads/lockin-extension.zip",
-  "apkBytes": 3051152,
-  "apkSha256": "413dc20c7c263f59c049464019d8cc85641ffe77c57c9ef7c5fc2a8e447efb27",
-  "zipBytes": 282141
+  "apkBytes": 3067757,
+  "apkSha256": "14e1613faac2db938585aad7214007193ee082ed3345ece7e398af2e759fe582",
+  "zipBytes": 288160
 }
