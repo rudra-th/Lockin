@@ -10,7 +10,8 @@ be read, not to hide behind.
 - Tasks, schedules, sessions, target history and settings live in one
   `localStorage` key on your device.
 - Sync is opt-in. Signed out there is no account, no analytics and no
-  third-party request.
+  third-party request — unless you choose to use **Plan with AI** and send a
+  day to the provider you configured yourself (see below).
 - Signed in, the private history mirrors to your own Firestore tree
   (`users/{uid}/…`) and the live state — session, policy, settings, profile,
   schedule and one document per day — lives in `spaces/{spaceId}/…`, locked to
@@ -39,6 +40,34 @@ third-party script, pixel or CDN. Signed in, the Firebase SDK loads from
 `www.gstatic.com` and the mirrored slices are written to your Firestore trees.
 The live space strips your email; the private archive keeps the profile you
 typed.
+
+## Plan with AI (optional, bring your own key)
+
+Plan with AI is off until you set it up. It has no Lockin server and no
+built-in key: you choose an OpenAI-compatible provider (for example Google
+Gemini, OpenRouter, Groq, a local Ollama, or a custom endpoint) and paste your
+own key.
+
+- **The key** is stored only in this browser or app, in its own `localStorage`
+  key `lockin.ai.v1`. It is never written into the synced store, never sent to
+  Firestore, and never included in exports or backups.
+- **The request** is sent only when you tap **Draft my day** (or an equivalent
+  action), only to the endpoint you configured. It carries your description of
+  the day, the selected date, any blocks already on that day, your saved
+  activity names and your daily minimums when they are switched on. Nothing
+  else from your data is attached.
+- **The reply** is turned into draft blocks that you review before applying.
+  Nothing is saved to your plan until you tap apply, and applying can be undone.
+- **Voice input** on Android uses the system speech-recognition sheet; the
+  microphone is handled by Android, not by Lockin, and no audio is stored by
+  the app.
+- On Android the request goes through the native HTTP bridge so providers that
+  refuse browser (CORS) requests can still work. On the web the browser makes
+  the request directly.
+
+If you do not use Plan with AI, Lockin makes no request to any AI provider. If
+you remove your key in the AI setup, no further requests can be sent from this
+device.
 
 ## Extension
 

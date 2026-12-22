@@ -31,6 +31,11 @@ import {
   paletteBrushes, validateActivityName, activityKey, isPaletteActivity,
 } from '../../shared/core/palette.js';
 import { latestOnly } from '../../shared/core/async.js';
+import {
+  AI_PROVIDERS, aiProvider, isAllowedAiUrl, needsAiKey, aiConfigProblem,
+  buildAiRequest, extractAiText, parsePlanReply, fitBlocksToGaps, blocksToDrafts,
+  blocksForPrompt, aiErrorText, buildPlanPrompt,
+} from '../../shared/core/plan-ai.js';
 import { examById, examDateFor, expectedYear } from './exams.js';
 import { svg } from './icons.js';
 import {
@@ -3003,6 +3008,142 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(out.duplicates, 1);
     eq(out.overlaps, 1);
     eq(out.blocks.length, 1);
+  });
+
+  group('Plan with AI');
+  test('providers are OpenAI-compatible presets with a custom escape hatch', () => {
+    eq(AI_PROVIDERS.map((p) => p.id), ['gemini', 'openrouter', 'groq', 'ollama', 'custom']);
+    eq(aiProvider('gemini').baseUrl.startsWith('https://'), true);
+    eq(aiProvider('ollama').baseUrl.startsWith('http://localhost'), true);
+    eq(aiProvider('nope').id, 'gemini');
+  });
+  test('only https or local http endpoints are allowed, and local ones need no key', () => {
+    eq(isAllowedAiUrl('https://example.com/v1/chat/completions'), true);
+    eq(isAllowedAiUrl('http://localhost:11434/v1/chat/completions'), true);
+    eq(isAllowedAiUrl('http://127.0.0.1:8080/v1/chat/completions'), true);
+    eq(isAllowedAiUrl('http://example.com/v1/chat/completions'), false);
+    eq(isAllowedAiUrl('javascript:alert(1)'), false);
+    eq(needsAiKey('http://localhost:11434/v1/chat/completions'), false);
+    eq(needsAiKey('https://example.com/v1/chat/completions'), true);
+  });
+  test('config problems name the missing piece', () => {
+    eq(aiConfigProblem(null), 'Pick a provider first.');
+    eq(aiConfigProblem({ baseUrl: '', model: 'm', apiKey: 'k' }), 'Add the endpoint address.');
+    eq(aiConfigProblem({ baseUrl: 'http://example.com/x', model: 'm', apiKey: 'k' }), 'Use an https address (or a local http one).');
+    eq(aiConfigProblem({ baseUrl: 'https://x.test/v1', model: '', apiKey: 'k' }), 'Add a model name.');
+    eq(aiConfigProblem({ baseUrl: 'https://x.test/v1', model: 'm', apiKey: '' }), 'Add your API key.');
+    eq(aiConfigProblem({ baseUrl: 'http://localhost:11434/v1', model: 'llama3.2', apiKey: '' }), '');
+  });
+  test('request shape is a chat completion with the key in an Authorization header', () => {
+    const req = buildAiRequest({ baseUrl: ' https://x.test/v1/chat ', model: ' m1 ', apiKey: ' sk-1 ' }, 'hello');
+    eq(req.url, 'https://x.test/v1/chat');
+    eq(req.headers.Authorization, 'Bearer sk-1');
+    eq(req.headers['Content-Type'], 'application/json');
+    const body = JSON.parse(req.body);
+    eq(body.model, 'm1');
+    eq(body.messages.map((m) => m.role), ['system', 'user']);
+    eq(body.messages[1].content, 'hello');
+    const local = buildAiRequest({ baseUrl: 'http://localhost:11434/v1', model: 'llama3.2', apiKey: '' }, 'x');
+    eq('Authorization' in local.headers, false);
+  });
+  test('assistant text is pulled from OpenAI, Gemini and array replies', () => {
+    eq(extractAiText({ choices: [{ message: { content: 'A' } }] }), 'A');
+    eq(extractAiText({ choices: [{ text: 'B' }] }), 'B');
+    eq(extractAiText({ choices: [{ message: { content: [{ type: 'text', text: 'C' }, { type: 'text', text: 'D' }] } }] }), 'CD');
+    eq(extractAiText({ candidates: [{ content: { parts: [{ text: 'E' }] } }] }), 'E');
+    eq(extractAiText({ message: { content: 'F' } }), 'F');
+    eq(extractAiText(null), '');
+  });
+  test('a fenced or chatty reply still parses into clean blocks', () => {
+    const reply = 'Sure! Here is your day:\n```json\n{"blocks":[' +
+      '{"name":"Wake up","start":"7:00","end":"7:30","kind":"rest"},' +
+      '{"title":"Study maths","from":"09:10","to":"10:40","type":"focus"},' +
+      '{"name":"Sleep","start":"23:00","end":"07:00","kind":"sleep"}' +
+      ']}\n```\nEnjoy.';
+    const blocks = parsePlanReply(reply);
+    eq(blocks.map((b) => [b.start, b.end, b.kind]), [
+      [420, 450, 'rest'],
+      [555, 645, 'study'],
+    ]);
+    eq(blocks[0].name, 'Wake up');
+    eq(blocks[1].name, 'Study maths');
+  });
+  test('blocks snap to 15 minutes, overlaps trim, bad rows drop', () => {
+    const blocks = parsePlanReply(JSON.stringify([
+      { name: 'A', start: '09:01', end: '10:02', kind: 'study' },
+      { name: 'B', start: '09:45', end: '11:00', kind: 'study' },
+      { name: 'C', start: '12:00', end: '12:10', kind: 'other' },
+      { name: 'D', start: '13:00', end: '12:00', kind: 'other' },
+      { name: 'E', start: '14:00', end: '15:00', kind: 'weird' },
+    ]));
+    eq(blocks.map((b) => b.name), ['A', 'B', 'C', 'E']);
+    eq(blocks[0].start, 540);
+    eq(blocks[0].end, 615);
+    eq(blocks[1].start, 615);
+    eq(blocks[1].end, 660);
+    eq([blocks[2].start, blocks[2].end], [720, 735]);
+    eq(blocks[3].kind, 'other');
+  });
+  test('empty or nonsense replies return no blocks', () => {
+    eq(parsePlanReply(''), []);
+    eq(parsePlanReply('I cannot plan that.'), []);
+    eq(parsePlanReply('{"blocks":[]}'), []);
+    eq(parsePlanReply('{"blocks":"nope"}'), []);
+  });
+  test('fill mode cuts proposed blocks out of busy time and drops slivers', () => {
+    const busy = [{ start: 540, end: 660 }, { start: 720, end: 750 }];
+    const blocks = [
+      { name: 'Study', start: 480, end: 780, kind: 'study' },
+      { name: 'Tiny', start: 540, end: 550, kind: 'other' },
+      { name: 'Gym', start: 900, end: 960, kind: 'rest' },
+    ];
+    const out = fitBlocksToGaps(blocks, busy);
+    eq(out.map((b) => [b.name, b.start, b.end]), [
+      ['Study', 480, 540],
+      ['Study', 660, 720],
+      ['Study', 750, 780],
+      ['Gym', 900, 960],
+    ]);
+    eq(out.every((b) => b.kind === (b.name === 'Gym' ? 'rest' : 'study')), true);
+  });
+  test('fill mode leaves blocks untouched when the day is empty', () => {
+    const blocks = [{ name: 'Study', start: 540, end: 600, kind: 'study' }];
+    eq(fitBlocksToGaps(blocks, []), blocks);
+  });
+  test('drafts have the shape planDayCommit writes into dated blocks', () => {
+    const drafts = blocksToDrafts([{ name: 'Study', start: 540, end: 600, kind: 'study' }], 5);
+    eq(drafts.length, 1);
+    eq([drafts[0].origin, drafts[0].scheduleId, drafts[0].start, drafts[0].end, drafts[0].remind], ['new', null, 540, 600, 5]);
+    const plan = planDayCommit('2026-11-03', drafts, []);
+    eq(plan.creates.length, 1);
+    eq([plan.creates[0].start, plan.creates[0].end, plan.creates[0].date, plan.creates[0].days], ['09:00', '10:00', '2026-11-03', [2]]);
+  });
+  test('the prompt carries the day, the request, existing blocks and minimums', () => {
+    const prompt = buildPlanPrompt({
+      date: '2026-11-03', dayLabel: 'Tue 3 Nov', nowLabel: '08:30',
+      description: 'Study all morning',
+      existing: [{ name: 'Gym', kind: 'rest', start: 360, end: 420 }],
+      activities: [{ name: 'Maths' }],
+      minimums: { on: true, sleep: 420, study: 120 },
+    });
+    eq(prompt.includes('Tue 3 Nov'), true);
+    eq(prompt.includes('08:30'), true);
+    eq(prompt.includes('Study all morning'), true);
+    eq(prompt.includes('- 06:00–07:00 Gym (rest)'), true);
+    eq(prompt.includes('Preferred activities: Maths'), true);
+    eq(prompt.includes('sleep 7h'), true);
+    eq(prompt.includes('study 2h'), true);
+    eq(buildPlanPrompt({ date: '2026-11-03', description: 'x' }).includes('The day is empty.'), true);
+    eq(blocksForPrompt([{ name: 'A', start: 540, end: 600, kind: 'study' }])[0].start, '09:00');
+  });
+  test('provider failures map to readable messages', () => {
+    eq(aiErrorText(401, '').includes('rejected the key'), true);
+    eq(aiErrorText(403, '').includes('rejected the key'), true);
+    eq(aiErrorText(404, '').includes('model'), true);
+    eq(aiErrorText(429, '').includes('rate-limiting'), true);
+    eq(aiErrorText(503, '').includes('server error'), true);
+    eq(aiErrorText(400, '{"error":{"message":"bad model"}}'), 'The provider said: bad model');
+    eq(aiErrorText(400, ''), 'The provider refused the request (400).');
   });
 
   if (dom) {

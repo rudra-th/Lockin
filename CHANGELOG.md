@@ -3,7 +3,39 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## 3.4.0 — 2026-12-19
+## 3.5.0 - 2026-12-22
+
+### Plan with AI, and a Plan page that is easier by hand
+
+**Plan with AI** drafts a day from a sentence you type or speak, then hands
+you the blocks to review before anything is saved.
+
+- **A visible Plan with AI button** on the Plan page opens a sheet where you
+  describe your day, pick an example, or tap **Speak** on Android to dictate.
+  The draft comes back as timed blocks with kinds you can remove one by one.
+- **Bring your own key.** Presets for Google Gemini, OpenRouter, Groq, local
+  Ollama and any custom OpenAI-compatible endpoint. The key is stored only on
+  this device (`lockin.ai.v1`), never synced, and nothing is sent until you
+  tap **Draft my day**. Android requests go through the native bridge so
+  browser CORS does not block them.
+- **You stay in control.** If the day already has blocks, choose **Replace
+  day** or **Fill empty gaps**; applying is one tap and can be undone. Errors
+  keep your text and never write a partial plan.
+- **Privacy doc updated** to describe the opt-in request and local key.
+
+### Plan page fixes and manual planning
+
+- **The page no longer rebuilds every 30 seconds.** The clock now just moves
+  the now-line; a full repaint only happens when the day changes or a block
+  edge is crossed.
+- **Repeat weekly can be undone**, and toggling a weekly block updates every
+  weekday section that lists it instead of leaving stale rows.
+- **Faster manual planning:** tapping an empty slot on touch opens a new block
+  pre-filled with that start time and a one-hour end; an empty day shows a
+  clear **Plan with AI** / **Add a block** card; a **Today** chip jumps back
+  from other days.
+
+## 3.4.0 - 2026-12-19
 
 ### Widgets follow your Appearance, and the landing page tells the story
 

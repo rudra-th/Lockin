@@ -23,9 +23,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.util.Base64;
 import android.view.accessibility.AccessibilityManager;
 
+import androidx.activity.result.ActivityResult;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.FileProvider;
 
@@ -35,6 +37,7 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -49,6 +52,7 @@ import java.io.IOException;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -161,6 +165,112 @@ public class LockinNativePlugin extends Plugin {
                 if (conn != null) conn.disconnect();
             }
         }, "lockin-update-check").start();
+    }
+
+    /* ---------- Plan with AI (BYOK) ---------- */
+
+    /** Any https endpoint, plus plain http only on the machine itself. */
+    private static boolean isAllowedAiUrl(String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (host == null) return false;
+        if ("https".equals(scheme)) return true;
+        if ("http".equals(scheme)) {
+            return "localhost".equals(host) || "127.0.0.1".equals(host) || "10.0.2.2".equals(host);
+        }
+        return false;
+    }
+
+    /**
+     * POST JSON to the user's chosen OpenAI-compatible endpoint. The WebView's
+     * fetch is bound by CORS; this bridge is not. The key travels only in this
+     * one request and is never stored natively.
+     */
+    @PluginMethod
+    public void aiPost(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!isAllowedAiUrl(url)) {
+            call.reject("That address is not allowed");
+            return;
+        }
+        String body = call.getString("body", "");
+        JSONObject headers = call.getObject("headers");
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(90000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json");
+                if (headers != null) {
+                    Iterator<String> keys = headers.keys();
+                    while (keys.hasNext()) {
+                        String key = keys.next();
+                        String lower = key.toLowerCase();
+                        if (lower.equals("content-type") || lower.equals("host") || lower.equals("content-length")) continue;
+                        conn.setRequestProperty(key, headers.optString(key, ""));
+                    }
+                }
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream out = conn.getOutputStream()) {
+                    out.write(bytes);
+                }
+                int status = conn.getResponseCode();
+                boolean ok = status >= 200 && status < 300;
+                String reply = readAll(ok ? conn.getInputStream() : conn.getErrorStream());
+                JSObject result = new JSObject();
+                result.put("ok", ok);
+                result.put("status", status);
+                result.put("body", reply);
+                call.resolve(result);
+            } catch (Exception err) {
+                JSObject result = new JSObject();
+                result.put("ok", false);
+                result.put("status", 0);
+                result.put("body", err.getMessage() == null ? "Could not reach the provider" : err.getMessage());
+                call.resolve(result);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "lockin-ai-request").start();
+    }
+
+    /** The system speech sheet; no microphone permission is needed. */
+    @PluginMethod
+    public void recognizeSpeech(PluginCall call) {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        String prompt = call.getString("prompt", "");
+        if (prompt != null && !prompt.isEmpty()) intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+        try {
+            startActivityForResult(call, intent, "speechResult");
+        } catch (Exception err) {
+            call.reject("Voice input is not available on this device", err);
+        }
+    }
+
+    @ActivityCallback
+    private void speechResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            call.reject("Nothing was heard");
+            return;
+        }
+        ArrayList<String> matches =
+                result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (matches == null || matches.isEmpty()) {
+            call.reject("Nothing was heard");
+            return;
+        }
+        JSObject out = new JSObject();
+        out.put("text", matches.get(0));
+        call.resolve(out);
     }
 
     /** Start the APK download; it installs from a notification after verification. */

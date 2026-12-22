@@ -25,7 +25,9 @@ import { taskList } from '../tasks.js';
 import { openSheet, hint, isSheetOpen } from '../ui.js';
 import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
 import { ensureNotifyPermission } from '../nudge.js';
-import { isNative, nativeStatus } from '../native.js';
+import { isNative, nativeStatus, recognizeSpeech } from '../native.js';
+import { AI_PROVIDERS, aiConfigProblem, loadAiConfig, saveAiConfig, requestPlan } from '../ai.js';
+import { buildPlanPrompt, fitBlocksToGaps, blocksToDrafts, blocksForPrompt } from '../../../shared/core/plan-ai.js';
 import { openSavePdf, openImportPdf } from './plan-pdf.js';
 import {
   paletteBrushes, activityBrush, activityKey, validateActivityName,
@@ -166,12 +168,19 @@ function selectDay(key) {
 function header() {
   return el('header', { class: 'app-head' },
     el('div', { class: 'grow' }, el('h1', {}, 'Plan')),
-    el('button', {
-      class: 'iconbtn', type: 'button', 'aria-label': 'Add a block', title: 'Add a block',
-      dataset: { planAdd: '' },
-      innerHTML: svg('plus', 18),
-      onclick: () => openEditor(),
-    }),
+    el('div', { class: 'plan-head-actions' },
+      el('button', {
+        class: 'plan-ai-btn', type: 'button', 'aria-label': 'Plan with AI',
+        onclick: openPlanAi,
+      },
+        el('span', { class: 'plan-ai-btn-icon', 'aria-hidden': 'true', innerHTML: svg('spark', 15) }),
+        el('span', {}, 'Plan with AI')),
+      el('button', {
+        class: 'iconbtn', type: 'button', 'aria-label': 'Add a block', title: 'Add a block',
+        dataset: { planAdd: '' },
+        innerHTML: svg('plus', 18),
+        onclick: () => openEditor(),
+      })),
   );
 }
 
@@ -262,9 +271,15 @@ function dayHeader(occs) {
     }, 'Alerts may be late · Fix'));
   }
 
+  const isToday = selected === todayKey();
   return el('div', { class: 'plan-dayhead' },
     el('div', { class: 'plan-dayhead-top' },
-      el('h2', {}, dayTitle(selected)),
+      el('div', { class: 'plan-dayhead-title' },
+        el('h2', {}, dayTitle(selected)),
+        !isToday ? el('button', {
+          class: 'plan-today-chip', type: 'button', 'aria-label': 'Jump to today',
+          onclick: () => selectDay(todayKey()),
+        }, 'Today') : null),
       el('span', { class: 'plan-sum' }, sum),
       !paused && s.scheduleAlarms ? alertsChip() : null),
     warnings,
@@ -460,7 +475,7 @@ function gridHint(drafts) {
   if (coarse) {
     return brushLock
       ? 'Drag to paint · tap a block to edit'
-      : (drafts.length ? 'Tap a slot to paint · tap a block to edit' : 'Pick a brush, then tap a slot');
+      : (drafts.length ? 'Tap a slot to add · tap a block to edit' : 'Tap a slot to add a block');
   }
   return drafts.length
     ? 'Drag to paint · drag a block to move · tap to edit'
@@ -932,7 +947,12 @@ function onGridPointerUp(e) {
       renderBlocksOnly();
       return;
     }
-    paintTo(d.base, d.anchorSlot, d.anchorSlot);
+    /* A tap on an empty slot is the quickest way to add a block by hand:
+       open the editor with that time filled in for an hour. */
+    const startMin = clamp(d.anchorSlot * SLOT_MIN, 0, DAY_MIN - SLOT_MIN);
+    const endMin = Math.min(DAY_MIN, startMin + 60);
+    openEditor(null, { start: toHM(startMin), end: toHM(endMin) });
+    return;
   }
 
   if (!changedFrom(d.base)) {
@@ -1064,6 +1084,7 @@ function render(host) {
 
   const day = el('div', { class: `plan-dayflow${animateDay ? ' is-entering' : ''}` },
     dayHeader(counted),
+    counted.length ? null : emptyDayCta(),
     gridCard(now, model),
     Store.schedules().length ? tomorrowLine(now) : null);
 
@@ -1109,6 +1130,21 @@ function onStoreChange() {
   repaint();
 }
 
+/* Move the "now" line without rebuilding the page every thirty seconds. */
+function updateNowLine() {
+  if (!hostEl) return;
+  for (const node of hostEl.querySelectorAll('.plan-gnow')) node.remove();
+  const now = new Date();
+  currentNow = now;
+  if (selected !== todayKey() || currentPaused) return;
+  const tracks = hostEl.querySelectorAll('.plan-gtrack');
+  if (tracks.length < 2) return;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const col = nowMin < COL_MIN ? 0 : 1;
+  const top = ((nowMin % COL_MIN) / SLOT_MIN) * SLOT_H;
+  tracks[col].append(el('div', { class: 'plan-gnow', style: `top:${top}px`, 'aria-hidden': 'true' }, el('i')));
+}
+
 function tick() {
   if (!hostEl || Router.parse().path !== '/schedule') return;
   if (drag) return;
@@ -1123,7 +1159,13 @@ function tick() {
   if (isSheetOpen()) return;
   const active = document.activeElement;
   if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
-  paint();
+  /* Only rebuild when the clock crosses a block edge so the live state
+     flips; otherwise a cheap now-line move is all the day needs. */
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const edge = selected === t && currentDrafts.some((d) => d.start === nowMin || d.end === nowMin);
+  if (edge) paint();
+  else updateNowLine();
 }
 
 async function loadNativeInfo() {
@@ -1382,6 +1424,7 @@ function openCopy() {
     const weekly = Store.schedules().filter((s) => !s.date && s.days.includes(weekday)).length;
     const repeat = el('button', { class: 'plan-textbtn plan-repbtn', type: 'button' }, 'Repeat weekly');
     repeat.addEventListener('click', () => {
+      const snapshot = planSnapshot();
       const plan = repeatDayBlocks(Store.schedules(), parseKey(selected), skipsNow());
       for (const id of plan.dayBlockIds) Store.deleteSchedule(id);
       for (const u of plan.updates) {
@@ -1394,7 +1437,7 @@ function openCopy() {
         .filter((row) => row.day === selected).map((row) => row.scheduleId));
       for (const id of skipIds) Store.unskipBlock(id, selected);
       close();
-      hint(`${WEEK_LONG[weekday]} now repeats weekly.`);
+      hint(`${WEEK_LONG[weekday]} now repeats weekly.`, { action: undoPlan(snapshot, 'Weekly repeat undone.') });
     });
 
     const live = ['running', 'break', 'paused'].includes(Store.state.session?.phase);
@@ -1473,8 +1516,10 @@ function openCopyFrom() {
 
 function weeklyRow(schedule) {
   const meta = `${KIND_LABEL[schedule.kind] || 'Other'} · ${fmtMin(spanMin(schedule))}${lockLabel(schedule.lock) ? ` · ${lockLabel(schedule.lock)}` : ''}`;
-  let on = schedule.enabled !== false;
-  const row = el('div', { class: `plan-wrow${on ? '' : ' is-off'}` });
+  const row = el('div', {
+    class: `plan-wrow${schedule.enabled !== false ? '' : ' is-off'}`,
+    dataset: { planId: schedule.id },
+  });
   row.append(
     el('button', {
       class: 'plan-wmain', type: 'button',
@@ -1486,10 +1531,13 @@ function weeklyRow(schedule) {
         el('span', { class: 'plan-wtitle' }, schedule.name),
         el('span', { class: 'plan-wmeta' }, meta)),
       el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })),
-    toggle(() => on, () => {
+    toggle(() => Store.schedule(schedule.id)?.enabled !== false, () => {
       Store.toggleSchedule(schedule.id);
-      on = !on;
-      row.classList.toggle('is-off', !on);
+      const on = Store.schedule(schedule.id)?.enabled !== false;
+      /* The same weekly block is listed under each of its days. */
+      for (const node of document.querySelectorAll('.plan-wrow')) {
+        if (node.dataset.planId === schedule.id) node.classList.toggle('is-off', !on);
+      }
     }, `Enable ${schedule.name}`),
   );
   return row;
@@ -1978,6 +2026,376 @@ function openEditor(schedule = null, opts = {}) {
       lockBlock,
       preview,
       el('div', { class: 'plan-sheet-foot' }, save, deleteBtn),
+    ];
+  });
+}
+
+/* ---------- Plan with AI ---------- */
+
+function emptyDayCta() {
+  return el('div', { class: 'plan-ai-cta' },
+    el('div', { class: 'plan-ai-cta-copy' },
+      el('strong', {}, 'This day is open'),
+      el('span', {}, 'Describe your day and let AI draft it, or add a block yourself.')),
+    el('div', { class: 'plan-ai-cta-actions' },
+      el('button', {
+        class: 'plan-ai-cta-btn is-primary', type: 'button',
+        onclick: openPlanAi,
+      },
+        el('span', { class: 'plan-ai-btn-icon', 'aria-hidden': 'true', innerHTML: svg('spark', 15) }),
+        'Plan with AI'),
+      el('button', {
+        class: 'plan-ai-cta-btn', type: 'button',
+        onclick: () => openEditor(),
+      }, 'Add a block')));
+}
+
+const AI_SUGGESTIONS = [
+  ['Study day', 'Wake at 7, breakfast, study from 9 to 12 and 4 to 6, lunch at 1, dinner at 8, wind down by 10:30.'],
+  ['Classes & revision', 'Classes from 9 to 1, lunch, revision 3 to 5, gym at 6, dinner at 8, study one hour at 9.'],
+  ['Rest & reset', 'Sleep in until 9, slow breakfast, a walk at 11, light reading in the afternoon, early dinner and sleep by 11.'],
+];
+
+function openPlanAi() {
+  let cfg = loadAiConfig();
+  let proposed = [];
+  let removed = new Set();
+  let mode = 'replace';
+  let loading = false;
+  let error = '';
+
+  const startModel = dayModel(selected);
+  const startBusy = [
+    ...startModel.drafts.map((d) => ({ name: d.name, kind: d.kind, start: d.start, end: d.end })),
+    ...startModel.readOnly.map((r) => ({
+      name: r.schedule?.name || 'Block', kind: r.schedule?.kind || 'other',
+      start: r.start, end: r.end,
+    })),
+  ];
+  const hasExisting = startBusy.length > 0;
+
+  openSheet('Plan with AI', (close) => {
+    const errorEl = el('p', { class: 'plan-ai-error', role: 'alert', hidden: true });
+
+    const showError = (message) => {
+      error = String(message || '');
+      errorEl.textContent = error;
+      errorEl.hidden = !error;
+    };
+
+    /* --- provider setup (collapsed once configured) --- */
+    const keyHintEl = el('p', { class: 'plan-helper plan-ai-keyhint' });
+    const providerRow = el('button', {
+      class: 'plan-ai-provider-row', type: 'button', 'aria-expanded': 'false',
+    });
+    const setupPanel = el('div', { class: 'plan-ai-setup', hidden: true });
+
+    const providerChips = el('div', {
+      class: 'chips plan-ai-providers', role: 'group', 'aria-label': 'AI provider',
+    }, AI_PROVIDERS.map((p) => el('button', {
+      class: 'chip', type: 'button', dataset: { provider: p.id },
+      'aria-pressed': String(cfg.provider === p.id),
+      onclick: () => {
+        cfg = { ...cfg, provider: p.id, baseUrl: p.baseUrl, model: p.model };
+        saveAiConfig(cfg);
+        syncSetup();
+        updateDraftState();
+      },
+    }, p.name)));
+
+    const keyInp = el('input', {
+      class: 'inp', type: 'password', autocomplete: 'off', spellcheck: 'false',
+      placeholder: 'Paste your API key', 'aria-label': 'API key',
+    });
+    const modelInp = el('input', {
+      class: 'inp', type: 'text', autocomplete: 'off', spellcheck: 'false',
+      placeholder: 'Model name', 'aria-label': 'Model',
+    });
+    const baseInp = el('input', {
+      class: 'inp', type: 'url', autocomplete: 'off', spellcheck: 'false',
+      placeholder: 'https://…/chat/completions', 'aria-label': 'Endpoint address',
+    });
+    keyInp.value = cfg.apiKey;
+    modelInp.value = cfg.model;
+    baseInp.value = cfg.baseUrl;
+
+    keyInp.addEventListener('input', () => {
+      cfg = { ...cfg, apiKey: keyInp.value.trim() };
+      saveAiConfig(cfg);
+      updateDraftState();
+    });
+    modelInp.addEventListener('input', () => {
+      cfg = { ...cfg, model: modelInp.value.trim() };
+      saveAiConfig(cfg);
+      paintProviderRow();
+      updateDraftState();
+    });
+    baseInp.addEventListener('input', () => {
+      cfg = { ...cfg, baseUrl: baseInp.value.trim() };
+      saveAiConfig(cfg);
+      paintProviderRow();
+      updateDraftState();
+    });
+
+    setupPanel.append(
+      providerChips,
+      el('label', { class: 'field' }, el('span', {}, 'API key'), keyInp),
+      keyHintEl,
+      el('div', { class: 'plan-ai-two' },
+        el('label', { class: 'field' }, el('span', {}, 'Model'), modelInp),
+        el('label', { class: 'field' }, el('span', {}, 'Endpoint'), baseInp)),
+      el('p', { class: 'plan-helper' }, 'BYOK: the key stays on this device (never synced) and goes only to the provider you chose.'),
+    );
+
+    function paintProviderRow() {
+      const p = AI_PROVIDERS.find((x) => x.id === cfg.provider) || AI_PROVIDERS[0];
+      providerRow.setAttribute('aria-expanded', String(!setupPanel.hidden));
+      providerRow.replaceChildren(
+        el('span', { class: 'plan-ai-provider-name' }, `${p.name}${cfg.model ? ` · ${cfg.model}` : ''}`),
+        el('span', { class: 'plan-ai-provider-change' }, setupPanel.hidden ? 'Change' : 'Done'));
+    }
+
+    function syncSetup() {
+      for (const btn of providerChips.querySelectorAll('[data-provider]')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.provider === cfg.provider));
+      }
+      if (document.activeElement !== keyInp) keyInp.value = cfg.apiKey;
+      if (document.activeElement !== modelInp) modelInp.value = cfg.model;
+      if (document.activeElement !== baseInp) baseInp.value = cfg.baseUrl;
+      const p = AI_PROVIDERS.find((x) => x.id === cfg.provider) || AI_PROVIDERS[0];
+      keyHintEl.textContent = `${p.keyHint}. Stored only on this device — never synced.`;
+      paintProviderRow();
+    }
+
+    providerRow.addEventListener('click', () => {
+      setupPanel.hidden = !setupPanel.hidden;
+      paintProviderRow();
+    });
+
+    /* --- the description --- */
+    const descInp = el('textarea', {
+      class: 'inp plan-ai-text', rows: '3', maxlength: '700',
+      placeholder: 'Wake at 7, classes 9 to 1, gym at 6, study physics for two hours after dinner…',
+      'aria-label': 'Describe your day',
+    });
+    const micBtn = isNative ? el('button', {
+      class: 'plan-ai-mic', type: 'button', 'aria-label': 'Speak your day',
+      onclick: async () => {
+        if (micBtn.disabled) return;
+        micBtn.disabled = true;
+        const label = micBtn.querySelector('.plan-ai-mic-label');
+        const old = label.textContent;
+        label.textContent = 'Listening…';
+        const res = await recognizeSpeech({ prompt: 'Describe your day' });
+        micBtn.disabled = false;
+        label.textContent = old;
+        if (!res) { showError('Voice input is only available in the Android app.'); return; }
+        if (res.error) { showError(res.error); return; }
+        showError('');
+        const cur = descInp.value.trim();
+        descInp.value = cur ? `${cur} ${res.text}` : res.text;
+        updateDraftState();
+        descInp.focus();
+      },
+    },
+      el('span', { class: 'plan-ai-btn-icon', 'aria-hidden': 'true', innerHTML: svg('mic', 15) }),
+      el('span', { class: 'plan-ai-mic-label' }, 'Speak')) : null;
+
+    const suggChips = el('div', { class: 'chips plan-ai-sugg', role: 'group', 'aria-label': 'Example days' },
+      AI_SUGGESTIONS.map(([label, text]) => el('button', {
+        class: 'chip', type: 'button',
+        onclick: () => {
+          descInp.value = text;
+          updateDraftState();
+          showError('');
+          descInp.focus();
+        },
+      }, label)));
+
+    const draftBtn = el('button', {
+      class: 'btn btn-primary btn-block plan-save plan-ai-draft', type: 'button', disabled: true,
+    }, 'Draft my day');
+
+    function updateDraftState() {
+      draftBtn.disabled = loading || !descInp.value.trim();
+      draftBtn.textContent = loading ? 'Drafting your day…' : 'Draft my day';
+      draftBtn.setAttribute('aria-busy', String(loading));
+    }
+
+    /* --- review --- */
+    const review = el('div', { class: 'plan-ai-review' });
+
+    function effectiveBlocks() {
+      const out = [];
+      proposed.forEach((b, i) => {
+        if (removed.has(i)) return;
+        const segs = mode === 'fill' && hasExisting ? fitBlocksToGaps([b], startBusy) : [b];
+        for (const s of segs) out.push({ ...s, src: i });
+      });
+      out.sort((a, b) => a.start - b.start || a.end - b.end);
+      return out;
+    }
+
+    function paintReview() {
+      if (!proposed.length) { review.replaceChildren(); return; }
+      const blocks = effectiveBlocks();
+      const total = blocks.reduce((sum, b) => sum + (b.end - b.start), 0);
+      const kept = proposed.filter((_, i) => !removed.has(i)).length;
+      const shownSources = new Set(blocks.map((b) => b.src));
+      const skipped = kept - shownSources.size;
+      const nodes = [];
+
+      nodes.push(el('div', { class: 'plan-ai-review-head' },
+        el('h3', {}, 'Your day, drafted'),
+        el('span', { class: 'plan-ai-count' },
+          blocks.length ? `${plural(blocks.length, 'block')} · ${fmtMin(total)}` : 'No blocks')));
+
+      if (hasExisting) {
+        nodes.push(el('div', { class: 'plan-ai-mode' },
+          el('div', { class: 'segmented plan-ai-mode-seg', role: 'group', 'aria-label': 'How to use the draft' },
+            el('button', {
+              class: 'seg-btn', type: 'button', 'aria-pressed': String(mode === 'replace'),
+              onclick: () => { mode = 'replace'; paintReview(); },
+            }, 'Replace day'),
+            el('button', {
+              class: 'seg-btn', type: 'button', 'aria-pressed': String(mode === 'fill'),
+              onclick: () => { mode = 'fill'; paintReview(); },
+            }, 'Fill empty gaps')),
+          el('p', { class: 'plan-helper' }, mode === 'replace'
+            ? "Clears this day's blocks and uses the draft instead."
+            : 'Keeps your blocks and fits the draft into free time.')));
+      }
+
+      if (!blocks.length) {
+        nodes.push(el('p', { class: 'plan-ai-empty' }, kept
+          ? 'No free time for these blocks. Try Replace day or rephrase your day.'
+          : 'Nothing selected. Draft again to get a fresh list.'));
+      } else {
+        const list = el('div', { class: 'plan-ai-list' });
+        for (const b of blocks) {
+          list.append(el('div', { class: 'plan-ai-row', dataset: { kind: b.kind || 'other' } },
+            el('span', { class: 'plan-ai-dot', 'aria-hidden': 'true' }),
+            el('div', { class: 'plan-ai-row-main' },
+              el('span', { class: 'plan-ai-name' }, b.name),
+              el('span', { class: 'plan-ai-meta' },
+                `${minToHM(b.start)} – ${minToHM(b.end)} · ${KIND_LABEL[b.kind] || 'Other'}`)),
+            el('button', {
+              class: 'plan-ai-remove', type: 'button',
+              'aria-label': `Remove ${b.name}`,
+              onclick: () => { removed.add(b.src); paintReview(); },
+            }, el('span', { 'aria-hidden': 'true', innerHTML: svg('x', 15) }))));
+        }
+        nodes.push(list);
+      }
+
+      if (skipped > 0) {
+        nodes.push(el('p', { class: 'plan-helper' },
+          `${plural(skipped, 'block')} fall on busy time and will be skipped.`));
+      }
+
+      const applyBtn = el('button', {
+        class: 'btn btn-primary btn-block plan-save plan-ai-apply', type: 'button',
+        disabled: !blocks.length,
+      }, hasExisting && mode === 'replace'
+        ? `Replace day with ${plural(blocks.length, 'block')}`
+        : `Add ${plural(blocks.length, 'block')}`);
+
+      applyBtn.addEventListener('click', () => {
+        const modelNow = dayModel(selected);
+        const before = modelNow.drafts.map((d) => ({ ...d }));
+        const busyNow = [
+          ...modelNow.drafts.map((d) => ({ start: d.start, end: d.end })),
+          ...modelNow.readOnly.map((r) => ({ start: r.start, end: r.end })),
+        ];
+        const keptNow = proposed.filter((_, i) => !removed.has(i));
+        const fill = mode === 'fill' && busyNow.length > 0;
+        const chosen = fill ? fitBlocksToGaps(keptNow, busyNow) : keptNow;
+        if (!chosen.length) {
+          showError('No free time for those blocks. Try Replace day or rephrase your day.');
+          return;
+        }
+        const remind = Math.max(0, Number(Store.state.settings.remindDefault) || 0);
+        const drafts = blocksToDrafts(chosen, remind);
+        const snapshot = planSnapshot();
+        const plan = planDayCommit(selected, fill ? [...before, ...drafts] : drafts, before);
+        for (const draft of plan.creates) Store.saveSchedule(draft);
+        for (const id of plan.deletes) Store.deleteSchedule(id);
+        for (const id of plan.skips) Store.skipBlock(id, selected);
+        for (const u of plan.updates) {
+          const s = Store.schedule(u.id);
+          if (s) Store.saveSchedule({ ...s, start: u.start, end: u.end });
+        }
+        close();
+        hint(hasExisting && mode === 'replace'
+          ? `Day replaced with ${plural(chosen.length, 'block')}.`
+          : `${plural(chosen.length, 'block')} added.`,
+        { action: undoPlan(snapshot, 'AI plan undone.') });
+      });
+
+      nodes.push(el('div', { class: 'plan-ai-apply-row' }, applyBtn));
+      review.replaceChildren(...nodes);
+    }
+
+    draftBtn.addEventListener('click', async () => {
+      if (loading) return;
+      const description = descInp.value.trim();
+      if (!description) {
+        showError('Describe your day first — a sentence is enough.');
+        return;
+      }
+      const problem = aiConfigProblem(cfg);
+      if (problem) {
+        setupPanel.hidden = false;
+        paintProviderRow();
+        showError(problem);
+        return;
+      }
+      showError('');
+      loading = true;
+      updateDraftState();
+      const now = new Date();
+      const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const prompt = buildPlanPrompt({
+        date: selected,
+        dayLabel: dayTitle(selected),
+        nowLabel: selected === todayKey() ? clock : '',
+        description,
+        existing: blocksForPrompt(startBusy),
+        activities: (Store.activitiesList?.() || []).map((a) => ({ name: a.name, kind: a.kind })),
+        minimums: Store.state.settings.minimums,
+      });
+      try {
+        const result = await requestPlan(cfg, prompt);
+        proposed = result.blocks;
+        removed = new Set();
+        mode = hasExisting ? 'fill' : 'replace';
+        showError('');
+        paintReview();
+      } catch (err) {
+        showError(String(err?.message || 'Could not draft your day.'));
+      } finally {
+        loading = false;
+        updateDraftState();
+      }
+    });
+
+    setupPanel.hidden = !aiConfigProblem(cfg);
+    syncSetup();
+    updateDraftState();
+
+    return [
+      el('p', { class: 'sheet-lede' },
+        `Describe ${selected === todayKey() ? 'today' : dayTitle(selected)} and get a draft of blocks to review. Nothing is saved until you tap apply.`),
+      providerRow,
+      setupPanel,
+      el('div', { class: 'plan-ai-desc-head' },
+        el('span', { class: 'plan-ai-label' }, 'Your day'),
+        micBtn),
+      descInp,
+      suggChips,
+      errorEl,
+      draftBtn,
+      review,
     ];
   });
 }

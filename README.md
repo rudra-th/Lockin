@@ -130,6 +130,8 @@ Every shipped version is tagged and published with a changelog and the signed AP
 
 **[github.com/rudra-th/Lockin/releases](https://github.com/rudra-th/Lockin/releases)**
 
+**v3.5.0** adds **Plan with AI**: describe or speak your day, bring your own free-tier key (Gemini, OpenRouter, Groq or local Ollama), review the drafted blocks, then replace the day or fill its gaps — plus a calmer Plan page that no longer rebuilds every 30 seconds and a faster way to add blocks by hand.
+
 **v3.4.0** gives the widgets a wardrobe and the plan a window: three themes per placed widget (Midnight, Lime, Paper), one shared configure screen for all six, a rebuilt Plan widget with Timeline and Focus styles that grows from two rows to eight, and a Plan switch that turns off the lock-screen takeover while the notification and tone still arrive.
 
 **v3.3.1** made plan alerts actually ring on Android — the queue is armed at launch, after every plan edit, every ten minutes while the page lives, and on every pause; the receiver stays quiet while Lockin is on screen and rings whenever it is not.
