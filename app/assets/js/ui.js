@@ -105,6 +105,7 @@ export function closeSheet(instant = false) {
     sheetEl = null;
     if (instant) s.remove();
     else { s.classList.remove('show'); setTimeout(() => s.remove(), 320); }
+    try { document.dispatchEvent(new Event('lockin:sheet-closed')); } catch (_) { /* old browsers */ }
   }
   if (backdropEl) {
     const b = backdropEl;

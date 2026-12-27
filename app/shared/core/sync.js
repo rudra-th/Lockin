@@ -159,7 +159,7 @@ export const SETTINGS_KEYS = {
   focus: [
     'wakelock', 'notifs', 'goalMin', 'goalHistory', 'goalRule', 'nudge', 'nudgeAt',
     'scheduleAlarms', 'alarmSound', 'alarmVibrate', 'alarmFullScreen', 'remindDefault', 'betaAlarms', 'pomo', 'kiosk',
-    'strictMode', 'lastMode', 'lastMin', 'study',
+    'strictMode', 'lastMode', 'lastMin', 'study', 'soundscape',
     'planOn', 'endAlerts', 'alarmTone', 'planNudge', 'planNudgeAt', 'minimums',
     'planSetupDone', 'planAlertsMigrated',
   ],

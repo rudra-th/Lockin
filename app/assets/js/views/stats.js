@@ -7,7 +7,14 @@ import { Store } from '../store.js';
 import { Router } from '../router.js';
 import { el, todayKey, addDays, prettyDate, fmtMin, parseKey, clockLabel } from '../util.js';
 import { svg } from '../icons.js';
-import { openShareSheet, openWeekShare } from '../share.js';
+import { openShareSheet, openWeekShare, openMonthShare } from '../share.js';
+import {
+  PRODUCTIVE_LABEL, noteEligible, noteEntry, filterNoteEntries,
+} from '../../../shared/core/session-notes.js';
+import {
+  goldenSummary, hourLabel, adherenceRows, adherenceSummary, monthWrapped, monthKeyOf,
+  monthLabel,
+} from '../../../shared/core/insights.js';
 
 const DAY_LETTERS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -295,6 +302,191 @@ function recentCard() {
   );
 }
 
+/* ---------- session notes ---------- */
+
+function notesCard() {
+  const all = focusSessions()
+    .filter(noteEligible)
+    .sort((a, b) => b.start - a.start);
+  if (!all.length) return null;
+
+  const entries = all.map((s) => noteEntry(s, Store.state.tasks));
+  const rows = all.map((s, i) => {
+    const entry = entries[i];
+    const node = el('div', { class: 'note-row' },
+      el('div', { class: 'note-top' },
+        el('b', {}, entry.label || 'Focus session'),
+        el('span', { class: 'note-meta' },
+          `${prettyDate(s.day)} · ${fmtMin(Store.sessionMins(s))}`),
+      ),
+      s.checkin?.productive && PRODUCTIVE_LABEL[s.checkin.productive]
+        ? el('span', { class: `note-tag is-${s.checkin.productive}` }, PRODUCTIVE_LABEL[s.checkin.productive])
+        : null,
+      entry.note ? el('p', { class: 'note-text' }, entry.note) : null,
+      entry.recall ? el('p', { class: 'note-recall' }, el('span', {}, 'Recall'), entry.recall) : null,
+    );
+    node.dataset.search = entry.search;
+    return node;
+  });
+
+  const search = el('input', {
+    class: 'input note-search', type: 'search',
+    placeholder: 'Search your notes…', 'aria-label': 'Search session notes',
+  });
+  const empty = el('p', { class: 'note-empty', hidden: true }, 'No notes match that search.');
+  const list = el('div', { class: 'note-list' }, rows);
+  search.addEventListener('input', () => {
+    const hits = new Set(filterNoteEntries(entries, search.value).map((e) => e.id));
+    let shown = 0;
+    rows.forEach((r, i) => {
+      const hit = hits.has(entries[i].id);
+      r.hidden = !hit;
+      if (hit) shown += 1;
+    });
+    empty.hidden = shown > 0;
+  });
+
+  return el('div', { class: 'card notes-card' },
+    el('h2', {}, 'Session notes'),
+    search,
+    list,
+    empty,
+  );
+}
+
+/* ---------- golden hours ---------- */
+
+function goldenCard() {
+  const summary = goldenSummary(Store.state.sessions);
+  if (!summary.hasData) return null;
+  const max = Math.max(1, ...summary.hours.map((h) => h.mins));
+  const peakHour = summary.peak ? summary.peak.hour : -1;
+
+  const cells = summary.hours.map((h) => {
+    const ratio = h.mins / max;
+    const style = h.mins
+      ? `background:color-mix(in srgb, var(--acc) ${Math.round(18 + 82 * ratio)}%, var(--panel-2))`
+      : '';
+    return el('div', {
+      class: `gh-cell${h.mins ? ' is-on' : ''}${h.hour === peakHour ? ' is-peak' : ''}`,
+      style,
+      title: `${hourLabel(h.hour)} - ${fmtMin(h.mins)} over ${h.count} session${h.count === 1 ? '' : 's'}`,
+      'aria-label': `${hourLabel(h.hour)}: ${fmtMin(h.mins)}`,
+    });
+  });
+
+  const ticks = el('div', { class: 'gh-ticks', 'aria-hidden': 'true' },
+    el('span', {}, '00'),
+    el('span', {}, '06'),
+    el('span', {}, '12'),
+    el('span', {}, '18'),
+    el('span', {}, '23'));
+
+  const top = summary.top.map((h) => `${hourLabel(h.hour)} (${fmtMin(h.mins)})`).join(', ');
+  return el('div', { class: 'card gh-card' },
+    el('h2', {}, 'Golden hours'),
+    el('p', { class: 'gh-lede' }, summary.peak
+      ? `You focus best around ${hourLabel(summary.peak.hour)}, with ${fmtMin(summary.peak.mins)} banked in that hour.`
+      : 'Your strongest hours appear once you log a few sessions.'),
+    el('div', { class: 'gh-grid', role: 'img', 'aria-label': `Focus by start hour. Top hours: ${top}` }, cells),
+    ticks,
+    el('div', { class: 'gh-top' },
+      summary.top.map((h, i) => el('span', { class: `gh-chip${i === 0 ? ' is-peak' : ''}` },
+        `${hourLabel(h.hour)}`, el('b', {}, fmtMin(h.mins))))),
+  );
+}
+
+/* ---------- plan vs reality ---------- */
+
+function adherenceCard() {
+  const t = todayKey();
+  const days = [];
+  for (let i = 6; i >= 0; i -= 1) days.push(addDays(t, -i));
+  const rows = adherenceRows({
+    days,
+    sessions: Store.state.sessions,
+    blocksOn: (day) => Store.blocks(day).map((b) => ({
+      ...b,
+      kind: Store.activity(b.actId)?.kind || 'other',
+    })),
+  });
+  const summary = adherenceSummary(rows);
+  if (!summary.planned && !summary.actual) return null;
+
+  const visible = summary.rows.filter((r) => r.planned > 0 || r.actual > 0);
+  const rowNode = (r) => {
+    const pct = r.planned > 0 ? Math.min(100, r.pct) : 0;
+    return el('div', { class: `adh-row${r.met ? ' is-met' : ''}${r.planned === 0 ? ' is-extra' : ''}` },
+      el('span', { class: 'adh-day' },
+        `${DAY_LETTERS[parseKey(r.day).getDay()]} ${parseKey(r.day).getDate()}`),
+      el('span', { class: 'adh-bar', role: 'img', 'aria-label': `${fmtMin(r.actual)} of ${fmtMin(r.planned)} planned` },
+        el('i', { style: `width:${pct}%` })),
+      el('span', { class: 'adh-val' },
+        r.planned > 0
+          ? `${fmtMin(r.actual)} / ${fmtMin(r.planned)}`
+          : `${fmtMin(r.actual)} extra`),
+    );
+  };
+
+  return el('div', { class: 'card adh-card' },
+    el('h2', {}, 'Plan vs reality'),
+    el('div', { class: 'adh-lead' },
+      el('b', {}, summary.planned ? `${summary.pct}%` : 'No plan yet'),
+      el('span', {}, summary.planned
+        ? `of planned time kept in the last seven days - ${summary.metDays} of ${summary.rows.filter((r) => r.planned > 0).length} planned days on target.`
+        : 'Paint blocks on the plan and this compares them with what you actually focus.')),
+    el('div', { class: 'adh-rows' }, visible.map(rowNode)),
+    el('div', { class: 'adh-legend' },
+      el('span', {}, el('i', { class: 'sw acc' }), 'reality'),
+      el('span', {}, el('i', { class: 'sw quiet' }), 'planned target'),
+      el('span', {}, '80% counts as kept')),
+  );
+}
+
+/* ---------- monthly wrapped ---------- */
+
+function wrappedCard() {
+  const today = todayKey();
+  const wrap = monthWrapped({
+    monthKey: monthKeyOf(today),
+    today,
+    sessions: Store.state.sessions,
+    tasks: Store.state.tasks,
+    goalFor: (day) => Store.goalFor(day),
+  });
+  if (!wrap.hasData) return null;
+
+  const prevDate = (() => {
+    const [y, m] = wrap.monthKey.split('-').map(Number);
+    const d = new Date(y, m - 2, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  })();
+  const change = wrap.changePct == null
+    ? null
+    : `${wrap.changePct >= 0 ? '+' : ''}${wrap.changePct}% vs ${monthLabel(prevDate)}`;
+
+  return el('div', { class: 'card wrap-card' },
+    el('div', { class: 'wrap-head' },
+      el('div', {},
+        el('h2', {}, `${wrap.label} wrapped`),
+        el('div', { class: 'wrap-total' }, fmtMin(wrap.total), el('span', {}, 'focused')),
+      ),
+      el('button', {
+        class: 'ctl-inline-btn', type: 'button',
+        onclick: () => openMonthShare(wrap.monthKey),
+      }, svg('share', 14), 'Share'),
+    ),
+    change ? el('p', { class: 'wrap-change' }, change) : null,
+    el('div', { class: 'wrap-stats' },
+      el('div', { class: 'wrap-stat' }, el('b', {}, String(wrap.targetDays)), el('span', {}, 'days on target')),
+      el('div', { class: 'wrap-stat' }, el('b', {}, `${wrap.focusDays}`), el('span', {}, 'active days')),
+      el('div', { class: 'wrap-stat' }, el('b', {}, wrap.bestHour != null ? hourLabel(wrap.bestHour) : '-'), el('span', {}, 'sharpest hour')),
+      el('div', { class: 'wrap-stat' }, el('b', {}, String(wrap.tasksDone)), el('span', {}, 'tasks finished')),
+    ),
+    wrap.topTask ? el('p', { class: 'wrap-task' }, el('span', {}, 'Top finish'), el('b', {}, wrap.topTask)) : null,
+  );
+}
+
 /* ---------- cards ---------- */
 
 export function progressCards() {
@@ -304,7 +496,11 @@ export function progressCards() {
     todayCard(),
     allTimeStrip(allTime()),
     weekCard(),
+    wrappedCard(),
+    goldenCard(),
+    adherenceCard(),
     heatCard(),
+    notesCard(),
     recentCard(),
-  ];
+  ].filter(Boolean);
 }

@@ -11,3 +11,69 @@ html, body { width: 320px; min-width: 320px; }
   color: var(--tx-2);
   font: 400 var(--t-body)/1.5 var(--font-sans);
 }
+
+/* ---------- v3.6 popup finish: same ink surface as the app ---------- */
+
+html {
+  background:
+    radial-gradient(120% 60% at 100% 0%, color-mix(in srgb, var(--acc) 12%, transparent), transparent 62%),
+    radial-gradient(90% 50% at 0% 100%, rgba(255, 255, 255, 0.035), transparent 70%),
+    var(--bg);
+}
+
+body { background: transparent; }
+
+.view {
+  padding: 18px 18px 22px;
+  gap: 20px;
+}
+
+.wordmark { letter-spacing: -0.015em; }
+
+.band-head { margin-top: -4px; }
+
+.band-session .ring {
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.35));
+}
+
+.btn,
+.session-row,
+.handoff,
+.add-site input {
+  transition:
+    transform 110ms var(--ease),
+    background-color 180ms var(--ease),
+    border-color 180ms var(--ease),
+    color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+
+.btn { border-radius: 14px; }
+.btn:active:not(:disabled) { transform: scale(0.975); }
+
+.btn-primary {
+  box-shadow:
+    0 10px 24px -10px color-mix(in srgb, var(--acc) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-quiet:active:not(:disabled),
+.session-row:active,
+.handoff:active { transform: scale(0.98); }
+
+.ring-arc,
+.ring-track { shape-rendering: geometricPrecision; }
+
+.sheet {
+  border-radius: 22px 22px 0 0;
+  box-shadow:
+    0 -22px 54px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled),
+  .btn-quiet:active:not(:disabled),
+  .session-row:active,
+  .handoff:active { transform: none; }
+}

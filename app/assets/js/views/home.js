@@ -10,6 +10,8 @@ import {
   nextOccurrence, addDays, parseKey, DAYS,
 } from '../util.js';
 import { svg } from '../icons.js';
+import { openSheet, hint } from '../ui.js';
+import { daySummary } from '../../../shared/core/insights.js';
 
 export function initHome(Router) {
   Router.register('/home', { mount, unmount });
@@ -405,6 +407,191 @@ function earlierToday() {
   return log;
 }
 
+/* ---------- end-of-day debrief + replan ---------- */
+
+const MOODS = [
+  ['good', 'Went well'],
+  ['mixed', 'Mixed'],
+  ['hard', 'Hard day'],
+];
+
+function todaySummary(day = todayKey()) {
+  return daySummary({
+    day,
+    sessions: Store.state.sessions,
+    blocks: Store.blocks(day).map((b) => ({
+      ...b,
+      kind: Store.activity(b.actId)?.kind || 'other',
+    })),
+    tasks: Store.state.tasks,
+  });
+}
+
+function debriefText(sum) {
+  const bits = [];
+  if (sum.planned > 0) bits.push(`${fmtMin(sum.actual)} of ${fmtMin(sum.planned)} planned`);
+  else bits.push(`${fmtMin(sum.actual)} focused`);
+  if (sum.tasksDone || sum.tasksOpen) {
+    bits.push(`${sum.tasksDone} task${sum.tasksDone === 1 ? '' : 's'} done`);
+    if (sum.tasksOpen) bits.push(`${sum.tasksOpen} left`);
+  }
+  return bits.join(' \u00b7 ');
+}
+
+function openDebrief(day, redraw) {
+  const sum = todaySummary(day);
+  const saved = Store.state.debriefs?.[day] || null;
+  const tomorrow = addDays(day, 1);
+  const tomorrowBlocks = Store.blocks(tomorrow)
+    .filter((b) => Store.activity(b.actId)?.kind !== 'sleep');
+  const tomorrowTasks = Store.state.tasks.filter((t) => t.date === tomorrow && !t.doneAt);
+
+  let mood = saved?.mood || '';
+  let replan = saved?.replan ?? true;
+
+  const note = el('textarea', {
+    class: 'input debrief-note', rows: '3', maxlength: '600',
+    placeholder: 'One line about how today went...',
+    'aria-label': 'Debrief note',
+  });
+  note.value = saved?.note || '';
+
+  const moodBtns = MOODS.map(([value, label]) => {
+    const btn = el('button', {
+      class: `debrief-mood${mood === value ? ' is-on' : ''}`,
+      type: 'button', 'aria-pressed': String(mood === value),
+    }, label);
+    btn.addEventListener('click', () => {
+      mood = mood === value ? '' : value;
+      moodBtns.forEach((b, i) => {
+        const on = mood === MOODS[i][0];
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    });
+    return btn;
+  });
+
+  const replanBtn = el('button', {
+    class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(replan),
+    'aria-label': 'Replan tomorrow after saving',
+  });
+  replanBtn.classList.toggle('is-on', replan);
+  replanBtn.addEventListener('click', () => {
+    replan = !replan;
+    replanBtn.classList.toggle('is-on', replan);
+    replanBtn.setAttribute('aria-checked', String(replan));
+  });
+
+  const save = (goPlan) => {
+    Store.set((st) => {
+      if (!st.debriefs || typeof st.debriefs !== 'object') st.debriefs = {};
+      st.debriefs[day] = {
+        mood,
+        note: note.value.trim().slice(0, 600),
+        replan: Boolean(goPlan && replan),
+        doneAt: Date.now(),
+      };
+    });
+  };
+
+  openSheet('Close out today', (close) => [
+    el('p', { class: 'sheet-lede' }, debriefText(sum)),
+    el('div', { class: 'debrief-summary' },
+      el('div', { class: 'debrief-stat' },
+        el('b', {}, fmtMin(sum.actual)),
+        el('span', {}, sum.planned ? `of ${fmtMin(sum.planned)} planned` : 'focused today')),
+      el('div', { class: 'debrief-stat' },
+        el('b', {}, sum.planned ? `${sum.pct}%` : '-'),
+        el('span', {}, 'of the plan kept')),
+      el('div', { class: 'debrief-stat' },
+        el('b', {}, `${sum.tasksDone}/${sum.tasksDone + sum.tasksOpen}`),
+        el('span', {}, 'tasks done')),
+    ),
+    el('div', { class: 'debrief-label' }, 'How did today feel?'),
+    el('div', { class: 'debrief-moods' }, moodBtns),
+    el('label', { class: 'debrief-label', for: 'debrief-note' }, 'Anything worth remembering?'),
+    note,
+    el('div', { class: 'debrief-tomorrow' },
+      el('div', { class: 'grow' },
+        el('b', {}, 'Replan tomorrow'),
+        el('span', {}, tomorrowBlocks.length || tomorrowTasks.length
+          ? `${tomorrowBlocks.length} block${tomorrowBlocks.length === 1 ? '' : 's'} and ${tomorrowTasks.length} open task${tomorrowTasks.length === 1 ? '' : 's'} already set.`
+          : 'Tomorrow is empty. Open the plan and paint what matters.')),
+      replanBtn),
+    el('div', { class: 'btn-stack' },
+      el('button', {
+        class: 'btn btn-primary btn-block', type: 'button',
+        onclick: () => {
+          save(true);
+          close();
+          if (replan) Router.go(`/schedule?day=${tomorrow}`);
+          else { hint('Debrief saved.'); redraw(); }
+        },
+      }, 'Save & plan tomorrow'),
+      el('button', {
+        class: 'btn btn-subtle btn-block', type: 'button',
+        onclick: () => { save(false); close(); hint('Debrief saved.'); redraw(); },
+      }, 'Save debrief'),
+    ),
+  ]);
+}
+
+function debriefSlot() {
+  const slot = el('div', { class: 'debrief-slot' });
+  const draw = () => {
+    slot.textContent = '';
+    const day = todayKey();
+    const sum = todaySummary(day);
+    const saved = Store.state.debriefs?.[day] || null;
+    const hour = new Date().getHours();
+    if (!saved && sum.actual <= 0 && hour < 17) return;
+
+    if (saved) {
+      const moodLabel = MOODS.find(([value]) => value === saved.mood)?.[1] || '';
+      slot.append(el('div', { class: 'card debrief-card is-done' },
+        el('div', { class: 'debrief-top' },
+          el('div', { class: 'grow' },
+            el('span', { class: 'debrief-kicker' }, 'Day debriefed'),
+            el('h2', {}, moodLabel || 'Closed out'),
+          ),
+          el('button', {
+            class: 'ctl-inline-btn', type: 'button',
+            onclick: () => openDebrief(day, draw),
+          }, 'Edit'),
+        ),
+        saved.note ? el('p', { class: 'debrief-note-text' }, saved.note) : null,
+        el('div', { class: 'debrief-foot' },
+          el('span', {}, debriefText(sum)),
+          el('button', {
+            class: 'debrief-plan', type: 'button',
+            onclick: () => Router.go(`/schedule?day=${addDays(day, 1)}`),
+          }, 'Plan tomorrow', el('span', { 'aria-hidden': 'true', innerHTML: svg('chevR', 14) })),
+        ),
+      ));
+      return;
+    }
+
+    slot.append(el('div', { class: 'card debrief-card' },
+      el('span', { class: 'debrief-kicker' }, 'End of day'),
+      el('h2', {}, 'Close the loop on today'),
+      el('p', { class: 'debrief-copy' }, debriefText(sum)),
+      el('div', { class: 'debrief-actions' },
+        el('button', {
+          class: 'btn btn-primary', type: 'button',
+          onclick: () => openDebrief(day, draw),
+        }, 'Debrief today'),
+        el('button', {
+          class: 'btn btn-subtle', type: 'button',
+          onclick: () => Router.go(`/schedule?day=${addDays(day, 1)}`),
+        }, 'Plan tomorrow'),
+      ),
+    ));
+  };
+  draw();
+  return slot;
+}
+
 /* ---------- render ---------- */
 
 let tickTimer = null;
@@ -423,6 +610,7 @@ function paint(host, animate = true) {
     next.node,
     weekStrip(),
     earlierToday(),
+    debriefSlot(),
   ));
 
   tickTimer = setInterval(() => {
