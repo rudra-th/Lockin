@@ -1052,3 +1052,110 @@ export async function recognizeSpeech({ prompt = '' } = {}) {
     clearTimeout(timer);
   }
 }
+
+/**
+ * Listen to in-app speech events (ready, speech, level, partial, end, result,
+ * error) from the native SpeechRecognizer. Resolves to an unsubscribe function.
+ * Inert on the web.
+ */
+export async function onSpeech(fn) {
+  if (!isNative || typeof plugin.addListener !== 'function') return () => {};
+  let handle = null;
+  try {
+    handle = await plugin.addListener('speech', (data) => {
+      try { fn(data || {}); } catch (_) { /* a UI listener must not break native */ }
+    });
+  } catch (_) {
+    return () => {};
+  }
+  return () => {
+    try { handle?.remove?.(); } catch (_) { /* already gone */ }
+  };
+}
+
+/** Start native speech capture. Resolves { ok } or { error }. */
+export async function speechStart({ lang = '' } = {}) {
+  if (!isNative || typeof plugin.startSpeech !== 'function') {
+    return { ok: false, error: 'Voice input is only available in the Android app.' };
+  }
+  try {
+    await plugin.startSpeech({ lang: String(lang || '') });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err || 'Voice input is not available on this device.') };
+  }
+}
+
+/** Ask the recognizer to finish and return its best result. */
+export async function speechStop() {
+  if (!isNative || typeof plugin.stopSpeech !== 'function') return;
+  try { await plugin.stopSpeech(); } catch (_) { /* the sheet will show the error */ }
+}
+
+/** Abandon capture and release the microphone. */
+export async function speechCancel() {
+  if (!isNative || typeof plugin.cancelSpeech !== 'function') return;
+  try { await plugin.cancelSpeech(); } catch (_) { /* nothing left to release */ }
+}
+
+/* ---------- NFC tag ---------- */
+
+/**
+ * Whether this phone can write NFC tags right now: { available, enabled }.
+ * Both are false on the web and on phones without NFC.
+ */
+export async function nfcSupport() {
+  if (!isNative || typeof plugin.nfcSupport !== 'function') {
+    return { available: false, enabled: false };
+  }
+  try {
+    const res = await plugin.nfcSupport();
+    return { available: Boolean(res?.available), enabled: Boolean(res?.enabled) };
+  } catch (_) {
+    return { available: false, enabled: false };
+  }
+}
+
+/**
+ * Write `text` as an NDEF text record to the next tag the user taps. Never
+ * throws: resolves { ok: true } or { ok: false, error }.
+ */
+export async function writeNfcTag(text) {
+  if (!isNative || typeof plugin.writeNfcTag !== 'function') {
+    return { ok: false, error: 'NFC writing is available in the Lockin Android app.' };
+  }
+  try {
+    const res = await plugin.writeNfcTag({ text: String(text ?? '') });
+    if (res?.ok) return { ok: true };
+    return { ok: false, error: String(res?.error || 'Could not write to the tag.') };
+  } catch (err) {
+    const message = String(err?.message || err || '').trim();
+    return { ok: false, error: message || 'Could not write to the tag.' };
+  }
+}
+
+/* ---------- live timer notification ---------- */
+
+/**
+ * Mirror the running session into an ongoing chronometer notification on the
+ * lock screen. Inert on the web, and silent when the shell refuses a start.
+ */
+export function syncLiveTimer(opts = {}) {
+  if (!isNative || typeof plugin.syncLiveTimer !== 'function') return;
+  try {
+    return plugin.syncLiveTimer({
+      active: Boolean(opts.active),
+      label: String(opts.label || 'Focus session'),
+      startedAt: Number(opts.startedAt) || Date.now(),
+      endsAt: Number(opts.endsAt) || 0,
+      paused: Boolean(opts.paused),
+    })?.catch(() => {});
+  } catch (_) {
+    return undefined;
+  }
+}
+
+/** Remove the lock-screen timer notification. */
+export function stopLiveTimer() {
+  return syncLiveTimer({ active: false });
+}

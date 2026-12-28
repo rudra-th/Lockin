@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- Today's plan. Two shapes share this one skeleton: Timeline lists the day;
      Focus gives the block that matters the stage and keeps the rest compact.
      RemoteViews cannot inflate a list, so eight rows exist up front and are
@@ -9,7 +9,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,7 +21,7 @@
             android:id="@+id/tt_kicker"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:letterSpacing="0.14"
+            android:letterSpacing="0.16"
             android:text="@string/widget_timetable_kicker"
             android:textAllCaps="true"
             android:textColor="#99A0AA"
@@ -43,19 +43,21 @@
         android:id="@+id/tt_focus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
+        android:layout_marginTop="10dp"
+        android:background="@drawable/widget_focus_panel"
+        android:orientation="horizontal"
+        android:padding="12dp">
 
         <TextView
             android:id="@+id/tt_focus_bar"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="match_parent"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -66,7 +68,7 @@
                 android:letterSpacing="0.14"
                 android:text="@string/widget_now"
                 android:textAllCaps="true"
-                android:textColor="#C6F24E"
+                android:textColor="#C8F75A"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -76,17 +78,19 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="-0.01"
                 android:maxLines="1"
                 android:text="@string/widget_plan_preview_time"
                 android:textColor="#F4F5F7"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:textSize="22sp" />
 
             <TextView
                 android:id="@+id/tt_focus_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/widget_plan_preview_name"
                 android:textColor="#F4F5F7"
@@ -107,12 +111,13 @@
                 android:id="@+id/tt_progress"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
-                android:layout_height="3dp"
-                android:layout_marginTop="6dp"
+                android:layout_height="5dp"
+                android:layout_marginTop="8dp"
                 android:max="100"
                 android:progress="0"
                 android:progressBackgroundTint="#2A2D36"
-                android:progressTint="#C6F24E" />
+                android:progressDrawable="@drawable/widget_progress"
+                android:progressTint="#C8F75A" />
         </LinearLayout>
     </LinearLayout>
 
@@ -120,22 +125,22 @@
         android:id="@+id/tt_row0"
         android:layout_width="match_parent"
         android:layout_height="26dp"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/tt_bar0"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time0"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -156,7 +161,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -172,15 +177,15 @@
 
         <TextView
             android:id="@+id/tt_bar1"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time1"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -201,7 +206,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -217,15 +222,15 @@
 
         <TextView
             android:id="@+id/tt_bar2"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time2"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -246,7 +251,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -262,15 +267,15 @@
 
         <TextView
             android:id="@+id/tt_bar3"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time3"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -291,7 +296,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -307,15 +312,15 @@
 
         <TextView
             android:id="@+id/tt_bar4"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time4"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -336,7 +341,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -352,15 +357,15 @@
 
         <TextView
             android:id="@+id/tt_bar5"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time5"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -381,7 +386,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -397,15 +402,15 @@
 
         <TextView
             android:id="@+id/tt_bar6"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time6"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -426,7 +431,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -442,15 +447,15 @@
 
         <TextView
             android:id="@+id/tt_bar7"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="18dp"
-            android:background="#C6F24E" />
+            android:background="#C8F75A" />
 
         <TextView
             android:id="@+id/tt_time7"
             android:layout_width="44dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="10dp"
             android:maxLines="1"
             android:textColor="#99A0AA"
             android:textSize="12sp" />
@@ -471,7 +476,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:text="@string/widget_now"
-            android:textColor="#C6F24E"
+            android:textColor="#C8F75A"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />

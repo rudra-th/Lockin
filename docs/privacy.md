@@ -59,9 +59,11 @@ own key.
   same provider with your key. Nothing else from your data is attached.
 - **The reply** is turned into draft blocks that you review before applying.
   Nothing is saved to your plan until you tap apply, and applying can be undone.
-- **Voice input** on Android uses the system speech-recognition sheet; the
-  microphone is handled by Android, not by Lockin, and no audio is stored by
-  the app.
+- **Voice input** on Android uses Android's speech recognizer
+  (`SpeechRecognizer`). Lockin asks for microphone permission only when you
+  tap Speak, passes the audio to the Android speech service the phone
+  provides, and stores no audio. Like any Android speech input, the service
+  may process speech online depending on the phone's settings.
 - On Android the request goes through the native HTTP bridge so providers that
   refuse browser (CORS) requests can still work. On the web the browser makes
   the request directly.

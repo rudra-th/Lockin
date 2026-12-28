@@ -20,16 +20,6 @@
         <item name="android:background">@drawable/splash</item>
     </style>
 
-    <!-- The widget style chooser: the same ink surface the widget sits on. -->
-    <style name="AppTheme.Widget" parent="Theme.AppCompat.NoActionBar">
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">true</item>
-        <item name="android:windowBackground">#08090C</item>
-        <item name="android:statusBarColor">#08090C</item>
-        <item name="android:navigationBarColor">#08090C</item>
-        <item name="android:windowLightStatusBar">false</item>
-    </style>
-
     <!-- The phone's own Study YouTube: ink, no chrome, one way out. -->
     <style name="AppTheme.Study" parent="Theme.AppCompat.NoActionBar">
         <item name="windowActionBar">false</item>
@@ -37,6 +27,20 @@
         <item name="android:windowBackground">#07080A</item>
         <item name="android:statusBarColor">#07080A</item>
         <item name="android:navigationBarColor">#07080A</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- The NFC writer floats as a small dark card over the app. -->
+    <style name="AppTheme.Nfc" parent="Theme.AppCompat.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 

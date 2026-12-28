@@ -34,9 +34,6 @@ final class WidgetStore {
     private static final String APPEARANCE_DIM = "appearance_dim";
     private static final String THEME_PREFIX = "theme_";
     private static final String LEGACY_STYLE_PREFIX = "style_";
-    static final String PLAN_TIMELINE = "timeline";
-    static final String PLAN_FOCUS = "focus";
-    private static final String PLAN_PREFIX = "plan_style_";
 
     private WidgetStore() {}
 
@@ -100,21 +97,6 @@ final class WidgetStore {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(THEME_PREFIX + appWidgetId)
                 .remove(LEGACY_STYLE_PREFIX + appWidgetId)
-                .remove(PLAN_PREFIX + appWidgetId)
-                .apply();
-    }
-
-    /** Timeline lists the day; Focus gives the block that matters the stage. */
-    static String planStyleFor(Context ctx, int appWidgetId) {
-        String style = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(PLAN_PREFIX + appWidgetId, PLAN_TIMELINE);
-        return PLAN_FOCUS.equals(style) ? PLAN_FOCUS : PLAN_TIMELINE;
-    }
-
-    static void setPlanStyle(Context ctx, int appWidgetId, String style) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(PLAN_PREFIX + appWidgetId,
-                        PLAN_FOCUS.equals(style) ? PLAN_FOCUS : PLAN_TIMELINE)
                 .apply();
     }
 

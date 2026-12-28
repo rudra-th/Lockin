@@ -41,7 +41,7 @@ public class LockinWidgetProvider extends AppWidgetProvider {
         super.onDeleted(ctx, appWidgetIds);
     }
 
-    /** Redraw one widget; the style chooser uses this after a save. */
+    /** Redraw one placed widget without touching the rest. */
     static void updateOne(Context ctx, int id) {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
         update(ctx, AppWidgetManager.getInstance(ctx), id);
@@ -56,6 +56,7 @@ public class LockinWidgetProvider extends AppWidgetProvider {
         views.setTextColor(R.id.widget_big, theme.ink);
         views.setTextColor(R.id.widget_kicker, theme.muted);
         views.setTextColor(R.id.widget_badge, theme.accent);
+        WidgetSurface.tintProgress(views, R.id.widget_bar, theme);
 
         int minutes = snapshot.minutesToday(now);
         int goal = snapshot.goalToday(now);

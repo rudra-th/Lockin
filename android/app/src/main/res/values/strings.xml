@@ -110,32 +110,30 @@
     <string name="widget_screen_most">Mostly %1$s</string>
     <string name="widget_screen_unset">Open Lockin to allow usage</string>
 
-    <string name="widget_config_title">Make it yours</string>
-    <string name="widget_config_lede">Every widget follows your app’s Appearance. Change the look, accent or canvas in Settings.</string>
-    <string name="widget_config_follows">Following Appearance: %1$s · %2$s</string>
-    <string name="widget_look_study">Study</string>
-    <string name="widget_look_warm">Warm</string>
-    <string name="widget_look_nocturne">Nocturne</string>
-    <string name="widget_look_momentum">Momentum</string>
-    <string name="widget_accent_lime">Lime</string>
-    <string name="widget_accent_brass">Brass</string>
-    <string name="widget_accent_violet">Violet</string>
-    <string name="widget_accent_amber">Amber</string>
-    <string name="widget_accent_cyan">Cyan</string>
-    <string name="widget_accent_rose">Rose</string>
-    <string name="widget_config_preview_time">4h 12m</string>
-    <string name="widget_config_preview_name">Focus today</string>
-    <string name="widget_config_preview_meta">next · Deep work at 14:00</string>
-    <string name="widget_config_plan_style">Plan style</string>
-    <string name="widget_config_timeline">Timeline</string>
-    <string name="widget_config_timeline_sub">The whole day, the current block lit</string>
-    <string name="widget_config_focus">Focus</string>
-    <string name="widget_config_focus_sub">The block that matters, large</string>
-    <string name="widget_config_cancel">Cancel</string>
-    <string name="widget_config_apply">Save</string>
-
     <!-- Quick Settings tile -->
     <string name="tile_label">Focus</string>
     <string name="tile_live">Session running</string>
     <string name="tile_empty">Open Lockin</string>
+    <string name="tile_start">Start focus</string>
+    <string name="tile_stop">Stop focus</string>
+    <string name="tile_start_sub">25 min timer</string>
+    <string name="tile_live_remaining">%1$s left</string>
+    <string name="tile_paused">Paused</string>
+
+    <!-- NFC tag writer -->
+    <string name="nfc_title">Write NFC tag</string>
+    <string name="nfc_prompt">Hold your phone near an NFC tag</string>
+    <string name="nfc_hint">Keep the tag still until it’s written.</string>
+    <string name="nfc_writing">Writing…</string>
+    <string name="nfc_cancel">Cancel</string>
+
+    <!-- Live timer notification -->
+    <string name="live_channel_name">Live focus timer</string>
+    <string name="live_channel_desc">Ongoing timer shown while a focus session runs.</string>
+    <string name="live_focusing">Focusing · Lockin</string>
+    <string name="live_focusing_until">Focusing · ends %1$s</string>
+    <string name="live_paused">Paused</string>
+    <string name="live_stop">Stop</string>
+    <string name="live_pause">Pause</string>
+    <string name="live_resume">Resume</string>
 </resources>

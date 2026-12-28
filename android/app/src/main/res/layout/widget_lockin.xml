@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="18dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,7 +17,7 @@
             android:id="@+id/widget_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:letterSpacing="0.14"
+            android:letterSpacing="0.16"
             android:text="@string/widget_title"
             android:textAllCaps="true"
             android:textColor="#99A0AA"
@@ -30,40 +30,45 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="end"
+            android:letterSpacing="0.04"
             android:maxLines="1"
-            android:textColor="#C6F24E"
-            android:textSize="11sp" />
+            android:textColor="#C8F75A"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/widget_big"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="-0.01"
         android:maxLines="1"
         android:text="@string/widget_initial"
         android:textColor="#F4F5F7"
-        android:textSize="26sp" />
+        android:textSize="32sp" />
 
     <ProgressBar
         android:id="@+id/widget_bar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="12dp"
         android:max="100"
         android:progress="0"
         android:progressBackgroundTint="#2A2D36"
-        android:progressTint="#C6F24E" />
+        android:progressDrawable="@drawable/widget_progress"
+        android:progressTint="#C8F75A" />
 
     <TextView
         android:id="@+id/widget_kicker"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:text="@string/widget_open"
         android:textColor="#99A0AA"
-        android:textSize="11sp" />
+        android:textSize="12sp" />
 </LinearLayout>

@@ -20,6 +20,15 @@
         </intent>
     </queries>
 
+    <!-- In-app voice planning (SpeechRecognizer); asked for only when tapped. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Optional NFC tag writing; the app works fine on phones without NFC. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature
+        android:name="android.hardware.nfc"
+        android:required="false" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -72,6 +81,14 @@
             android:label="@string/study_youtube"
             android:theme="@style/AppTheme.Study" />
 
+        <!-- Writes one NDEF text record to the next NFC tag the user taps. -->
+        <activity
+            android:name=".NfcWriteActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/AppTheme.Nfc" />
+
         <!-- The "update ready" notification resolves here so the installer is
              opened from a user tap, not from a background receiver. -->
         <activity
@@ -117,6 +134,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A user-started study session that must stay live while the phone is in use." />
+        </service>
+
+        <!-- Keeps a live focus timer on the lock screen as an ongoing
+             chronometer notification. -->
+        <service
+            android:name=".LiveSessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Focus timer keeps an ongoing chronometer notification while a Lockin focus session runs" />
         </service>
 
         <receiver
@@ -241,18 +269,6 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lockin_timetable_widget_info" />
         </receiver>
-
-        <!-- Per-widget style, started by the launcher on add and reconfigure. -->
-        <activity
-            android:name=".WidgetConfigureActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:label="@string/widget_config_title"
-            android:theme="@style/AppTheme.Widget">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
 
         <!-- Home-screen widget: today's screen time, read live from usage. -->
         <receiver

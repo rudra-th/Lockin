@@ -3,6 +3,8 @@ package com.lockin.app;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.os.Build;
 import android.widget.RemoteViews;
 
 /**
@@ -31,6 +33,19 @@ final class WidgetSurface {
         views.setTextColor(R.id.widget_big, theme.ink);
         views.setTextColor(R.id.widget_kicker, theme.muted);
         views.setTextColor(R.id.widget_badge, theme.accent);
+    }
+
+    /**
+     * Paint a progress bar in the app accent and its track in the surface
+     * hairline. Android 12+ accepts color state lists in RemoteViews; older
+     * phones keep the XML fallback capsule.
+     */
+    static void tintProgress(RemoteViews views, int viewId, WidgetTheme theme) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        views.setColorStateList(viewId, "setProgressTintList",
+                ColorStateList.valueOf(theme.accent));
+        views.setColorStateList(viewId, "setProgressBackgroundTintList",
+                ColorStateList.valueOf(theme.hair));
     }
 
     static void open(Context ctx, RemoteViews views) {

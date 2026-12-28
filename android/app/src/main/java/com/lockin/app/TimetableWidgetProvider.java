@@ -19,11 +19,12 @@ import java.util.Locale;
 /**
  * Today's plan on the home screen.
  *
- * Two shapes, one skeleton: Timeline lists the day with the current block lit;
- * Focus gives the block that matters the stage and keeps the rest to a line.
- * Both are size-aware - a short widget shows two rows, a tall one eight - and
- * both derive everything from the facts the app pushed, so after midnight or
- * at a block boundary the widget is right without Lockin being opened.
+ * Two shapes, one skeleton chosen by size: a roomy widget lists the day with
+ * the current block lit; a shorter one gives the block that matters the stage
+ * and keeps the rest to a line. Both are size-aware - a short widget shows two
+ * rows, a tall one eight - and both derive everything from the facts the app
+ * pushed, so after midnight or at a block boundary the widget is right without
+ * Lockin being opened.
  *
  * It never starts anything and never reads usage.
  */
@@ -58,7 +59,7 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         for (int id : manager.getAppWidgetIds(provider)) update(ctx, manager, id);
     }
 
-    /** Redraw one widget; the style chooser uses this after a save. */
+    /** Redraw one placed widget without touching the rest. */
     static void updateOne(Context ctx, int id) {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
         update(ctx, AppWidgetManager.getInstance(ctx), id);
@@ -122,6 +123,7 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         views.setTextColor(R.id.tt_focus_name, theme.ink);
         views.setTextColor(R.id.tt_focus_meta, theme.muted);
         views.setTextColor(R.id.tt_foot, theme.faint);
+        WidgetSurface.tintProgress(views, R.id.tt_progress, theme);
 
         List<WidgetStore.Block> today = dayBlocks(snapshot.blocks, now, 0);
         List<WidgetStore.Block> upcoming = upcoming(snapshot.blocks, now);
@@ -133,7 +135,9 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         for (int i = 0; i < ROWS; i += 1) views.setViewVisibility(ROW_IDS[i], View.GONE);
         views.setViewVisibility(R.id.tt_foot, View.GONE);
 
-        boolean focusStyle = WidgetStore.PLAN_FOCUS.equals(WidgetStore.planStyleFor(ctx, id));
+        /* A roomy widget can list the whole day; anything shorter gives the
+           block that matters the stage. No per-widget options to choose. */
+        boolean focusStyle = height < 280;
         if (focusStyle) {
             paintFocus(ctx, views, theme, today, upcoming, now, height);
         } else {

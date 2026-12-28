@@ -17,8 +17,9 @@
             android:id="@+id/widget_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:letterSpacing="0.14"
+            android:letterSpacing="0.16"
             android:text="@string/widget_title"
+            android:textAllCaps="true"
             android:textColor="#99A0AA"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -30,9 +31,11 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:gravity="end"
+            android:letterSpacing="0.04"
             android:maxLines="1"
-            android:textColor="#C6F24E"
-            android:textSize="11sp" />
+            android:textColor="#C8F75A"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
@@ -41,6 +44,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="-0.01"
         android:maxLines="1"
         android:text="@string/widget_preview"
         android:textColor="#F4F5F7"
