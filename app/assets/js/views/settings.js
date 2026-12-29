@@ -663,11 +663,8 @@ function nativeCard(opts = {}) {
 
   const widgets = [
     { kind: 'today', label: 'Today' },
-    { kind: 'screen', label: 'Screen time' },
-    { kind: 'exam', label: 'Exam countdown' },
-    { kind: 'next', label: 'Next block' },
-    { kind: 'week', label: 'This week' },
     { kind: 'timetable', label: 'Plan' },
+    { kind: 'week', label: 'Week' },
   ];
   const widgetBtn = el('button', {
     class: 'btn btn-subtle btn-sm',
@@ -863,7 +860,7 @@ function lookCard(opts = {}) {
     el('div', { class: 'appear-preview' },
       el('p', { class: 'accent-label' }, 'Accent'),
       accentRow,
-      el('p', { class: 'accent-note' }, 'Six accents. Every widget on your home screen follows this look and accent.'),
+      el('p', { class: 'accent-note' }, 'Six accents. On Android 12+ widgets take your wallpaper?s Material You colors; older phones follow this look and accent.'),
       setrow('Canvas', null, seg),
     ),
   );

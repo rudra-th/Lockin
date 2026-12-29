@@ -1,23 +1,16 @@
 {
   "name": "Lockin",
-  "version": "4.0.0",
-  "title": "The full-circle release: see your rhythm, close the day, share the plan",
+  "version": "4.0.1",
+  "title": "Three widgets, Material You",
   "notes": [
-    "A shorter plan setup. The walkthrough's plan step now asks only which days you study, when you start, how long for, and whether to connect AI — no sleep, wake-up or minimum questions. Connecting AI happens in the same step, with provider, key, model and endpoint fields shown only when chosen.",
-    "Voice planning inside Lockin. Talking to Plan with AI opens a matching in-app voice sheet with a live transcript, a level indicator, Stop and Cancel, instead of the system speech dialog. Android asks for microphone permission only when Speak is tapped; voice input stays Android-only.",
-    "No double-booking. The block editor refuses overlaps on every day a block runs — including across midnight — and names the block in the way. Plan cards and blocks are more solid and readable, and a finished plan never puts two things at one time.",
-    "Golden hours. Progress draws a 24-hour heatmap of when you actually focus, names your sharpest hour and ranks the top three, so you can plan hard work where your attention already lands.",
-    "Plan vs reality. A seven-day card compares what you painted on the plan with the minutes you really focused; 80% of a planned day counts as kept, and days with no plan are shown honestly as extra.",
-    "Month wrapped. A monthly recap card plus a designed 4:5 share image, drawn on device and never uploaded, with total focus, days on target, active days, sharpest hour, top finished task and month-over-month change.",
-    "End-of-day debrief. Home offers a short close-out after a focused day: how it felt, one line worth remembering, and a one-tap replan of tomorrow. Debriefs stay on this device and are kept for 90 days.",
-    "Shareable plan links and calendar files. Save or share the plan sheet now copies a compact link that opens in Lockin for review before importing, and exports any day or week as a standard .ics calendar file.",
-    "Plain JSON export. Settings can save a readable JSON copy of your profile, plan, tasks, sessions and debriefs alongside the full backup.",
-    "NFC tags in the app. NFC-capable Android phones can write a tag from Settings with a plan link, focus room or any text; tap it to open Lockin."
+    "Three home-screen widgets. Today, Plan and Week replace the six-widget family; the standalone Exam, Next block and Screen time widgets are gone, along with their home-screen configure sheet and the Phone widget card. Pinning lives in You ? Android ? Home screen.",
+    "Material You colors. On Android 12+ every widget takes the wallpaper's dynamic palette for its surface, ink, accent, progress and block hues; older phones follow the app's look and accent.",
+    "Android 12+ corners. Widget backgrounds, the Plan widget's current-block panel and progress capsules use the system widget radius (system_app_widget_background_radius and inner radius), matching the launcher's own shape."
   ],
-  "builtAt": "2026-12-29T20:02:59.801Z",
+  "builtAt": "2026-12-29T20:25:32.153Z",
   "apk": "/Lockin/downloads/lockin.apk",
   "zip": "/Lockin/downloads/lockin-extension.zip",
-  "apkBytes": 3104710,
-  "apkSha256": "9e42cadb242abbe2104b7ed76037335467a71105c7c414a2083aae2574e96581",
-  "zipBytes": 299717
+  "apkBytes": 3089874,
+  "apkSha256": "5b1309eedc758b9a07df69292640d5679b058c7a1dc8799a7d686969e0381821",
+  "zipBytes": 299718
 }
