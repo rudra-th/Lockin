@@ -5,14 +5,13 @@
 
 import { Store } from '../store.js';
 import { Router } from '../router.js';
-import { el, fmtMin, parseKey, clockLabel, todayKey } from '../util.js';
+import { el, fmtMin, parseKey, clockLabel } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint } from '../ui.js';
 import {
   isNative, blockingStatus, saveBlocking, listLaunchableApps,
   saveAppLimits, openAccessibilitySettings, strictStatus, saveStrictPackages,
   nativeStatus, queryUsageToday, queryUsageDaily, openUsageAccessSettings,
-  requestWidgetPin, screenWidgets, appIcons,
 } from '../native.js';
 import { isTrial, trialScreenTime } from '../trial.js';
 import { brandIcon } from '../app-icons.js';
@@ -181,7 +180,6 @@ const SECTIONS = [
   { id: 'blocking', label: 'App blocking', icon: 'lock' },
   { id: 'limits', label: 'Daily limits', icon: 'target' },
   { id: 'kiosk', label: 'Kiosk', icon: 'shield' },
-  { id: 'widget', label: 'Screen time widget', icon: 'grid' },
 ];
 
 function menuRow(meta) {
@@ -221,7 +219,6 @@ function sectionScreen(meta) {
     blocking: [blockingCard(bare), distractionCard()],
     limits: [limitsCard(bare)],
     kiosk: [strictCard(bare)],
-    widget: [widgetCard(bare)],
   }[meta.id] || [];
 
   paints = cards.map((card) => card.paint).filter(Boolean);
@@ -1207,147 +1204,6 @@ function strictCard(opts = {}) {
     setup);
 
   return { node, paint };
-}
-
-/* ---------- screen time widget ---------- */
-
-function widgetCard(opts = {}) {
-  const seed = (Store.state.screenTime || []).find((item) => item.day === todayKey());
-  let total = Math.max(0, Number(seed?.mins) || 0) * 60000;
-  let apps = (seed?.apps || []).map((app) => ({
-    package: app.package,
-    label: app.label,
-    ms: Math.max(0, Number(app.mins) || 0) * 60000,
-  }));
-  let placed = [];
-  let icons = {};
-  let loading = isNative;
-  let busy = false;
-
-  const preview = el('div', { class: 'widget-preview', 'aria-hidden': 'true' });
-  const placedWrap = el('div', { class: 'wp-placed' });
-
-  const add = el('button', {
-    class: 'btn btn-primary btn-block', type: 'button',
-  }, svg('grid', 16), 'Add to home screen');
-
-  add.onclick = async () => {
-    add.disabled = true;
-    const res = await requestWidgetPin('screen');
-    add.disabled = false;
-    hint(res.requested
-      ? 'Place it on your home screen. It follows Appearance.'
-      : 'Long-press the home screen, then Widgets → Lockin');
-    if (res.requested) setTimeout(load, 1400);
-  };
-
-  function iconNode(app) {
-    const label = String(app.label || app.package || 'App');
-    const url = (app.package ? icons[app.package] : '') || brandIcon(app.package, label);
-    if (url) {
-      return el('span', { class: 'wp-icon' },
-        el('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }));
-    }
-    return el('span', {
-      class: 'wp-icon is-letter', style: `--h:${appHue(label)}`,
-    }, label.charAt(0).toUpperCase());
-  }
-
-  /* A two-row preview, not the compact one: it shows what growing the widget
-     buys, which is the point of a resizable surface. */
-  function paintPreview() {
-    const top = apps.slice(0, 2);
-    preview.replaceChildren(
-      el('div', { class: 'wp-head' },
-        el('span', {}, 'Screen time'),
-        el('span', {}, 'today')),
-      el('b', {}, total ? fmtDur(total) : '0m'),
-      el('span', { class: 'wp-kicker' },
-        top.length
-          ? `${apps.length} app${apps.length === 1 ? '' : 's'} today`
-          : 'Today on your home screen'),
-      top.length
-        ? el('div', { class: 'wp-rows' }, top.map((app) => el('div', { class: 'wp-row' },
-          iconNode(app),
-          el('span', { class: 'wp-name' }, app.label || app.package),
-          el('span', { class: 'wp-time' }, fmtDur(app.ms)))))
-        : '',
-    );
-  }
-
-  function paintPlaced() {
-    placedWrap.replaceChildren();
-
-    if (!isNative) return;
-    if (loading) {
-      placedWrap.append(el('p', { class: 'tiny wp-empty' }, 'Reading your home screen…'));
-      return;
-    }
-    if (!placed.length) {
-      placedWrap.append(el('p', { class: 'tiny wp-empty' },
-        'No screen-time widget is placed yet. Add one, and it follows your Appearance.'));
-      return;
-    }
-
-    placedWrap.append(
-      el('div', { class: 'most-head' },
-        el('b', {}, 'On your home screen'),
-        el('span', {}, `${placed.length} placed`)),
-      ...placed.map((widget, i) => {
-        const tall = widget.minHeight >= 230;
-        const two = widget.minHeight >= 170;
-        return el('div', { class: 'wp-placed-row' },
-          el('div', { class: 'wp-placed-meta' },
-            el('b', {}, `Widget ${widget.index || i + 1}`),
-            el('span', {}, tall
-              ? 'Tall · apps and times'
-              : two ? 'Two app rows' : 'Compact')));
-      }),
-    );
-  }
-
-  async function load() {
-    if (!isNative || busy) return;
-    busy = true;
-    try {
-      const [live, widgets] = await Promise.all([
-        queryUsageToday(), screenWidgets(),
-      ]);
-      if (live.length) {
-        apps = live;
-        total = live.reduce((sum, app) => sum + (Number(app.ms) || 0), 0);
-      }
-      placed = widgets;
-
-      const packages = apps.slice(0, 2).map((app) => app.package).filter(Boolean);
-      if (packages.length) {
-        const found = await appIcons(packages);
-        icons = { ...icons, ...found };
-      }
-    } finally {
-      loading = false;
-      busy = false;
-      paintPreview();
-      paintPlaced();
-    }
-  }
-
-  paintPreview();
-  paintPlaced();
-  if (isNative) setTimeout(load, 0);
-
-  return {
-    node: el('div', { class: 'card ctl-widget' },
-      opts.head !== false ? el('h2', {}, 'Screen time widget') : null,
-      el('p', { class: 'tiny', style: 'margin:0 0 14px' },
-        'Today’s minutes, then the apps behind them as you make it taller. Every widget follows your Appearance.'),
-      preview,
-      add,
-      placedWrap,
-      el('p', { class: 'tiny', style: 'margin:12px 0 0' },
-        'Read on this phone. Nothing is uploaded.')),
-    paint: load,
-  };
 }
 
 /* ---------- web fallback ---------- */

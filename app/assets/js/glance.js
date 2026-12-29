@@ -22,7 +22,6 @@ function snapshot() {
   const now = new Date();
   const session = Store.state?.session;
   const live = Boolean(session && ['running', 'break', 'paused'].includes(session.phase));
-  const day = dateKey(now);
 
   return {
     ...glanceFacts({
@@ -36,12 +35,6 @@ function snapshot() {
       session: live,
       until: live ? Number(session.plannedEnd) || 0 : 0,
     }),
-    /* The screen-time widget reads usage live natively; this is the fallback
-       for a phone that has not granted usage access, and the first paint. */
-    screen: {
-      day,
-      minutes: Number((Store.state.screenTime || []).find((row) => row.day === day)?.mins) || 0,
-    },
     /* Widgets follow Settings → Appearance; resolved here so a sync carries it. */
     appearance: (() => {
       const { look, accent, dim } = resolveAppearance(

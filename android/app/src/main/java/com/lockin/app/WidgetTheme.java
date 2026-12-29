@@ -1,11 +1,13 @@
 package com.lockin.app;
 
 /**
- * Resolves the home-screen palette from the app's Appearance: look, accent
- * and canvas. Widgets no longer carry a theme of their own; every placed
- * widget reads the same resolved palette so the home screen matches the app.
+ * Resolves the home-screen palette. On Android 12+ widgets wear the system's
+ * wallpaper-derived Material You tones (resolved from the dynamic system
+ * colours in WidgetStore); on older phones they fall back to the app's
+ * Appearance: look, accent and canvas. Every placed widget reads the same
+ * palette, so the home screen speaks in one voice.
  *
- * Pure value rules: no Context, so the resolution can be unit-tested.
+ * The value rules are pure: no Context, so the resolution can be unit-tested.
  */
 final class WidgetTheme {
 
@@ -37,10 +39,14 @@ final class WidgetTheme {
     final int hair;
     final int accent;
     final int accentInk;
+    final int sleep;
+    final int rest;
+    final int other;
 
     private WidgetTheme(String look, String accentName, boolean dim,
                         int background, int ink, int muted, int faint,
-                        int hair, int accent, int accentInk) {
+                        int hair, int accent, int accentInk,
+                        int sleep, int rest, int other) {
         this.look = look;
         this.accentName = accentName;
         this.dim = dim;
@@ -52,6 +58,9 @@ final class WidgetTheme {
         this.hair = hair;
         this.accent = accent;
         this.accentInk = accentInk;
+        this.sleep = sleep;
+        this.rest = rest;
+        this.other = other;
     }
 
     static String normalizeLook(String raw) {
@@ -151,15 +160,28 @@ final class WidgetTheme {
         }
 
         return new WidgetTheme(look, accentName, dim, background, ink, muted,
-                faint, hair, accent, accentInk);
+                faint, hair, accent, accentInk,
+                0xFF7C8AB8, 0xFF4FA07E, 0xFF5A606C);
     }
 
-    /** Block kinds keep a readable hue on every dark surface. */
+    /**
+     * A Material You palette built from the phone's dynamic system colours.
+     * The background drawable resolves to its v31 variant (dynamic neutral
+     * gradient, system widget radius) on Android 12+, so the same resource id
+     * carries the wallpaper-derived surface.
+     */
+    static WidgetTheme materialYou(int accent, int accentInk, int sleep, int rest,
+                                    int ink, int muted, int faint, int hair, int other) {
+        return new WidgetTheme("material", "you", false, R.drawable.widget_bg,
+                ink, muted, faint, hair, accent, accentInk, sleep, rest, other);
+    }
+
+    /** Block kinds keep a readable hue on every surface. */
     int kindColor(String kind) {
-        if (kind == null) return 0xFF5A606C;
+        if (kind == null) return other;
         if ("study".equals(kind)) return accent;
-        if ("sleep".equals(kind)) return 0xFF7C8AB8;
-        if ("rest".equals(kind)) return 0xFF4FA07E;
-        return 0xFF5A606C;
+        if ("sleep".equals(kind)) return sleep;
+        if ("rest".equals(kind)) return rest;
+        return other;
     }
 }

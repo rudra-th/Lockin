@@ -60,26 +60,23 @@ A 1:1 focus card rendered at 2× on the device — the day's minutes, the target
 - **App blocking** is optional and opt-in: a user-enabled accessibility service sees only which app came to the foreground, then covers the chosen ones during plan blocks and focus sessions with a full-screen overlay, the block name and one way out. It never reads screen content and fails open when it is off.
 - **Per-app daily limits** use the same foreground signal to count minutes. Lockin, your launcher, Settings and the dialer are never blocked.
 - **A kiosk Room** can hold the phone to Lockin and an allowlist during a session. With device-owner rights it is a real kiosk; without them Lockin uses screen pinning and says **Limited kiosk**. A deadline always releases it.
-- **Screen time** lives in Phone, beside blocking, limits, the kiosk and the widgets.
+- **Screen time** lives in Phone, beside blocking, limits and the kiosk.
 - **NFC tags** can start a session or open a screen: write `rudra-th.github.io/Lockin/actions/focus` (or `/stopwatch`, `/pomodoro`, `/open`) with any NFC app. The tag holds an https link, so a phone without Lockin still gets a page with the download.
 - **Exact plan alarms** fire closed, locked, or after a reboot.
 
-### Six widgets, three themes
+### Three widgets, Material You
 
 All read-only, none asks for a permission, and none can start a session on its own.
 
 | Widget | What it shows |
 |---|---|
-| **Today** | today's focused minutes against the daily target |
-| **Exam** | days left until the exam date in the app |
-| **Next block** | the next planned block and its start time |
-| **This week** | seven days plus how many hit target |
-| **Screen time** | today's phone time and the busiest app |
+| **Today** | today's focused minutes over the daily target, with the next block |
 | **Plan** | today's timetable, the current block lit, and what comes next |
+| **Week** | seven days of focus time and how many hit target |
 
-Every placed widget picks its own palette — **Midnight** (white ink on dark), **Lime** (Lockin green on a warmed dark) or **Paper** (dark ink on warm paper). The picker opens when a widget is added and again from the launcher's **Reconfigure**, so two widgets on one home screen can speak in different voices. Existing widgets keep the look they had.
+On Android 12+ every widget wears the wallpaper's Material You palette and the launcher's own widget corner radius; on older phones they follow the app's Appearance (look, accent and canvas). There is nothing to configure on the home screen.
 
-The **Plan** widget comes in two styles: **Timeline** lists the day with the current block lit, and **Focus** gives the current block the stage with the neighbouring blocks underneath. Rows follow the cell's height — two in a short widget, up to eight in a tall one — and the widget refreshes each minute while a block is running. A **Quick Settings tile** opens Focus setup.
+The **Plan** widget adapts to its height: a tall cell lists the day with the current block lit, while a shorter one gives the block that matters the stage with the neighbouring blocks underneath. Rows follow the cell's height ? two in a short widget, up to eight in a tall one ? and the widget refreshes at block boundaries and each minute while a block is running. A **Quick Settings tile** opens Focus setup.
 
 ### Browser extension
 
@@ -106,7 +103,7 @@ One quiet daily notification (20:00 by default, adjustable) says how much is lef
 |---|---|---|
 | **Web app** | The whole study clock: tasks, Focus sessions, daily targets, Progress, the focus and week cards, and Phone's web explanation. Installable, offline. | `app/` → **[rudra-th.github.io/Lockin](https://rudra-th.github.io/Lockin/app/)** |
 | **Browser extension** | Blocking, per-site manual blocks, Quiet filters, daily limits and the same session from the side panel. No tasks, no streaks. | `extension/` → `npm run pack:extension` |
-| **Android app** | The same UI in a Capacitor shell: plan alarms (beta), exact alarms, lock-screen alerts, Start/Skip actions, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, six widgets, a Quick Settings tile, `lockin://` action links and optional Google sign-in. | `android/` → `npm run android:build` |
+| **Android app** | The same UI in a Capacitor shell: plan alarms (beta), exact alarms, lock-screen alerts, Start/Skip actions, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, three Material You widgets, a Quick Settings tile, `lockin://` action links and optional Google sign-in. | `android/` → `npm run android:build` |
 
 The web app owns focus aggregation and the canonical day. The extension is a peer in the same space: it holds the policy, counts the active Chrome tab, and can start and end the same session. Quiet hides selectors with CSS only, so the browser never reads a page.
 
@@ -219,10 +216,11 @@ app/                      the web app — the Capacitor webDir
 extension/                Chrome MV3: the browser half of the same space
 android/                  Capacitor 8 shell
   app/src/main/java/com/lockin/app/
-    WidgetTheme.java      Midnight / Lime / Paper palettes
-    WidgetStore.java      per-widget theme and Plan style
-    WidgetConfigureActivity.java  the shared configure sheet
-    TimetableWidgetProvider.java  the Plan widget's Timeline and Focus
+    WidgetTheme.java      Material You tones and app-palette fallback
+    WidgetStore.java      device-local snapshot and appearance
+    LockinWidgetProvider.java  Today widget (focus, target, next block)
+    TimetableWidgetProvider.java  Plan widget (timeline and focus)
+    WeekWidgetProvider.java   Week widget (seven days and days on target)
     AlarmScheduler.java   wall-clock plan alarms
     AlarmReceiver.java    the notification and lock-screen alert
   app/src/main/res/xml/   widget size, preview and update metadata

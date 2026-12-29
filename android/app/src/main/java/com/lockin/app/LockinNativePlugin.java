@@ -615,9 +615,6 @@ public class LockinNativePlugin extends Plugin {
             snapshot.minutes = Math.max(0, Math.min(1440, input.optInt("minutes", 0)));
             snapshot.goal = Math.max(1, Math.min(1440, input.optInt("goal", 120)));
             snapshot.streak = Math.max(0, input.optInt("streak", 0));
-            snapshot.examDate = input.optString("examDate", "");
-            snapshot.examName = input.optString("examName", "");
-            snapshot.examWhen = input.optString("examWhen", "");
             snapshot.session = input.optBoolean("session", false);
             snapshot.until = Math.max(0L, input.optLong("until", 0L));
 
@@ -656,26 +653,11 @@ public class LockinNativePlugin extends Plugin {
                 }
             }
 
-            /* Legacy answers, still stored for one release. */
+            /* Legacy answer, still stored for one release. */
             snapshot.next = input.optString("next", "");
-            snapshot.nextName = input.optString("nextName", "");
-            snapshot.nextStart = input.optString("nextStart", "");
-            snapshot.nextEnd = input.optString("nextEnd", "");
-            snapshot.examDays = Math.max(-1, input.optInt("examDays", -1));
-            snapshot.weekMinutes = Math.max(0, Math.min(10080, input.optInt("weekMinutes", 0)));
-            snapshot.weekMetDays = Math.max(0, Math.min(7, input.optInt("weekMetDays", 0)));
-
-            /* The screen-time widget reads usage live; this is the fallback
-               for a phone that has not granted usage access yet. */
-            JSONObject screen = input.optJSONObject("screen");
-            if (screen != null) {
-                snapshot.screenDay = screen.optString("day", "");
-                snapshot.screenMinutes = Math.max(0,
-                        Math.min(1440, screen.optInt("minutes", 0)));
-            }
 
             /* Appearance rides in the same snapshot so one push also carries
-               look, accent and canvas to every home-screen widget. */
+               look, accent and canvas for phones before Android 12. */
             JSONObject appearance = input.optJSONObject("appearance");
             if (appearance != null) applyAppearance(appearance);
         }
@@ -689,7 +671,8 @@ public class LockinNativePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Store a partial or full appearance; missing fields keep their value. */
+    /** Store a partial or full appearance; missing fields keep their value.
+     *  Used on phones before Android 12; Material You handles 12+. */
     private void applyAppearance(JSONObject appearance) {
         if (appearance == null) return;
         String currentLook = WidgetStore.appearanceLook(getContext());
@@ -749,81 +732,15 @@ public class LockinNativePlugin extends Plugin {
         }
         String kind = call.getString("kind", "today");
         Class<?> providerClass;
-        if ("exam".equals(kind)) {
-            providerClass = ExamWidgetProvider.class;
-        } else if ("next".equals(kind)) {
-            providerClass = NextWidgetProvider.class;
-        } else if ("week".equals(kind)) {
+        if ("week".equals(kind)) {
             providerClass = WeekWidgetProvider.class;
-        } else if ("screen".equals(kind)) {
-            providerClass = ScreenTimeWidgetProvider.class;
-        } else if ("timetable".equals(kind)) {
+        } else if ("timetable".equals(kind) || "plan".equals(kind)) {
             providerClass = TimetableWidgetProvider.class;
         } else {
             providerClass = LockinWidgetProvider.class;
         }
         ComponentName provider = new ComponentName(getContext(), providerClass);
         result.put("requested", manager.requestPinAppWidget(provider, null, null));
-        call.resolve(result);
-    }
-
-    /**
-     * The screen-time widgets actually on this home screen, with their sizes.
-     * Every widget follows the app's global Appearance.
-     */
-    @PluginMethod
-    public void screenWidgets(PluginCall call) {
-        AppWidgetManager manager = AppWidgetManager.getInstance(getContext());
-        ComponentName provider = new ComponentName(getContext(), ScreenTimeWidgetProvider.class);
-
-        JSArray rows = new JSArray();
-        int index = 0;
-        for (int id : manager.getAppWidgetIds(provider)) {
-            Bundle options = manager.getAppWidgetOptions(id);
-            int minHeight = options == null
-                    ? 110
-                    : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
-            int minWidth = options == null
-                    ? 180
-                    : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180);
-
-            JSObject row = new JSObject();
-            row.put("id", id);
-            row.put("index", ++index);
-            row.put("minHeight", minHeight);
-            row.put("minWidth", minWidth);
-            rows.put(row);
-        }
-
-        JSObject result = new JSObject();
-        result.put("widgets", rows);
-        result.put("appearance", appearanceResult());
-        call.resolve(result);
-    }
-
-    /**
-     * Legacy bridge kept for older web bundles: a per-widget theme choice now
-     * means the app-wide Appearance, so every widget follows it.
-     */
-    @PluginMethod
-    public void setScreenWidgetTheme(PluginCall call) {
-        int id = call.getInt("id", AppWidgetManager.INVALID_APPWIDGET_ID);
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            call.reject("No widget");
-            return;
-        }
-        String theme = call.getString("theme", WidgetTheme.LEGACY_MIDNIGHT);
-        String look = WidgetTheme.LEGACY_PAPER.equals(theme)
-                ? WidgetTheme.LOOK_WARM : WidgetTheme.LOOK_STUDY;
-        WidgetStore.setAppearance(getContext(), look, WidgetTheme.ACCENT_LIME, false);
-        LockinWidgetProvider.refreshAll(getContext());
-
-        JSObject result = new JSObject();
-        result.put("id", id);
-        result.put("theme", WidgetTheme.LEGACY_PAPER.equals(theme)
-                ? WidgetTheme.LEGACY_PAPER
-                : WidgetTheme.LEGACY_MIDNIGHT);
-        result.put("appearance", appearanceResult());
         call.resolve(result);
     }
 

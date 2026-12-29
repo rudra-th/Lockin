@@ -52,7 +52,7 @@ final class WidgetSurface {
         open(ctx, views, "");
     }
 
-    /** Open Lockin on a given in-app route, e.g. "/screen-time". */
+    /** Open Lockin on a given in-app route, e.g. "/schedule". */
     static void open(Context ctx, RemoteViews views, String route) {
         Intent open = new Intent(ctx, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

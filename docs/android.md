@@ -8,7 +8,7 @@ shell adds the capabilities a browser cannot have.
 > covers plan alarms (a beta feature, off by default), full-screen alarm screens
 > with Start/Skip, notification permission, usage access, per-app screen time,
 > optional app blocking through a user-enabled accessibility service, per-app
-> daily limits, an optional device-owner kiosk, a home-screen widget and a Quick
+> daily limits, an optional device-owner kiosk, home-screen widgets and a Quick
 > Settings tile, and optional Google sign-in for cloud sync. Device testing is
 > the remaining gate before sharing a release APK.
 > Lockin distributes directly — no Play Store. The UI still states the web limit
@@ -61,13 +61,16 @@ android/
       LockinDeviceAdminReceiver.java   optional device owner for the kiosk
       BootReceiver.java          re-seeds alarms after reboot
       AlarmScheduler.java        shared scheduling/cancel helpers
-      WidgetStore.java           device-local snapshot the widget renders
-      LockinWidgetProvider.java  home-screen widget
+      WidgetStore.java           device-local snapshot the widgets render
+      WidgetTheme.java           Material You tones / app-palette fallback
+      LockinWidgetProvider.java  Today widget
+      TimetableWidgetProvider.java  Plan widget
+      WeekWidgetProvider.java    Week widget
       FocusTileService.java      Quick Settings tile
     res/xml/accessibility_service_config.xml
     res/xml/device_admin.xml
-    res/xml/lockin_widget_info.xml  widget size, preview, update period
-    res/layout/widget_lockin.xml    the widget's card
+    res/xml/lockin_*_widget_info.xml  widget size, preview, update period
+    res/layout/widget_*.xml         widget cards
     res/                         icons, splash, strings, overlay layout
   variables.gradle               SDK levels and AndroidX versions
   capacitor.settings.gradle
@@ -266,25 +269,31 @@ screen content, which Lockin refuses to do. The extension blocks the `/shorts`
 and `/reels` URLs themselves; the Android preset blocks the whole app during
 focus and says so.
 
-### Home screen: widget and Quick Settings tile
+### Home screen: widgets and Quick Settings tile
 
 Both surfaces live outside the WebView, so they cannot read the store. The web
 app stays authoritative and pushes a small snapshot; native only renders it.
 
 - **One snapshot, device-local.** `glance.js` listens for `lockin:changed`,
-  composes `{ minutes, goal, streak, next, session, until }`, and calls
+  composes today's facts (minutes, target, streak, seven days of rows, two
+  weeks of block instants, session state) plus the app's appearance, and calls
   `LockinNative.syncWidget` when the signature changes. The plugin writes it to
   the `lockin_widget` `SharedPreferences` and redraws every placed widget and
   the tile. Nothing here is synced or uploaded.
-- **The widget.** `LockinWidgetProvider` draws today's minutes over the target,
-  a progress bar, the streak (or **Target met**) and what comes next. Tapping it
-  opens Lockin. `You → Android → Home screen → Pin widget` calls
+- **Three widgets.** `LockinWidgetProvider` draws **Today** (minutes over the
+  target, progress, streak and next block); `TimetableWidgetProvider` draws
+  **Plan** (timeline or focus by height, refreshed at block boundaries and each
+  minute during a block); `WeekWidgetProvider` draws **Week** (seven-day total
+  and days on target). All open Lockin on tap. On Android 12+ they wear the
+  wallpaper's Material You palette and the system widget radius
+  (`system_app_widget_background_radius`); on older phones they follow the
+  app's Appearance. `You ? Android ? Home screen ? Pin widget` calls
   `requestPinAppWidget` where the launcher supports pinning; otherwise the row
-  says how to add it from the launcher's widget picker. It reads no usage stats
-  and starts nothing.
+  says how to add one from the launcher's widget picker. They read no usage
+  stats and start nothing.
 - **The tile.** `FocusTileService` is a **Focus** tile whose only action opens
   the Focus setup screen (`openRoute=/focus`). It never starts a session on its
-  own — the hold on the ring is the consent. It reads active while a session is
+  own ? the hold on the ring is the consent. It reads active while a session is
   live and shows today's minutes as its subtitle.
 - **Stale-safe.** `updatePeriodMillis` is a half-hour fallback; the real redraw
   is each app write. A session whose `until` deadline has passed is not shown as

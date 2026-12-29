@@ -2,6 +2,7 @@ package com.lockin.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -15,8 +16,8 @@ import java.util.List;
  * outside the WebView, so they cannot read the store; this is the facts they
  * need to draw the truth themselves.
  *
- * Facts, not answers: the day the numbers describe, the exam date, per-weekday
- * targets, seven days of rows and the next two weeks of block instants. Every
+ * Facts, not answers: the day the numbers describe, per-weekday targets, seven
+ * days of rows and the next two weeks of block instants. Every
  * getter below resolves against `System.currentTimeMillis()`, so a phone that
  * sat closed through midnight still shows today, not yesterday.
  *
@@ -62,8 +63,24 @@ final class WidgetStore {
                 .apply();
     }
 
-    /** The resolved palette for every widget; legacy keys only feed migration. */
+    /**
+     * The palette every widget paints with. Android 12+ wears the system's
+     * wallpaper-derived Material You tones; older phones follow the app's
+     * Appearance, with legacy per-widget keys only feeding migration.
+     */
     static WidgetTheme appearanceFor(Context ctx, int appWidgetId) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return WidgetTheme.materialYou(
+                    ctx.getColor(android.R.color.system_accent1_200),
+                    ctx.getColor(android.R.color.system_accent1_900),
+                    ctx.getColor(android.R.color.system_accent2_200),
+                    ctx.getColor(android.R.color.system_accent3_200),
+                    ctx.getColor(android.R.color.system_neutral1_100),
+                    ctx.getColor(android.R.color.system_neutral2_200),
+                    ctx.getColor(android.R.color.system_neutral2_300),
+                    ctx.getColor(android.R.color.system_neutral2_700),
+                    ctx.getColor(android.R.color.system_neutral2_500));
+        }
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (prefs.contains(APPEARANCE_LOOK)
                 || prefs.contains(APPEARANCE_ACCENT)
@@ -122,27 +139,14 @@ final class WidgetStore {
         int goal = 120;
         int streak;
         int[] goalWeek = new int[7];
-        String examDate = "";
-        String examName = "";
-        String examWhen = "";
         List<Row> days7 = new ArrayList<>();
         List<Block> blocks = new ArrayList<>();
         boolean session;
         long until;
         long updatedAt;
 
-        /* screen time: the pushed fallback for the screen-time widget */
-        String screenDay = "";
-        int screenMinutes;
-
-        /* legacy answer-shaped fields, kept so an older APK still draws */
+        /* legacy answer-shaped field, kept so an older APK still draws */
         String next = "";
-        String nextName = "";
-        String nextStart = "";
-        String nextEnd = "";
-        int examDays = -1;
-        int weekMinutes;
-        int weekMetDays;
 
         /* ---------- resolved at draw time ---------- */
 
@@ -213,16 +217,6 @@ final class WidgetStore {
             return met;
         }
 
-        /** Days until the exam, or -1 when none is set. Recomputed every draw. */
-        int examDaysLeft(long now) {
-            return GlanceMath.daysUntil(examDate, now);
-        }
-
-        /** The pushed screen-time fallback, only when it describes today. */
-        int screenMinutesToday(long now) {
-            return GlanceMath.isToday(screenDay, now) ? screenMinutes : 0;
-        }
-
         /** The first block that has not started yet — honest null when the lookahead ran out. */
         Block nextBlock(long now) {
             for (Block block : blocks) {
@@ -251,23 +245,12 @@ final class WidgetStore {
                 .putInt("goal", snapshot.goal)
                 .putInt("streak", snapshot.streak)
                 .putString("goalWeek", intArray(snapshot.goalWeek).toString())
-                .putString("examDate", snapshot.examDate)
-                .putString("examName", snapshot.examName == null ? "" : snapshot.examName)
-                .putString("examWhen", snapshot.examWhen == null ? "" : snapshot.examWhen)
                 .putString("days7", rowsJson(snapshot.days7).toString())
                 .putString("blocks", blocksJson(snapshot.blocks).toString())
                 .putBoolean("session", snapshot.session)
                 .putLong("until", snapshot.until)
                 .putLong("updatedAt", snapshot.updatedAt)
-                .putString("screenDay", snapshot.screenDay)
-                .putInt("screenMinutes", snapshot.screenMinutes)
                 .putString("next", snapshot.next == null ? "" : snapshot.next)
-                .putString("nextName", snapshot.nextName == null ? "" : snapshot.nextName)
-                .putString("nextStart", snapshot.nextStart == null ? "" : snapshot.nextStart)
-                .putString("nextEnd", snapshot.nextEnd == null ? "" : snapshot.nextEnd)
-                .putInt("legacyExamDays", snapshot.examDays)
-                .putInt("legacyWeekMinutes", snapshot.weekMinutes)
-                .putInt("legacyWeekMetDays", snapshot.weekMetDays)
                 .apply();
     }
 
@@ -279,24 +262,12 @@ final class WidgetStore {
         snapshot.goal = Math.max(1, prefs.getInt("goal", 120));
         snapshot.streak = Math.max(0, prefs.getInt("streak", 0));
         snapshot.goalWeek = readIntArray(prefs.getString("goalWeek", ""), snapshot.goal);
-        snapshot.examDate = prefs.getString("examDate", "");
-        snapshot.examName = prefs.getString("examName", "");
-        snapshot.examWhen = prefs.getString("examWhen", "");
         snapshot.days7 = readRows(prefs.getString("days7", ""));
         snapshot.blocks = readBlocks(prefs.getString("blocks", ""));
         snapshot.session = prefs.getBoolean("session", false);
         snapshot.until = prefs.getLong("until", 0L);
         snapshot.updatedAt = prefs.getLong("updatedAt", 0L);
-        snapshot.screenDay = prefs.getString("screenDay", "");
-        snapshot.screenMinutes = Math.max(0, prefs.getInt("screenMinutes", 0));
-
         snapshot.next = prefs.getString("next", "");
-        snapshot.nextName = prefs.getString("nextName", "");
-        snapshot.nextStart = prefs.getString("nextStart", "");
-        snapshot.nextEnd = prefs.getString("nextEnd", "");
-        snapshot.examDays = prefs.getInt("legacyExamDays", -1);
-        snapshot.weekMinutes = Math.max(0, prefs.getInt("legacyWeekMinutes", 0));
-        snapshot.weekMetDays = Math.max(0, Math.min(7, prefs.getInt("legacyWeekMetDays", 0)));
 
         /* A 1.19.x snapshot has answers but no facts. Keep the day it describes
            so today's numbers still resolve until the app is opened once. */

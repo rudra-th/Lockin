@@ -62,21 +62,6 @@
     <string name="widget_preview">&#8212;</string>
     <string name="widget_now">Now</string>
 
-    <string name="widget_exam_name">Lockin exam</string>
-    <string name="widget_exam_desc">Days left until your exam.</string>
-    <string name="widget_exam_title">Exam</string>
-    <string name="widget_exam_unset">Set your exam in Lockin</string>
-    <string name="widget_exam_days">days left</string>
-    <string name="widget_exam_today">today</string>
-    <string name="widget_exam_tomorrow">tomorrow</string>
-    <string name="widget_exam_passed">passed</string>
-
-    <string name="widget_next_name">Lockin next</string>
-    <string name="widget_next_desc">The next block on your schedule.</string>
-    <string name="widget_next_title">Next block</string>
-    <string name="widget_next_none">Nothing scheduled</string>
-    <string name="widget_next_to">to %1$s</string>
-
     <string name="widget_week_name">Lockin week</string>
     <string name="widget_week_desc">Focus time this week and days on target.</string>
     <string name="widget_week_title">Week</string>
@@ -99,16 +84,6 @@
     <string name="widget_plan_next_foot">Next · %1$s · %2$s</string>
     <string name="widget_plan_done">All done for today</string>
 
-    <string name="widget_screen_name">Lockin screen time</string>
-    <string name="widget_screen_desc">Today’s screen time, the apps behind it, in your app’s look.</string>
-    <string name="widget_screen_title">Screen time</string>
-    <string name="widget_screen_today">today</string>
-    <plurals name="widget_screen_apps">
-        <item quantity="one">%1$d app today</item>
-        <item quantity="other">%1$d apps today</item>
-    </plurals>
-    <string name="widget_screen_most">Mostly %1$s</string>
-    <string name="widget_screen_unset">Open Lockin to allow usage</string>
 
     <!-- Quick Settings tile -->
     <string name="tile_label">Focus</string>

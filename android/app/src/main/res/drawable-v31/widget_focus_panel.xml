@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the Plan widget's current-block panel uses the dynamic
+     accent container and the system's inner corner radius. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/system_accent1_900" />
+    <stroke
+        android:width="1dp"
+        android:color="@android:color/system_accent1_800" />
+    <corners android:radius="@android:dimen/system_app_widget_inner_radius" />
+</shape>

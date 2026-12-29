@@ -1,7 +1,7 @@
 {
   "id": "lockin-study",
   "name": "Lockin - Study Timer",
-  "description": "A focus timer for people who study on purpose.\n\nPlan recurring blocks, hold to start, and the minutes you actually sit there are counted. Timer, Pomodoro and Stopwatch, five widgets, a shareable focus card, per-day targets, optional app blocking and a kiosk Room, plus screen time with study-only YouTube.\n\nNo account, no ads, no analytics: everything stays on your phone. Signing in with Google only adds a private sync copy.\n\nLockin ships outside Play, so Play Protect may warn. Tap More details, then Install anyway; if that button is missing, turn off Scan apps with Play Protect for this install, then turn it back on.\n\nOpen source, MIT: github.com/rudra-th/Lockin",
+  "description": "A focus timer for people who study on purpose.\n\nPlan recurring blocks, hold to start, and the minutes you actually sit there are counted. Timer, Pomodoro and Stopwatch, three Material You widgets, a shareable focus card, per-day targets, optional app blocking and a kiosk Room, plus screen time with study-only YouTube.\n\nNo account, no ads, no analytics: everything stays on your phone. Signing in with Google only adds a private sync copy.\n\nLockin ships outside Play, so Play Protect may warn. Tap More details, then Install anyway; if that button is missing, turn off Scan apps with Play Protect for this install, then turn it back on.\n\nOpen source, MIT: github.com/rudra-th/Lockin",
   "icon": "https://lockin.surge.sh/app/assets/icons/icon-512.png",
   "version": "Latest",
   "latestVersion": "Latest",

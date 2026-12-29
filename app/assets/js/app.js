@@ -65,7 +65,7 @@ function applyTheme() {
   root.style.colorScheme = 'dark';
   root.style.background = color;
   $$('meta[name="theme-color"]').forEach((m) => { m.content = color; });
-  /* Home-screen widgets follow the same look, accent and canvas. */
+  /* Widgets follow the look, accent and canvas on phones before Android 12. */
   setWidgetAppearance({ look, accent, dim });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
