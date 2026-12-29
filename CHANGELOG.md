@@ -3,21 +3,6 @@
 All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
-## 4.0.1 - 2026-12-30
-
-### Three widgets, Material You
-
-- **Three home-screen widgets.** Today, Plan and Week replace the six-widget
-  family; the standalone Exam, Next block and Screen time widgets are gone,
-  along with their home-screen configure sheet and the Phone widget card.
-  Pinning lives in You ? Android ? Home screen.
-- **Material You colors.** On Android 12+ every widget takes the wallpaper's
-  dynamic palette for its surface, ink, accent, progress and block hues;
-  older phones follow the app's look and accent.
-- **Android 12+ corners.** Widget backgrounds, the Plan widget's current-block
-  panel and progress capsules use the system widget radius
-  (`system_app_widget_background_radius` and inner radius), matching the
-  launcher's own shape.
 
 ## 4.0.0 - 2026-12-30
 
@@ -57,6 +42,20 @@ the Android shell follows once it ships.
 - **Quick Settings tile and live timer.** The tile now starts and stops a
   session, and a running or paused session mirrors an ongoing chronometer
   notification on the lock screen with pause and stop actions.
+
+### Three widgets, Material You
+
+- **Three home-screen widgets.** Today, Plan and Week replace the six-widget
+  family; the standalone Exam, Next block and Screen time widgets are gone,
+  along with their home-screen configure sheet and the Phone widget card.
+  Pinning lives in You ? Android ? Home screen.
+- **Material You colors.** On Android 12+ every widget takes the wallpaper's
+  dynamic palette for its surface, ink, accent, progress and block hues;
+  older phones follow the app's look and accent.
+- **Android 12+ corners.** Widget backgrounds, the Plan widget's current-block
+  panel and progress capsules use the system widget radius
+  (`system_app_widget_background_radius` and inner radius), matching the
+  launcher's own shape.
 
 ## 3.6.0 - 2026-12-29
 
