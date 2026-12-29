@@ -13,7 +13,7 @@ import { Router } from '../router.js';
 import { el, daysUntil, daysLabel, parseHM, toHM, fmtMin, DAYS, normalizeSchedule } from '../util.js';
 import { svg } from '../icons.js';
 import { hint, openSheet } from '../ui.js';
-import { setrow, stepper, timeField, toggle } from '../controls.js';
+import { setrow, stepper, timeField } from '../controls.js';
 import {
   isNative, nativeStatus, blockingStatus, requestNotifications,
   openNotificationSettings, openAccessibilitySettings,
@@ -28,6 +28,7 @@ import { normalizeStudy } from '../../../shared/core/study.js';
 import { brandIcon } from '../app-icons.js';
 import { distractionSections } from '../distractions.js';
 import { searchApps } from '../appsearch.js';
+import { AI_PROVIDERS, aiConfigProblem, loadAiConfig, saveAiConfig } from '../ai.js';
 
 export function initWalkthrough(Router) {
   Router.register('/start', { mount, unmount });
@@ -46,7 +47,7 @@ const state = {
   picksLoaded: false, serviceOn: false, apps: [], appsLoaded: false, icons: {},
   /* The plan is a draft too. Nothing reaches the store until the tour
      finishes, so Back can still change every answer. */
-  plan: null, alerts: true, planReady: false, planWritten: false,
+  plan: null, planReady: false, planWritten: false,
   tourHadSchedules: false,
 };
 
@@ -75,22 +76,13 @@ function readProfile() {
   const goalHours = Math.round((Store.state.settings.goalMin || 120) / 60);
   state.hours = Math.max(1, Math.min(8, goalHours || 2));
 
-  const studyMin = Math.max(30, Math.min(240, state.hours * 60));
+  const studyMin = Math.max(30, Math.min(360, Math.round((state.hours * 60) / 15) * 15));
   state.plan = {
-    same: true,
-    /* Same every day means every day: a first-run plan that skips today is
-       the wrong first impression. Tapping a day turns study off for it. */
     days: [0, 1, 2, 3, 4, 5, 6],
-    day: 1,
-    sameTimes: planDefaults(studyMin),
-    per: Array.from({ length: 7 }, (_, d) => ({
-      ...planDefaults(studyMin),
-      min: d === 0 || d === 6 ? 0 : studyMin,
-    })),
-    perReady: false,
-    minimums: Store.state.settings.minimums?.on === true,
+    study: '17:00',
+    min: studyMin,
+    aiOn: false,
   };
-  state.alerts = true;
   state.planReady = false;
   state.planWritten = false;
   state.tourHadSchedules = Store.schedules().length > 0;
@@ -118,7 +110,6 @@ function remember() {
       picks: [...state.picks],
       study: state.study === true,
       plan: state.plan,
-      alerts: state.alerts === true,
     };
   });
 }
@@ -474,14 +465,6 @@ function hoursScene() {
 /* Monday first, like the Plan page. `days` itself stays JS-native: 0 is Sunday. */
 const PLAN_DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-function planDefaults(minutes) {
-  return { wake: '07:00', sleep: '23:00', study: '17:00', min: minutes };
-}
-
-function cloneTimes(times) {
-  return { wake: times.wake, sleep: times.sleep, study: times.study, min: times.min };
-}
-
 /** Add minutes to "HH:MM", wrapping at midnight the way a block end does. */
 function plusMinutes(hm, add) {
   const start = parseHM(hm);
@@ -489,87 +472,42 @@ function plusMinutes(hm, add) {
   return toHM((start + add) % 1440);
 }
 
-function planLine(times) {
-  const sleep = times.sleep || '--:--';
-  const wake = times.wake || '--:--';
-  if (!times.min) return `Sleep ${sleep}–${wake} · no study`;
-  const start = times.study || '--:--';
-  const end = parseHM(times.study) == null ? '--:--' : plusMinutes(times.study, times.min);
-  return `Sleep ${sleep}–${wake} · Study ${start}–${end}`;
-}
-
 /** What stops the plan from being written, or an empty string. */
 function planProblem() {
-  const set = state.plan.same ? [state.plan.sameTimes] : state.plan.per;
-  for (const times of set) {
-    const wake = parseHM(times.wake);
-    const sleep = parseHM(times.sleep);
-    if (wake == null || sleep == null) return 'Every day needs a wake and a sleep time.';
-    if (wake === sleep) return 'Wake and sleep cannot be the same time.';
-    if (times.min > 0 && parseHM(times.study) == null) return 'Study needs a start time.';
+  const p = state.plan;
+  if (!Array.isArray(p.days) || !p.days.length) return 'Pick at least one study day.';
+  if (parseHM(p.study) == null) return 'Add a study start time.';
+  if (!(Number(p.min) > 0)) return 'Choose how long you study.';
+  if (p.aiOn === true) {
+    const problem = aiConfigProblem(loadAiConfig());
+    if (problem) return `AI: ${problem}`;
   }
   return '';
 }
 
-/**
- * Turn the answers into weekly blocks. Days that share times share one block,
- * so a different-by-weekday plan stays a short template instead of seven rows.
- */
+/** Turn the answers into one weekly Study block. */
 function planBlocks() {
   const p = state.plan;
-  const out = [];
-  const lock = state.picks.length ? 'apps' : null;
-  const push = (name, start, end, days, kind, extra = {}) => {
-    out.push({
-      name, start, end,
-      days: [...new Set(days)].sort(),
-      date: null,
-      enabled: true,
-      alarm: true,
-      endAlert: true,
-      remind: 5,
-      kind,
-      lock,
-      replaces: null,
-      ...extra,
-    });
-  };
-
-  if (p.same) {
-    const t = p.sameTimes;
-    const studyDays = p.days.length ? p.days : [1, 2, 3, 4, 5];
-    /* Sleep every day; its end is the wake time, so the wake chime is the
-       block's end alert rather than a separate alarm at bedtime. */
-    push('Sleep', t.sleep, t.wake, [0, 1, 2, 3, 4, 5, 6], 'sleep',
-      { alarm: false, remind: 0, lock: 'off' });
-    if (t.min > 0) push('Study', t.study, plusMinutes(t.study, t.min), studyDays, 'study');
-    return out;
-  }
-
-  const sleep = new Map();
-  const study = new Map();
-  for (const d of PLAN_DAY_ORDER) {
-    const t = p.per[d];
-    const sk = `${t.sleep}|${t.wake}`;
-    if (!sleep.has(sk)) sleep.set(sk, { times: t, days: [] });
-    sleep.get(sk).days.push(d);
-    if (t.min > 0) {
-      const tk = `${t.study}|${t.min}`;
-      if (!study.has(tk)) study.set(tk, { times: t, days: [] });
-      study.get(tk).days.push(d);
-    }
-  }
-  for (const group of sleep.values()) {
-    push('Sleep', group.times.sleep, group.times.wake, group.days, 'sleep',
-      { alarm: false, remind: 0, lock: 'off' });
-  }
-  for (const group of study.values()) {
-    push('Study', group.times.study, plusMinutes(group.times.study, group.times.min), group.days, 'study');
-  }
-  return out;
+  if (!Array.isArray(p.days) || !p.days.length || !(Number(p.min) > 0)) return [];
+  const start = parseHM(p.study);
+  if (start == null) return [];
+  return [{
+    name: 'Study',
+    start: p.study,
+    end: plusMinutes(p.study, Number(p.min)),
+    days: [...new Set(p.days)].sort(),
+    date: null,
+    enabled: true,
+    alarm: true,
+    endAlert: true,
+    remind: 5,
+    kind: 'study',
+    lock: state.picks.length ? 'apps' : null,
+    replaces: null,
+  }];
 }
 
-/** One write: the blocks, the Plan switch and the alerts choice. */
+/** One write: the block and the Plan switch. */
 function writePlan() {
   if (state.planWritten) return;
   const blocks = planBlocks();
@@ -578,19 +516,13 @@ function writePlan() {
   Store.set((s) => {
     const now = Date.now();
     for (const block of blocks) {
-      /* Same cleaner the Plan page uses: the generated blocks are ordinary
-         blocks and must mean exactly what a hand-made one means. */
+      /* Same cleaner the Plan page uses: the generated block is an ordinary
+         block and must mean exactly what a hand-made one means. */
       const clean = normalizeSchedule({ ...block, id: uid('sch'), createdAt: now });
       if (clean) s.schedules.push(clean);
     }
     s.settings.planOn = true;
     s.settings.planSetupDone = true;
-    s.settings.scheduleAlarms = state.alerts === true;
-    s.settings.minimums = {
-      on: state.plan.minimums === true,
-      sleep: Number(s.settings.minimums?.sleep) || 480,
-      study: Number(s.settings.minimums?.study) || 360,
-    };
   });
 }
 
@@ -605,154 +537,179 @@ function planExistingScene() {
   ];
 }
 
+function aiConfigFields(cfg, onChange) {
+  const wrap = el('div', { class: 'film-plan-ai-setup' });
+  const provider = AI_PROVIDERS.find((x) => x.id === cfg.provider) || AI_PROVIDERS[0];
+  const chips = el('div', { class: 'chips film-plan-ai-providers', role: 'group', 'aria-label': 'AI provider' });
+  const keyInp = el('input', {
+    class: 'inp', type: 'password', autocomplete: 'off', spellcheck: 'false',
+    placeholder: provider.id === 'ollama' ? 'Not needed for Ollama' : 'Paste your API key',
+    'aria-label': 'API key',
+  });
+  const modelInp = el('input', {
+    class: 'inp', type: 'text', autocomplete: 'off', spellcheck: 'false',
+    placeholder: 'Model name', 'aria-label': 'Model',
+  });
+  const baseInp = el('input', {
+    class: 'inp', type: 'url', autocomplete: 'off', spellcheck: 'false',
+    placeholder: 'https://…/chat/completions', 'aria-label': 'Endpoint address',
+  });
+  keyInp.value = cfg.apiKey;
+  modelInp.value = cfg.model;
+  baseInp.value = cfg.baseUrl;
+
+  const baseField = el('label', { class: 'field' }, el('span', {}, 'Endpoint'), baseInp);
+  const keyField = el('label', { class: 'field' }, el('span', {}, 'API key'), keyInp);
+  const hint = el('p', { class: 'film-plan-ai-hint' });
+
+  function refresh() {
+    const p = AI_PROVIDERS.find((x) => x.id === cfg.provider) || AI_PROVIDERS[0];
+    for (const b of chips.querySelectorAll('[data-provider]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.provider === cfg.provider));
+    }
+    baseField.hidden = p.id !== 'custom';
+    baseInp.required = p.id === 'custom';
+    keyField.hidden = p.id === 'ollama';
+    keyInp.placeholder = p.id === 'ollama' ? 'Not needed for Ollama' : 'Paste your API key';
+    hint.textContent = `${p.keyHint}. Stored only on this device — never synced.`;
+  }
+
+  for (const p of AI_PROVIDERS) {
+    chips.append(el('button', {
+      class: 'chip', type: 'button', dataset: { provider: p.id },
+      'aria-pressed': String(cfg.provider === p.id),
+      onclick: () => {
+        const switching = p.id !== cfg.provider;
+        cfg.provider = p.id;
+        cfg.baseUrl = p.baseUrl;
+        cfg.model = p.model;
+        if (switching) cfg.apiKey = '';
+        baseInp.value = cfg.baseUrl;
+        modelInp.value = cfg.model;
+        keyInp.value = cfg.apiKey;
+        saveAiConfig(cfg);
+        refresh();
+        onChange();
+      },
+    }, p.name));
+  }
+  keyInp.addEventListener('input', () => { cfg.apiKey = keyInp.value.trim(); saveAiConfig(cfg); });
+  modelInp.addEventListener('input', () => { cfg.model = modelInp.value.trim(); saveAiConfig(cfg); });
+  baseInp.addEventListener('input', () => { cfg.baseUrl = baseInp.value.trim(); saveAiConfig(cfg); });
+
+  wrap.append(
+    chips,
+    keyField,
+    el('label', { class: 'field' }, el('span', {}, 'Model'), modelInp),
+    baseField,
+    hint,
+  );
+  refresh();
+  return wrap;
+}
+
 function planScene() {
   if (state.tourHadSchedules) return planExistingScene();
 
   const p = state.plan;
-  const shape = el('div', { class: 'film-plan-shape' });
-  const dayLabel = el('div', { class: 'film-sublabel' }, 'Study days');
   const days = el('div', { class: 'film-plan-days' });
   const panel = el('div', { class: 'film-plan-panel' });
   const summary = el('p', { class: 'film-plan-summary' });
-  const copy = el('button', { class: 'film-plan-copy', type: 'button' });
-
-  const sameBtn = el('button', {
-    type: 'button', 'aria-pressed': 'true',
-    onclick: () => setShape(true),
-  }, 'Same times every day');
-  const eachBtn = el('button', {
-    type: 'button', 'aria-pressed': 'false',
-    onclick: () => setShape(false),
-  }, 'Different by weekday');
-  shape.append(sameBtn, eachBtn);
-
-  function activeTimes() {
-    return p.same ? p.sameTimes : p.per[p.day];
-  }
-
-  function setShape(same) {
-    if (p.same === same) return;
-    p.same = same;
-    /* The first time weekday mode is opened, start from the single answer.
-       Days that were study days keep their length; the rest open as rest
-       days, so unchecking Saturday before switching is not lost. */
-    if (!same && !p.perReady) {
-      p.per = Array.from({ length: 7 }, (_, d) => ({
-        ...cloneTimes(p.sameTimes),
-        min: p.days.includes(d) ? p.sameTimes.min : 0,
-      }));
-      p.perReady = true;
-    }
-    remember();
-    paint();
-  }
-
-  function paintSummary() {
-    summary.textContent = p.same
-      ? `${planLine(p.sameTimes)} · ${daysLabel(p.days)}`
-      : `${daysLabel([p.day])} · ${planLine(p.per[p.day])}`;
-    copy.textContent = p.same ? '' : `Copy ${DAYS[p.day]} to every day`;
-    copy.hidden = p.same;
-  }
+  const aiPanel = el('div', { class: 'film-plan-ai' });
+  const aiSetup = el('div', { class: 'film-plan-ai-slot' });
 
   function paintDays() {
     days.replaceChildren();
-    dayLabel.textContent = p.same ? 'Study days' : 'Which day?';
     for (const d of PLAN_DAY_ORDER) {
-      const on = p.same ? p.days.includes(d) : p.day === d;
-      const filled = !p.same && p.per[d].min > 0;
-      const b = el('button', {
-        class: `film-plan-day${filled ? ' is-filled' : ''}`,
+      const on = p.days.includes(d);
+      days.append(el('button', {
+        class: 'film-plan-day',
         type: 'button',
         'aria-label': daysLabel([d]),
         'aria-pressed': String(on),
         onclick: () => {
-          if (p.same) {
-            if (p.days.includes(d)) {
-              if (p.days.length === 1) { hint('Keep at least one study day.'); return; }
-              p.days = p.days.filter((x) => x !== d);
-            } else {
-              p.days = [...p.days, d].sort();
-            }
+          if (p.days.includes(d)) {
+            if (p.days.length === 1) { hint('Keep at least one study day.'); return; }
+            p.days = p.days.filter((x) => x !== d);
           } else {
-            p.day = d;
+            p.days = [...p.days, d].sort();
           }
           remember();
           paint();
         },
-      }, DAYS[d]);
-      days.append(b);
+      }, DAYS[d]));
     }
   }
 
-  function timeRow(label, desc, key, times) {
-    const inp = timeField(label, times[key]);
-    inp.classList.add('film-time');
-    inp.addEventListener('input', () => {
-      times[key] = inp.value;
-      paintSummary();
-    });
-    inp.addEventListener('blur', () => { remember(); paintSummary(); });
-    return setrow(label, desc, inp);
+  function paintSummary() {
+    const start = parseHM(p.study) == null ? '--:--' : p.study;
+    const end = parseHM(p.study) == null ? '--:--' : plusMinutes(p.study, Number(p.min) || 0);
+    const every = p.days.length === 7;
+    summary.textContent = `${every ? 'Every day' : daysLabel(p.days)} · ${start}–${end}`;
   }
 
   function paintPanel() {
-    const times = activeTimes();
+    const startInput = timeField('Study starts', p.study);
+    startInput.classList.add('film-time');
+    startInput.addEventListener('input', () => {
+      p.study = startInput.value;
+      remember();
+      paintSummary();
+    });
+    startInput.addEventListener('blur', () => { remember(); paintSummary(); });
     panel.replaceChildren(
-      timeRow('Wake', 'When the night ends.', 'wake', times),
-      timeRow('Sleep', 'When the next one starts.', 'sleep', times),
-      timeRow('Study starts', 'The block that keeps the day honest.', 'study', times),
-      setrow('Study for', 'Set it to none for a rest day.', stepper(
-        () => times.min,
-        (v) => { times.min = v; paintSummary(); paintDays(); remember(); },
-        { lo: 0, hi: 360, step: 15, fmt: (v) => (v ? fmtMin(v) : 'None') },
+      setrow('Study starts', 'When your study block begins.', startInput),
+      setrow('Study for', 'The length of each study block.', stepper(
+        () => p.min,
+        (v) => { p.min = v; remember(); paintSummary(); },
+        { lo: 15, hi: 360, step: 15, fmt: (v) => fmtMin(v) },
       )),
     );
   }
 
+  function paintAi() {
+    aiPanel.replaceChildren();
+    const choices = el('div', { class: 'film-plan-shape film-plan-ai-shape' },
+      el('button', {
+        type: 'button', 'aria-pressed': String(p.aiOn === true),
+        onclick: () => { p.aiOn = true; remember(); paintAi(); },
+      }, 'Connect AI'),
+      el('button', {
+        type: 'button', 'aria-pressed': String(p.aiOn !== true),
+        onclick: () => { p.aiOn = false; remember(); paintAi(); },
+      }, 'Not now'));
+    aiPanel.append(
+      el('p', { class: 'film-plan-ai-title' }, 'Want to talk and plan with AI?'),
+      el('p', { class: 'film-plan-ai-desc' }, 'Optional. Adds Plan with AI and voice planning on the Plan page.'),
+      choices,
+    );
+    if (p.aiOn === true) {
+      const cfg = loadAiConfig();
+      aiSetup.replaceChildren(aiConfigFields(cfg, () => { remember(); }));
+      aiPanel.append(aiSetup);
+    } else {
+      aiSetup.replaceChildren();
+    }
+  }
+
   function paint() {
-    sameBtn.setAttribute('aria-pressed', String(p.same));
-    eachBtn.setAttribute('aria-pressed', String(!p.same));
     paintDays();
     paintPanel();
     paintSummary();
+    paintAi();
   }
 
-  copy.addEventListener('click', () => {
-    if (p.same) return;
-    const from = p.per[p.day];
-    p.per = p.per.map(() => cloneTimes(from));
-    remember();
-    paint();
-    hint(`${DAYS[p.day]} copied to every day.`);
-  });
-
   paint();
-
-  const floors = setrow('Daily minimums', 'A floor for planned sleep and study. 8h sleep, 6h study.',
-    toggle(() => p.minimums === true, () => {
-      p.minimums = p.minimums !== true;
-      remember();
-    }, 'Daily minimums'));
-
-  const alerts = setrow('Start and end alerts', 'Study starts with a sound; sleep ends with a wake chime.',
-    toggle(() => state.alerts === true, () => {
-      state.alerts = state.alerts !== true;
-      remember();
-    }, 'Start and end alerts'));
 
   return [
     kicker('Plan your day'),
     title('Give the day ', el('em', {}, 'a shape.')),
-    lede('Sleep, study, repeat. This becomes the weekly plan; you can change any block later.'),
-    shape,
-    dayLabel,
+    lede('Pick your study days, when you start and how long you go. This becomes one weekly Study block; change it any time on the Plan page.'),
+    el('div', { class: 'film-sublabel' }, 'Study days'),
     days,
-    copy,
     panel,
     summary,
-    el('div', { class: 'film-sublabel' }, 'Keep me honest'),
-    el('div', { class: 'film-plan-panel' }, floors, alerts),
+    aiPanel,
   ];
 }
 
@@ -1333,17 +1290,24 @@ function mount(host, params) {
       state.picks = saved.picks.filter((pkg) => typeof pkg === 'string');
     }
     if (typeof saved.study === 'boolean') state.study = saved.study;
-    if (saved.plan && typeof saved.plan === 'object' && saved.plan.sameTimes) {
+    if (saved.plan && typeof saved.plan === 'object') {
+      const old = saved.plan;
+      const legacyTimes = old.same ? old.sameTimes
+        : (Array.isArray(old.per) && old.per[(old.day ?? 1)] ? old.per[old.day ?? 1] : old.sameTimes);
+      const legacy = legacyTimes && typeof legacyTimes === 'object';
       state.plan = {
         ...state.plan,
-        ...saved.plan,
-        sameTimes: { ...state.plan.sameTimes, ...saved.plan.sameTimes },
-        per: Array.isArray(saved.plan.per) && saved.plan.per.length === 7
-          ? saved.plan.per.map((t) => ({ ...planDefaults(0), ...t }))
-          : state.plan.per,
+        days: Array.isArray(old.days) && old.days.length
+          ? old.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+          : state.plan.days,
+        study: typeof old.study === 'string' ? old.study
+          : (legacy && typeof legacyTimes.study === 'string' ? legacyTimes.study : state.plan.study),
+        min: Number.isFinite(Number(old.min)) && Number(old.min) > 0 ? Number(old.min)
+          : (legacy && Number.isFinite(Number(legacyTimes.min)) && Number(legacyTimes.min) > 0 ? Number(legacyTimes.min) : state.plan.min),
+        aiOn: old.aiOn === true,
       };
+      if (!state.plan.days.length) state.plan.days = [0, 1, 2, 3, 4, 5, 6];
     }
-    if (typeof saved.alerts === 'boolean') state.alerts = saved.alerts;
   }
 
   render();

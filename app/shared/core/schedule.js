@@ -448,6 +448,39 @@ function cleanDateKey(value) {
 }
 
 /**
+ * First existing block that would overlap `candidate` on any of `dates`.
+ * Checked across midnight from the day before and into the day after, so a
+ * block that crosses midnight blocks its morning and evening edges too.
+ * `ignoreIds` covers the block being edited and any stand-in it replaces;
+ * `isSkipped(occ)` lets a skipped occurrence stop counting. Returns
+ * `{ schedule, date }` or null. Touching edges are not an overlap.
+ */
+export function findScheduleOverlap(schedules, candidate, dates, { ignoreIds = [], isSkipped = null } = {}) {
+  if (!candidate || parseHM(candidate.start) == null || spanMin(candidate) <= 0) return null;
+  const ignore = new Set(ignoreIds.filter(Boolean));
+  if (candidate.id) ignore.add(candidate.id);
+  for (const when of dates || []) {
+    const d = when instanceof Date ? when : parseKey(when);
+    if (!d || Number.isNaN(d.getTime())) continue;
+    const key = dateKey(d);
+    const cand = occurrenceOn({ ...candidate, id: '', date: key, days: [d.getDay()], enabled: true }, d);
+    if (!cand) continue;
+    for (const shift of [-1, 0, 1]) {
+      const anchor = new Date(d.getFullYear(), d.getMonth(), d.getDate() + shift);
+      for (const s of schedules || []) {
+        if (!s || s.enabled === false || ignore.has(s.id)) continue;
+        const occ = occurrenceOn(s, anchor);
+        if (!occ || (isSkipped && isSkipped(occ))) continue;
+        if (occ.start < cand.end && occ.end > cand.start) {
+          return { schedule: s, date: key };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Clean untrusted input (old backups, hand-edited JSON) into a schedule.
  * Returns null when the times or days cannot work. An empty id is left for
  * the store to fill, so this stays free of storage concerns.

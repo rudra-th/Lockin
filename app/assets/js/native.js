@@ -1053,6 +1053,51 @@ export async function recognizeSpeech({ prompt = '' } = {}) {
   }
 }
 
+/**
+ * Listen to in-app speech events (ready, speech, level, partial, end, result,
+ * error) from the native SpeechRecognizer. Resolves to an unsubscribe function.
+ * Inert on the web.
+ */
+export async function onSpeech(fn) {
+  if (!isNative || typeof plugin.addListener !== 'function') return () => {};
+  let handle = null;
+  try {
+    handle = await plugin.addListener('speech', (data) => {
+      try { fn(data || {}); } catch (_) { /* a UI listener must not break native */ }
+    });
+  } catch (_) {
+    return () => {};
+  }
+  return () => {
+    try { handle?.remove?.(); } catch (_) { /* already gone */ }
+  };
+}
+
+/** Start native speech capture. Resolves { ok } or { error }. */
+export async function speechStart({ lang = '' } = {}) {
+  if (!isNative || typeof plugin.startSpeech !== 'function') {
+    return { ok: false, error: 'Voice input is only available in the Android app.' };
+  }
+  try {
+    await plugin.startSpeech({ lang: String(lang || '') });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err || 'Voice input is not available on this device.') };
+  }
+}
+
+/** Ask the recognizer to finish and return its best result. */
+export async function speechStop() {
+  if (!isNative || typeof plugin.stopSpeech !== 'function') return;
+  try { await plugin.stopSpeech(); } catch (_) { /* the sheet will show the error */ }
+}
+
+/** Abandon capture and release the microphone. */
+export async function speechCancel() {
+  if (!isNative || typeof plugin.cancelSpeech !== 'function') return;
+  try { await plugin.cancelSpeech(); } catch (_) { /* nothing left to release */ }
+}
+
 /* ---------- NFC tag ---------- */
 
 /**

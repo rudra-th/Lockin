@@ -21,6 +21,7 @@ import {
   normalizeSchedule, el, pickDueEvents, sameOccurrence,
   startOfWeek, weekDates, dayBlocks, plannedMinutes, kindMinutes, tomorrowUnplanned, inferKind,
   copyDayBlocks, repeatDayBlocks, EVERY_DAY, scopedScheduleFields, repeatDayEveryDay,
+  findScheduleOverlap,
   paintDraft, moveDraft, resizeDraft, planDayCommit,
   blockSpan, crossesMidnight, todayPart, carryPart, minToHM, DAY_MIN, SLOTS, COL_SLOTS,
   normalizeGoalHistory, goalFor, setGoalOn, dayGoalMet, minutesLeft, goalStreak, targetDays,
@@ -1265,6 +1266,31 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(carryPart(night), { start: 0, end: 90 });
     eq(blockSpan(night).end, DAY_MIN);
     eq(minToHM(DAY_MIN), '00:00');
+  });
+  test('an overlap check catches touched times and crossing-midnight edges', () => {
+    const existing = normalizeSchedule({
+      id: 'a', name: 'Study', start: '09:30', end: '10:30', days: [2], enabled: true,
+    });
+    const candidate = { start: '09:00', end: '10:00' };
+    eq(findScheduleOverlap([existing], candidate, ['2026-11-03']).schedule.id, 'a');
+    /* Touching edges are free. */
+    eq(findScheduleOverlap([existing], { start: '10:30', end: '11:30' }, ['2026-11-03']), null);
+  });
+  test('an overlap check sees a block that runs past midnight into the morning', () => {
+    const night = normalizeSchedule({
+      id: 'n', name: 'Sleep', start: '23:00', end: '01:30', days: [2], enabled: true,
+    });
+    const overlap = findScheduleOverlap([night], { start: '00:30', end: '01:00' }, ['2026-11-04']);
+    eq(overlap?.schedule.id, 'n');
+    eq(findScheduleOverlap([night], { start: '01:30', end: '02:00' }, ['2026-11-04']), null);
+  });
+  test('an overlap check respects ignored ids and skipped occurrences', () => {
+    const a = normalizeSchedule({
+      id: 'a', name: 'Study', start: '09:00', end: '10:00', days: [2], enabled: true,
+    });
+    const candidate = { start: '09:30', end: '10:30' };
+    eq(findScheduleOverlap([a], candidate, ['2026-11-03'], { ignoreIds: ['a'] }), null);
+    eq(findScheduleOverlap([a], candidate, ['2026-11-03'], { isSkipped: () => true }), null);
   });
   test('painting beside the same activity merges without touching the base', () => {
     const base = [{

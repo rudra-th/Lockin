@@ -209,7 +209,9 @@
           <h2 id="plan-title">The week is decided <em>before you sit down.</em></h2>
           <p class="feature-lede">Recurring blocks turn a timetable into a routine. Give each one a name, a length and the days it runs. Lockin shows what's on now, what's next and how long until either — so starting takes no willpower.</p>
           <ul class="checks">
-            <li>Blocks repeat across whichever days you pick</li>
+            <li>Blocks repeat across whichever days you pick, and two blocks can't overlap</li>
+            <li>Plan with AI drafts a day from plain words, or speak it in the Android app</li>
+            <li>A one-minute setup asks only your study days, start time and length</li>
             <li>Optional start and end alarms, with a quiet lock-screen pop-up switch</li>
             <li>Save any day as a designed one-page PDF or a 4:5 share image</li>
             <li>A Plan widget on your home screen: timeline or focus, picked by its size</li>
@@ -351,6 +353,14 @@
               <h3>Optional kiosk <span class="tag">Android</span></h3>
               <p>Pins the phone to Lockin and an allowlist for a session. The deadline always releases it.</p>
             </li>
+            <li>
+              <h3>Live timer and Quick Settings <span class="tag">Android</span></h3>
+              <p>A running or paused session shows an ongoing chronometer on the lock screen with pause and stop; the Quick Settings tile starts and stops a session.</p>
+            </li>
+            <li>
+              <h3>NFC tags <span class="tag">Android</span></h3>
+              <p>Write a tag from Settings with a plan link, a focus room or any text, then tap it to open Lockin.</p>
+            </li>
           </ul>
         </div>
       </div>
@@ -456,7 +466,7 @@
             </div>
             <h3>Lockin for Android</h3>
             <p>Exact plan alarms, app blocking, the screen-time chart, six widgets that follow your look and the optional kiosk.</p>
-            <div class="dl-meta"><span>APK</span><b data-dl-version>v3.6.0</b><span data-dl-apk-size>2.93 MB</span></div>
+            <div class="dl-meta"><span>APK</span><b data-dl-version>v4.0.0</b><span data-dl-apk-size>2.96 MB</span></div>
             <div class="dl-actions">
               <a class="btn btn-lime" href="/Lockin/downloads/lockin.apk" download>
                 <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
@@ -475,7 +485,7 @@
             </div>
             <h3>Block sites on the laptop.</h3>
             <p>Block sites on a schedule, cap daily minutes, and cut Shorts and Reels at the URL. Load it once from <span class="mono">chrome://extensions</span>.</p>
-            <div class="dl-meta"><span>ZIP</span><b data-dl-version>v3.6.0</b><span data-dl-zip-size>282 KB</span></div>
+            <div class="dl-meta"><span>ZIP</span><b data-dl-version>v4.0.0</b><span data-dl-zip-size>293 KB</span></div>
             <div class="dl-actions">
               <a class="btn btn-ink" href="/Lockin/downloads/lockin-extension.zip" download>
                 <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
@@ -490,7 +500,7 @@
             <summary>Installing outside Play — what to expect</summary>
             <div class="note-body">
               <p>Android may ask you to allow installs from this browser once. The APK is signed. Play Protect may then warn that Lockin can take sensitive data — that is what installing outside Play looks like, not what Lockin does with it. Tap <b>More details</b>, then <b>Install anyway</b>. If that button is missing, open Play Store → Play Protect → the settings gear, turn off <b>Scan apps with Play Protect</b> for this install, then turn it back on.</p>
-              <p>Nothing is granted until you enable it inside the app. The only permissions Lockin can ask for are Usage access and the optional accessibility service, each explained before you turn it on.</p>
+              <p>Nothing is granted until you enable it inside the app. Lockin can ask for Usage access, the optional accessibility service, and the microphone only when you tap Speak for voice planning, each explained before you turn it on.</p>
             </div>
           </details>
         </div>
@@ -514,11 +524,11 @@
         <div class="faq-list">
           <details class="qa" open>
             <summary>What works in the browser trial?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>Plan blocks, today and tomorrow tasks, focus sessions with the wake lock, the daily target, the weekly share card, Progress, export and import. Everything lives in a separate trial store, so your real Lockin data is untouched.</p></div>
+            <div class="qa-body"><p>Plan blocks, today and tomorrow tasks, focus sessions with the wake lock, the daily target, golden hours, plan vs reality, the weekly and monthly wrapped cards, end-of-day debriefs, shareable plan links, ICS calendar export, plain JSON export, Progress, backup and import. Everything lives in a separate trial store, so your real Lockin data is untouched.</p></div>
           </details>
           <details class="qa">
             <summary>What needs the Android app?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>App blocking, per-app daily limits, screen time, usage access and the optional kiosk. A browser cannot see or cover another app, so those screens say “Only available on the Android app” instead of pretending.</p></div>
+            <div class="qa-body"><p>App blocking, per-app daily limits, screen time, usage access, the optional kiosk, in-app voice planning, the Quick Settings tile and live timer notification, NFC tag writing and the six home-screen widgets. A browser cannot see or cover another app, so those screens say “Only available on the Android app” instead of pretending.</p></div>
           </details>
           <details class="qa">
             <summary>Do I need a Google account?<span class="q-icon" aria-hidden="true"></span></summary>

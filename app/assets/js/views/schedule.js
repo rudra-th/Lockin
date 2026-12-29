@@ -15,6 +15,7 @@ import {
   spanMin, daysLabel, dayBlocks, plannedMinutes, kindMinutes, clamp,
   parseHM, toHM, DAYS, LOCKS,
   startOfWeek, weekDates, copyDayBlocks, repeatDayBlocks, repeatDayEveryDay, scopedScheduleFields,
+  findScheduleOverlap,
   SLOT_MIN, COL_SLOTS, DAY_MIN,
   paintDraft, moveDraft, resizeDraft,
   blockSpan, crossesMidnight, todayPart, carryPart, minToHM,
@@ -25,7 +26,7 @@ import { taskList } from '../tasks.js';
 import { openSheet, hint, isSheetOpen } from '../ui.js';
 import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
 import { ensureNotifyPermission } from '../nudge.js';
-import { isNative, nativeStatus, recognizeSpeech } from '../native.js';
+import { isNative, nativeStatus, onSpeech, speechStart, speechStop, speechCancel } from '../native.js';
 import { AI_PROVIDERS, aiConfigProblem, loadAiConfig, saveAiConfig, requestPlan, listModels, preferModel } from '../ai.js';
 import { buildPlanPrompt, fitBlocksToGaps, blocksToDrafts, blocksForPrompt } from '../../../shared/core/plan-ai.js';
 import { openSavePdf, openImportPdf, openImportPlan } from './plan-pdf.js';
@@ -1772,6 +1773,38 @@ function openEditor(schedule = null, opts = {}) {
       }
     }
 
+    function overlapDates(fields) {
+      if (fields.date) return [parseKey(fields.date)];
+      const days = Array.isArray(fields.days) ? fields.days : [];
+      if (!days.length) return [];
+      return weekDates(startOfWeek(parseKey(subject))).filter((d) => days.includes(d.getDay()));
+    }
+
+    function editorOverlap(fields) {
+      const start = parseHM(fields.start);
+      const end = parseHM(fields.end);
+      if (start == null || end == null || start === end) return null;
+      const ignore = [schedule?.id];
+      if (editing && schedule) {
+        for (const x of Store.schedules()) {
+          if (x.replaces === schedule.id) ignore.push(x.id);
+        }
+      }
+      const skipSource = schedule?.replaces || '';
+      return findScheduleOverlap(Store.schedules(), fields, overlapDates(fields), {
+        ignoreIds: ignore,
+        isSkipped: (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start))
+          || (Boolean(skipSource) && occ.schedule.id === skipSource && dateKey(occ.start) === subject),
+      });
+    }
+
+    function overlapText(overlap, fields) {
+      const other = overlap.schedule;
+      const many = !fields.date && (fields.days || []).length > 1;
+      const day = many ? ` on ${WEEK_LONG[parseKey(overlap.date).getDay()]}` : '';
+      return `Overlaps ${other.name} ${other.start} - ${other.end}${day}`;
+    }
+
     function previewBits(fields) {
       const bits = [];
       const start = parseHM(fields.start);
@@ -1805,13 +1838,8 @@ function openEditor(schedule = null, opts = {}) {
       if (pastDay(subject)) bits.push('This day is in the past. Alerts will not ring.');
 
       if (valid) {
-        const day = parseKey(subject);
-        const dStart = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(start / 60), start % 60);
-        const dEnd = new Date(dStart.getTime() + span * 60000);
-        const other = dayBlocks(Store.schedules(), day)
-          .find((o) => o.schedule.id !== schedule?.id
-            && o.start < dEnd && o.end > dStart);
-        if (other) bits.push(`Overlaps ${other.schedule.name} ${other.schedule.start} - ${other.schedule.end}`);
+        const overlap = editorOverlap(fields);
+        if (overlap) bits.push(`${overlapText(overlap, fields)}. Pick a free time.`);
       }
 
       if (fromWeekly && scope === 'week' && schedule.days.includes(weekday)
@@ -1825,8 +1853,11 @@ function openEditor(schedule = null, opts = {}) {
     function update() {
       const fields = currentFields();
       preview.replaceChildren(...previewBits(fields).map((text) => el('span', {}, text)));
+      const overlap = editorOverlap(fields);
       const bad = parseHM(fields.start) == null || parseHM(fields.end) == null
-        || fields.start === fields.end;
+        || fields.start === fields.end
+        || (scope === 'week' && !fields.days.length)
+        || Boolean(overlap);
       preview.classList.toggle('is-bad', bad);
       save.textContent = editing ? 'Save changes'
         : scope === 'week' ? 'Add weekly block'
@@ -1931,6 +1962,11 @@ function openEditor(schedule = null, opts = {}) {
       }
       if (scope === 'week' && !fields.days.length) {
         hint('Pick at least one day.');
+        return;
+      }
+      const overlap = editorOverlap(fields);
+      if (overlap) {
+        hint(`${overlapText(overlap, fields)}. Pick a free time.`);
         return;
       }
 
@@ -2244,26 +2280,231 @@ function openPlanAi() {
       updateDraftState();
       if (error) showError('');
     });
+    let micBtnAction = () => {};
+    let voiceOpen = false;
+    let voiceState = 'idle';
+    let voicePartial = '';
+    let voiceOff = null;
+    let voiceTimer = 0;
+    let voiceStarting = false;
+
+    const voiceStatus = el('p', { class: 'voice-status', role: 'status', 'aria-live': 'polite' }, 'Listening');
+    const voiceText = el('p', { class: 'voice-text' }, 'Say what your day looks like — classes, study, gym, dinner.');
+    const voiceBars = el('div', { class: 'voice-bars', 'aria-hidden': 'true' },
+      ...Array.from({ length: 7 }, () => el('i')));
+    const voiceOrb = el('button', {
+      class: 'voice-orb', type: 'button', 'aria-label': 'Stop listening',
+    },
+      el('span', { class: 'voice-orb-ring', 'aria-hidden': 'true' }),
+      el('span', { class: 'voice-orb-core', 'aria-hidden': 'true', innerHTML: svg('mic', 26) }));
+    const voiceStage = el('div', { class: 'voice-stage' }, voiceBars, voiceOrb);
+    const voiceMainBtn = el('button', { class: 'btn btn-primary btn-block voice-main', type: 'button' }, 'Done');
+    const voiceCancelBtn = el('button', { class: 'btn btn-subtle btn-block voice-cancel', type: 'button' }, 'Cancel');
+    const voicePanel = el('div', {
+      class: 'voice-panel', hidden: true, role: 'group', 'aria-label': 'Voice input',
+    },
+      el('div', { class: 'voice-head' },
+        el('span', { class: 'voice-dot', 'aria-hidden': 'true' }),
+        voiceStatus),
+      voiceStage,
+      voiceText,
+      el('div', { class: 'voice-actions' }, voiceCancelBtn, voiceMainBtn));
+
+    function clearVoiceTimer() {
+      if (voiceTimer) { clearTimeout(voiceTimer); voiceTimer = 0; }
+    }
+
+    function paintVoiceListening() {
+      voiceState = 'listening';
+      voicePanel.classList.remove('is-starting', 'is-stopping', 'is-error');
+      voicePanel.classList.add('is-listening');
+      voiceStatus.textContent = 'Listening';
+      if (!voicePartial) voiceText.textContent = 'Say what your day looks like — classes, study, gym, dinner.';
+      voiceText.classList.remove('is-error');
+      voiceMainBtn.disabled = false;
+      voiceMainBtn.textContent = 'Done';
+      voiceCancelBtn.disabled = false;
+      voiceCancelBtn.textContent = 'Cancel';
+      voiceOrb.disabled = false;
+      voiceOrb.setAttribute('aria-label', 'Stop listening');
+      clearVoiceTimer();
+      voiceTimer = setTimeout(() => {
+        if (voiceState !== 'listening') return;
+        if (voicePartial) acceptVoice(voicePartial);
+        else showVoiceError("I didn't catch that. Tap and speak again.");
+      }, 45000);
+    }
+
+    function paintVoiceStopping() {
+      voiceState = 'stopping';
+      voicePanel.classList.remove('is-listening', 'is-error');
+      voicePanel.classList.add('is-stopping');
+      voiceStatus.textContent = 'Finishing…';
+      voiceMainBtn.disabled = true;
+      voiceMainBtn.textContent = 'Finishing…';
+      voiceCancelBtn.disabled = false;
+      voiceCancelBtn.textContent = 'Cancel';
+      voiceOrb.disabled = true;
+      clearVoiceTimer();
+      voiceTimer = setTimeout(() => {
+        if (voiceState !== 'stopping') return;
+        if (voicePartial) acceptVoice(voicePartial);
+        else showVoiceError("I didn't catch that. Tap and speak again.");
+      }, 4000);
+    }
+
+    function showVoiceError(message) {
+      clearVoiceTimer();
+      voiceState = 'error';
+      voicePanel.classList.remove('is-starting', 'is-listening', 'is-stopping');
+      voicePanel.classList.add('is-error');
+      voiceStatus.textContent = 'Voice input';
+      voiceText.textContent = String(message || "I didn't catch that. Tap and speak again.");
+      voiceText.classList.add('is-error');
+      voiceMainBtn.disabled = false;
+      voiceMainBtn.textContent = 'Try again';
+      voiceCancelBtn.disabled = false;
+      voiceCancelBtn.textContent = 'Close';
+      voiceOrb.disabled = false;
+      voiceOrb.setAttribute('aria-label', 'Try voice input again');
+      voiceStage.style.setProperty('--voice-level', '0');
+      void speechCancel();
+    }
+
+    function hideVoice(shouldCancel, focusBack = true) {
+      clearVoiceTimer();
+      if (!voiceOpen && voicePanel.hidden) return;
+      voiceOpen = false;
+      voiceState = 'idle';
+      voicePartial = '';
+      if (voiceOff) { voiceOff(); voiceOff = null; }
+      if (shouldCancel) void speechCancel();
+      voicePanel.hidden = true;
+      voicePanel.classList.remove('is-starting', 'is-listening', 'is-stopping', 'is-error');
+      voiceStage.style.setProperty('--voice-level', '0');
+      const sheet = descInp.closest('.sheet');
+      if (sheet) sheet.classList.remove('is-voice');
+      if (focusBack && descInp.isConnected) descInp.focus({ preventScroll: true });
+    }
+
+    function acceptVoice(text) {
+      const clean = String(text || '').trim();
+      if (!clean) { showVoiceError("I didn't catch that. Tap and speak again."); return; }
+      const cur = descInp.value.trim();
+      descInp.value = cur ? `${cur} ${clean}` : clean;
+      updateDraftState();
+      showError('');
+      hideVoice(false);
+      hint('Added to your day.');
+    }
+
+    function handleSpeechEvent(ev) {
+      if (!voiceOpen || !ev) return;
+      const type = String(ev.type || '');
+      if (type === 'level') {
+        const raw = Number(ev.level) || 0;
+        const lvl = Math.max(0, Math.min(1, (raw + 2) / 12));
+        voiceStage.style.setProperty('--voice-level', lvl.toFixed(2));
+        return;
+      }
+      if (type === 'ready') return;
+      if (type === 'speech') {
+        if (voiceState === 'listening') voiceStatus.textContent = 'Hearing you…';
+        return;
+      }
+      if (type === 'partial') {
+        const t = String(ev.text || '').trim();
+        if (t) {
+          voicePartial = t;
+          voiceText.textContent = t;
+          voiceText.classList.remove('is-error');
+        }
+        return;
+      }
+      if (type === 'end') {
+        if (voiceState === 'listening') paintVoiceStopping();
+        return;
+      }
+      if (type === 'result') {
+        const t = String(ev.text || '').trim() || voicePartial;
+        acceptVoice(t);
+        return;
+      }
+      if (type === 'error') {
+        const code = Number(ev.code) || 0;
+        if (voicePartial && (voiceState === 'stopping' || code === 6 || code === 7)) {
+          acceptVoice(voicePartial);
+          return;
+        }
+        showVoiceError(String(ev.message || "I didn't catch that. Tap and speak again."));
+      }
+    }
+
+    async function beginVoice() {
+      if (!isNative) {
+        showError('Voice input is only available in the Android app.');
+        return;
+      }
+      if (voiceStarting || voiceState === 'listening' || voiceState === 'stopping') return;
+      voiceStarting = true;
+      if (!voiceOff) voiceOff = await onSpeech(handleSpeechEvent);
+      if (!voicePanel.isConnected) { voiceStarting = false; return; }
+      const wasOpen = voiceOpen;
+      voiceOpen = true;
+      voicePartial = '';
+      voiceState = 'starting';
+      voicePanel.hidden = false;
+      const sheet = descInp.closest('.sheet');
+      if (sheet) sheet.classList.add('is-voice');
+      voiceText.classList.remove('is-error');
+      voiceText.textContent = 'Say what your day looks like — classes, study, gym, dinner.';
+      voicePanel.classList.remove('is-listening', 'is-stopping', 'is-error');
+      voicePanel.classList.add('is-starting');
+      voiceStatus.textContent = 'Starting microphone…';
+      voiceMainBtn.disabled = true;
+      voiceMainBtn.textContent = 'Done';
+      voiceCancelBtn.disabled = false;
+      voiceCancelBtn.textContent = 'Cancel';
+      voiceOrb.disabled = true;
+      voiceOrb.setAttribute('aria-label', 'Voice input');
+      voiceStage.style.setProperty('--voice-level', '0');
+      if (!wasOpen) voicePanel.scrollIntoView({ block: 'nearest' });
+      const res = await speechStart({ lang: (navigator.language || 'en-US') });
+      voiceStarting = false;
+      if (!voiceOpen) {
+        void speechCancel();
+        return;
+      }
+      if (!res || !res.ok) {
+        showVoiceError(String(res?.error || 'Voice input is not available on this device.'));
+        return;
+      }
+      if (voiceState === 'starting') paintVoiceListening();
+    }
+
+    function stopVoice() {
+      if (voiceState !== 'listening') return;
+      paintVoiceStopping();
+      void speechStop();
+    }
+
+    micBtnAction = () => {
+      if (voiceState === 'error') beginVoice();
+      else if (!voiceOpen) beginVoice();
+    };
+    voiceMainBtn.addEventListener('click', () => {
+      if (voiceState === 'error') beginVoice();
+      else if (voiceState === 'listening') stopVoice();
+    });
+    voiceOrb.addEventListener('click', () => {
+      if (voiceState === 'error') beginVoice();
+      else if (voiceState === 'listening') stopVoice();
+    });
+    voiceCancelBtn.addEventListener('click', () => hideVoice(true));
+
     const micBtn = isNative ? el('button', {
       class: 'plan-ai-mic', type: 'button', 'aria-label': 'Speak your day',
-      onclick: async () => {
-        if (micBtn.disabled) return;
-        micBtn.disabled = true;
-        const label = micBtn.querySelector('.plan-ai-mic-label');
-        const old = label.textContent;
-        label.textContent = 'Listening…';
-        const res = await recognizeSpeech({ prompt: 'Describe your day' });
-        micBtn.disabled = false;
-        label.textContent = old;
-        if (!res) { showError('Voice input is only available in the Android app.'); return; }
-        if (res.error) { showError(res.error); return; }
-        showError('');
-        if (!res.text) return;
-        const cur = descInp.value.trim();
-        descInp.value = cur ? `${cur} ${res.text}` : res.text;
-        updateDraftState();
-        descInp.focus();
-      },
+      onclick: () => micBtnAction(),
     },
       el('span', { class: 'plan-ai-btn-icon', 'aria-hidden': 'true', innerHTML: svg('mic', 15) }),
       el('span', { class: 'plan-ai-mic-label' }, 'Speak')) : null;
@@ -2455,6 +2696,11 @@ function openPlanAi() {
     syncSetup();
     updateDraftState();
 
+    document.addEventListener('lockin:sheet-closed', () => {
+      if (voiceOpen) hideVoice(true, false);
+      else if (voiceOff) { voiceOff(); voiceOff = null; }
+    }, { once: true });
+
     return [
       el('p', { class: 'sheet-lede' },
         `Describe ${selected === todayKey() ? 'today' : dayTitle(selected)} and get a draft of blocks to review. Nothing is saved until you tap apply.`),
@@ -2463,6 +2709,7 @@ function openPlanAi() {
       el('div', { class: 'plan-ai-desc-head' },
         el('span', { class: 'plan-ai-label' }, 'Your day'),
         micBtn),
+      voicePanel,
       descInp,
       suggChips,
       errorEl,
