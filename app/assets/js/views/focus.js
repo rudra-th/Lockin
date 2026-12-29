@@ -16,10 +16,13 @@ import { openShareSheet } from '../share.js';
 import {
   isNative, pushBlockingWindows, strictStatus, startStrictMode, stopStrictMode,
   refreshStrict, launchApp, openStudyYouTube,
+  syncLiveTimer, stopLiveTimer,
 } from '../native.js';
 import { holdRepeat, haptic, reducedMotion } from '../motion.js';
 import { sessionSound } from '../sound.js';
+import { playSoundscape, stopSoundscape } from '../soundscape.js';
 import { taskAddForm } from '../tasks.js';
+import { recallEligible } from '../../../shared/core/session-notes.js';
 
 let timer = null;
 let wakeSentinel = null;
@@ -355,6 +358,7 @@ function begin() {
     Session.plannedEnd = Session.startedAt + Session.cfg.min * 60000;
   }
   sessionSound.start();
+  if (Session.cfg?.sound) playSoundscape(Session.cfg.sound);
   snapshot();
   takeOver(); // no-op safety net when armed-hold already latched it
   startTick();
@@ -371,6 +375,7 @@ function pauseStop() {
   Session.pauseCount += 1;
   Session.phase = 'paused';
   releaseAll();
+  stopSoundscape();
   snapshot();
   renderHost();
 }
@@ -380,6 +385,7 @@ function resumeStop() {
   sessionOwner = true;
   Session.startedAt = Date.now(); // elapsed continues from the bank
   Session.phase = 'running';
+  if (Session.cfg?.sound) playSoundscape(Session.cfg.sound);
   snapshot();
   takeOver();
   startTick();
@@ -407,6 +413,7 @@ function pauseTimer() {
   clearInterval(timer);
   timer = null;
   releaseAll();
+  stopSoundscape();
   snapshot();
   renderHost();
 }
@@ -424,6 +431,7 @@ function resumeTimer() {
   Session.plannedEnd = win.plannedEnd;
   Session.pausedAt = 0;
   Session.phase = 'running';
+  if (Session.cfg?.sound) playSoundscape(Session.cfg.sound);
   snapshot();
   takeOver();
   startTick();
@@ -490,6 +498,8 @@ function completeRound() {
     group: Session.groupId,
     day: sessionDay(Session.startedAt),
     taskIds: Session.cfg.taskIds || [],
+    label: Session.cfg.label || '',
+    sound: Session.cfg.sound || 'off',
     start: Session.startedAt,
     end: Session.plannedEnd,
     kind: 'focus',
@@ -524,6 +534,8 @@ function recordEarlyEnd(taskIds, start) {
     group: Session.groupId,
     day: sessionDay(start),
     taskIds: taskIds || [],
+    label: Session.cfg?.label || '',
+    sound: Session.cfg?.sound || 'off',
     start,
     end: Date.now(),
     kind: 'focus',
@@ -574,6 +586,7 @@ function finish(finished, opts = {}) {
     clearInterval(timer);
     timer = null;
     releaseAll();
+    stopSoundscape();
     if (!opts.discard) voidRoom();
     Session.lastDone = {
       done: false,
@@ -610,6 +623,7 @@ function finish(finished, opts = {}) {
   clearInterval(timer);
   timer = null;
   releaseAll();
+  stopSoundscape();
   /* Stopwatch sessions write their record here — the engine never hits
      completeRound for them. An early end keeps every second, a discard does not. */
   if (outcome.writeRecord) {
@@ -618,6 +632,8 @@ function finish(finished, opts = {}) {
       group: Session.groupId,
       day: sessionDay(Session.watchStart),
       taskIds: Session.cfg.taskIds || [],
+      label: Session.cfg.label || '',
+      sound: Session.cfg.sound || 'off',
       start: Session.watchStart,
       end: Date.now(),
       secs: outcome.secs,
@@ -721,7 +737,23 @@ export function skipBlockOccurrence(schedule, day = todayKey()) {
   Store.skipBlock(schedule.id, day);
 }
 
+function syncLiveNotification() {
+  if (Session.phase === 'running' || Session.phase === 'paused') {
+    const stopMode = Session.cfg?.mode === 'stop';
+    syncLiveTimer({
+      active: true,
+      label: Session.cfg?.label || 'Focus session',
+      startedAt: Session.watchStart || Session.startedAt || Date.now(),
+      endsAt: stopMode ? 0 : (Session.plannedEnd || 0),
+      paused: Session.phase === 'paused',
+    });
+  } else {
+    stopLiveTimer();
+  }
+}
+
 function renderHost() {
+  syncLiveNotification();
   const host = document.getElementById('view');
   if (!host || Router.parse().path !== '/focus') return;
   const phaseChanged = Session.phase !== lastPhase;
@@ -771,6 +803,9 @@ function setupScreen() {
   let pomo = q.get('mode') === 'pomo';
   if (pomo) mode = 'timer'; // a Pomodoro is timed; the mode segment shows it as its own choice
   let strictOn = Boolean(Store.state.settings.strictMode);
+  let label = String(q.get('label') || '').trim().slice(0, 40);
+  const savedSound = Store.state.settings.soundscape;
+  let sound = savedSound === 'brown' || savedSound === 'rain' ? savedSound : 'off';
 
   /* A Pomodoro keeps its own focus length: lastMin belongs to the plain timer. */
   const askedMin = Number(q.get('min'));
@@ -1010,7 +1045,7 @@ function setupScreen() {
     const what = mode === 'stop' ? 'Stopwatch' : pomo ? 'Pomodoro' : 'Timer';
     const hold = strictOn ? 'Room' : 'Gentle';
     const n = pickedTasks.size;
-    return `${what} · ${hold}${n ? ` · ${n} task${n === 1 ? '' : 's'}` : ''}`;
+    return `${what} · ${hold}${label ? ` · ${label}` : ''}${n ? ` · ${n} task${n === 1 ? '' : 's'}` : ''}`;
   }
 
   function paintSession() { sessionSub.textContent = sessionSummary(); }
@@ -1028,14 +1063,17 @@ function setupScreen() {
       return wrap;
     };
 
-    const modeSeg = seg([['timer', 'Timer'], ['pomo', 'Pomodoro'], ['stop', 'Stopwatch']],
-      () => (mode === 'stop' ? 'stop' : pomo ? 'pomo' : 'timer'),
-      (v) => {
-        if (v === 'stop') { mode = 'stop'; pomo = false; }
-        else if (v === 'pomo') { mode = 'timer'; pomo = true; selectMin(pomoMin); }
-        else { mode = 'timer'; pomo = false; selectMin(timerMin); }
-        paintMode();
-      }, 'Session mode');
+    /* Mode lives on the Focus screen itself now (Timer · Stopwatch, with
+       Pomodoro inside Timer); the sheet keeps hold, label and tasks. */
+    const labelInput = el('input', {
+      class: 'input session-label', type: 'text', maxlength: '40',
+      placeholder: q.get('label') ? '' : 'e.g. Physics — chapter 4',
+      'aria-label': 'Session label', value: label,
+    });
+    labelInput.addEventListener('input', () => {
+      label = labelInput.value.trim().slice(0, 40);
+      paintSession();
+    });
 
     const holdSeg = seg([['gentle', 'Gentle'], ['room', 'Room']],
       () => (strictOn ? 'room' : 'gentle'),
@@ -1073,7 +1111,7 @@ function setupScreen() {
 
     openSheet('Session', (close) => [
       el('div', { class: 'fields session-sheet' },
-        el('div', { class: 'field' }, el('span', {}, 'Mode'), modeSeg),
+        el('div', { class: 'field' }, el('span', {}, 'What is this session for?'), labelInput),
         el('div', { class: 'field' }, el('span', {}, 'Hold'), holdSeg, holdNote),
       ),
       el('div', { class: 'field session-sheet' },
@@ -1099,12 +1137,19 @@ function setupScreen() {
 
   function paintMode() {
     /* A stopwatch has no length to choose; hide the whole control instead of
-       leaving an empty dial. */
+       leaving an empty dial. Pomodoro is a switch inside Timer. */
     const isPomo = pomo && mode !== 'stop';
     lengthCard.hidden = mode === 'stop';
+    pomoToggle.hidden = mode === 'stop';
     pomoRows.hidden = !isPomo;
     lenRow.hidden = isPomo;
     pomoLenRow.hidden = !isPomo;
+    modeBtns.timer.setAttribute('aria-pressed', String(mode === 'timer'));
+    modeBtns.stop.setAttribute('aria-pressed', String(mode === 'stop'));
+    modeBtns.timer.classList.toggle('is-on', mode === 'timer');
+    modeBtns.stop.classList.toggle('is-on', mode === 'stop');
+    pomoSwitch.setAttribute('aria-checked', String(pomo));
+    pomoSwitch.classList.toggle('is-on', pomo);
     section.classList.toggle('is-stop', mode === 'stop');
     startLabel.textContent = startText();
     paintSession();
@@ -1115,6 +1160,7 @@ function setupScreen() {
     pomoDirty = {};
     Store.set((s) => {
       s.settings.lastMode = mode;
+      s.settings.soundscape = sound;
       /* A Pomodoro's focus length is not the plain timer's last length. */
       if (mode === 'timer' && !pomo) s.settings.lastMin = min;
       if (pomo) s.settings.pomo = { focus: min, break: breakMin, cycles };
@@ -1122,8 +1168,9 @@ function setupScreen() {
   }
 
   function cfgFor() {
+    const meta = { label, sound };
     return mode === 'stop'
-      ? { min: 0, taskIds: [...pickedTasks], rounds: 1, breakMin: 0, mode: 'stop', strict: strictOn }
+      ? { min: 0, taskIds: [...pickedTasks], rounds: 1, breakMin: 0, mode: 'stop', strict: strictOn, ...meta }
       : {
         min,
         taskIds: [...pickedTasks],
@@ -1131,6 +1178,7 @@ function setupScreen() {
         breakMin: pomo ? breakMin : 0,
         mode: 'timer',
         strict: strictOn,
+        ...meta,
       };
   }
 
@@ -1152,9 +1200,65 @@ function setupScreen() {
     begin();
   }
 
+  /* Two choices on the surface: Timer and Stopwatch. Pomodoro is a switch
+     inside Timer, so the screen stays a single decision. */
+  const modeBtns = {};
+  const modeSw = el('div', { class: 'segmented focus-modes', role: 'group', 'aria-label': 'Focus mode' },
+    [['timer', 'Timer'], ['stop', 'Stopwatch']].map(([id, text]) => {
+      const b = el('button', {
+        class: 'seg-btn', type: 'button', 'aria-pressed': 'false',
+        onclick: () => {
+          if (id === mode) return;
+          mode = id;
+          if (id === 'timer') selectMin(pomo ? pomoMin : timerMin);
+          paintMode();
+        },
+      }, text);
+      modeBtns[id] = b;
+      return b;
+    }));
+
+  const pomoSwitch = el('button', {
+    class: 'switch', type: 'button', role: 'switch', 'aria-checked': 'false',
+    'aria-label': 'Pomodoro rounds',
+    onclick: () => {
+      pomo = !pomo;
+      mode = 'timer';
+      selectMin(pomo ? pomoMin : timerMin);
+      paintMode();
+    },
+  });
+  const pomoToggle = el('div', { class: 'pomo-toggle' },
+    el('div', { class: 'pomo-toggle-txt' },
+      el('b', {}, 'Pomodoro'),
+      el('span', {}, 'Focused rounds with short breaks')),
+    pomoSwitch);
+
   /* One control, one surface: the number, its ±, the Pomodoro pair and the five
      presets are the same decision, so they live in the same card. */
-  const lengthCard = el('div', { class: 'focus-length' }, hero, pomoRows, lenRow, pomoLenRow);
+  const lengthCard = el('div', { class: 'focus-length' }, hero, pomoToggle, pomoRows, lenRow, pomoLenRow);
+
+  /* Soundscape — generated offline with Web Audio, saved across sessions. */
+  const soundBtns = {};
+  const soundRow = el('div', { class: 'sound-row' },
+    el('span', { class: 'sound-label' }, 'Sound'),
+    el('div', { class: 'segmented sound-seg', role: 'group', 'aria-label': 'Soundscape' },
+      [['off', 'Off'], ['brown', 'Brown noise'], ['rain', 'Rain']].map(([id, text]) => {
+        const b = el('button', {
+          class: 'seg-btn', type: 'button', 'aria-pressed': String(sound === id),
+          onclick: () => {
+            sound = id;
+            Object.entries(soundBtns).forEach(([k, node]) => {
+              node.setAttribute('aria-pressed', String(k === sound));
+            });
+            Store.set((s) => { s.settings.soundscape = sound; });
+            if (sound === 'off') stopSoundscape();
+            else playSoundscape(sound);
+          },
+        }, text);
+        soundBtns[id] = b;
+        return b;
+      })));
 
   const section = el('section', { class: 'study' },
     head,
@@ -1162,8 +1266,10 @@ function setupScreen() {
        group: they float together between the header and the thumb-reach
        footer instead of leaving a dead band under the row. */
     el('div', { class: 'focus-main' },
+      modeSw,
       lengthCard,
       sessionRow,
+      soundRow,
       ...(studyRow ? [studyRow] : [])),
     el('div', { class: 'study-foot' }, startBtn),
   );
@@ -1665,6 +1771,147 @@ function confettiBurst() {
   return el('div', { class: 'confetti-field', 'aria-hidden': 'true' }, pieces);
 }
 
+/* The most recent banked focus record, which the post-session note attaches to. */
+function lastFocusRecord() {
+  const list = Store.state.sessions || [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const s = list[i];
+    if (s.kind === 'focus' && !s.voided && Store.sessionMins(s) >= 1) return s;
+  }
+  return null;
+}
+
+function saveRecordField(id, patch) {
+  Store.set((s) => {
+    const row = s.sessions.find((r) => r.id === id);
+    if (row) Object.assign(row, patch);
+  });
+}
+
+/* Post-session check-in: was it productive, what did you study, do you
+   remember it. Over 15 minutes it also offers a light 1-minute recall. */
+function checkinPanel() {
+  const rec = lastFocusRecord();
+  if (!rec) return null;
+  const mins = Store.sessionMins(rec);
+  const existing = rec.checkin || {};
+  let productive = existing.productive || '';
+  let remember = existing.remember || '';
+  let note = existing.note || '';
+  let recall = rec.recall || '';
+  let saved = Boolean(rec.checkin);
+
+  const save = () => {
+    saveRecordField(rec.id, {
+      checkin: { productive, note: note.trim(), remember, at: Date.now() },
+    });
+    saved = true;
+    hint('Note saved to your progress');
+  };
+
+  const chipRow = (items, get, set) => {
+    const wrap = el('div', { class: 'checkin-chips' });
+    items.forEach(([id, text]) => {
+      wrap.append(el('button', {
+        class: 'chip', type: 'button', 'aria-pressed': String(get() === id),
+        onclick: () => {
+          set(get() === id ? '' : id);
+          wrap.querySelectorAll('.chip').forEach((c, i) => {
+            c.setAttribute('aria-pressed', String(get() === items[i][0]));
+          });
+          saved = false;
+        },
+      }, text));
+    });
+    return wrap;
+  };
+  const prodRow = chipRow([['yes', 'Yes'], ['okay', 'Okay'], ['no', 'No']], () => productive, (v) => { productive = v; });
+  const remRow = chipRow([['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], () => remember, (v) => { remember = v; });
+  const noteInput = el('textarea', {
+    class: 'input checkin-note', rows: '2', maxlength: '240',
+    placeholder: 'e.g. Thermodynamics — first and second law, 5 practice sums',
+    'aria-label': 'What did you study?',
+  });
+  noteInput.value = note;
+  noteInput.addEventListener('input', () => { note = noteInput.value; saved = false; });
+
+  const saveBtn = el('button', {
+    class: 'btn btn-primary btn-block checkin-save', type: 'button',
+    onclick: () => { save(); saveBtn.textContent = 'Saved'; },
+  }, 'Save note');
+  noteInput.addEventListener('input', () => { saveBtn.textContent = 'Save note'; });
+  prodRow.addEventListener('click', () => { saveBtn.textContent = 'Save note'; });
+  remRow.addEventListener('click', () => { saveBtn.textContent = 'Save note'; });
+
+  const recallWrap = el('div', { class: 'recall-wrap' });
+  if (recallEligible(mins)) {
+    const recallInput = el('textarea', {
+      class: 'input checkin-note', rows: '2', maxlength: '300',
+      placeholder: 'Everything you remember, in your own words…',
+      'aria-label': 'Recall notes',
+    });
+    recallInput.value = recall;
+    const recallSave = el('button', {
+      class: 'btn btn-subtle btn-block', type: 'button',
+      onclick: () => {
+        recall = recallInput.value.trim();
+        saveRecordField(rec.id, { recall });
+        hint('Recall saved');
+        recallSave.textContent = 'Recall saved';
+      },
+    }, 'Save recall');
+    const startRecall = el('button', {
+      class: 'btn btn-subtle btn-block', type: 'button',
+      onclick: () => {
+        let left = 60;
+        recallBox.hidden = false;
+        recallInput.hidden = true;
+        recallSave.hidden = true;
+        startRecall.disabled = true;
+        recallTime.textContent = '1:00';
+        recallPrompt.textContent = 'Look away. Say out loud everything you learned.';
+        const t = setInterval(() => {
+          left -= 1;
+          recallTime.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+          if (left <= 0) {
+            clearInterval(t);
+            recallTime.textContent = 'Time';
+            recallPrompt.textContent = 'Now write down everything you remember.';
+            recallInput.hidden = false;
+            recallSave.hidden = false;
+            startRecall.disabled = false;
+            recallInput.focus();
+          }
+        }, 1000);
+      },
+    }, 'Start 1-min recall');
+    const recallTime = el('div', { class: 'recall-time' }, '1:00');
+    const recallPrompt = el('p', { class: 'recall-prompt' }, 'Look away and say everything you learned in this session.');
+    const recallBox = el('div', { class: 'recall-box' }, recallTime, recallPrompt);
+    recallWrap.append(
+      el('div', { class: 'checkin-sep' }),
+      el('div', { class: 'checkin-q' }, '1-minute recall'),
+      el('p', { class: 'checkin-hint' }, 'Over 15 minutes studied — say it back before you move on.'),
+      startRecall, recallBox, recallInput, recallSave,
+    );
+  }
+
+  const row = el('div', { class: 'checkin' },
+    el('div', { class: 'checkin-head' },
+      el('b', {}, 'Close the loop'),
+      saved ? el('span', { class: 'checkin-saved' }, 'Saved') : null),
+    el('div', { class: 'checkin-q' }, 'Was it productive?'),
+    prodRow,
+    el('div', { class: 'checkin-q' }, 'What did you study?'),
+    noteInput,
+    el('div', { class: 'checkin-q' }, 'Do you remember it?'),
+    remRow,
+    saveBtn,
+    recallWrap,
+  );
+  return row;
+}
+
 function doneScreen() {
   const d = Session.lastDone || { done: false, mins: 0 };
   const bankedText = d.secs != null ? fmtWatch(d.secs) : fmtMin(d.mins);
@@ -1701,6 +1948,7 @@ function doneScreen() {
       el('div', { class: 'done-today' }, `${fmtMin(today)} focused today`),
       el('p', { class: 'done-line' }, line),
       meter,
+      d.voided || d.discarded ? null : checkinPanel(),
       el('div', { class: 'done-actions' },
         el('button', {
           class: 'btn btn-primary',
@@ -1807,6 +2055,7 @@ function releaseEngine() {
   timer = null;
   releaseKiosk();
   releaseAll();
+  stopSoundscape();
   Session.phase = 'idle';
   Session.lastDone = null;
   Session.pausedAt = 0;
@@ -1861,10 +2110,30 @@ function mount() {
   resumeFromSnapshot();
   adoptForeignSession();
   document.addEventListener('lockin:changed', onForeignChange);
+
+  /* Quick Settings tile and notification actions drive the session through
+     one-shot flags in the hash: /focus?pause=1 or /focus?stop=1. */
+  const intent = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (intent.get('stop') === '1' || intent.get('pause') === '1') {
+    history.replaceState(null, '', '#/focus');
+    if (intent.get('stop') === '1') {
+      if (['running', 'paused', 'break'].includes(Session.phase)) {
+        finish(false, { skipSegment: Session.phase === 'break' });
+      }
+    } else if (Session.phase === 'running') {
+      if (Session.cfg?.mode === 'stop') pauseStop();
+      else pauseTimer();
+    } else if (Session.phase === 'paused') {
+      if (Session.cfg?.mode === 'stop') resumeStop();
+      else resumeTimer();
+    }
+  }
+
   renderHost();
 }
 
 function unmount() {
+  if (!['running', 'break', 'paused'].includes(Session.phase)) stopSoundscape();
   document.removeEventListener('lockin:changed', onForeignChange);
   document.body.dataset.mode = '';
   document.querySelectorAll('body > .session').forEach((n) => n.remove());

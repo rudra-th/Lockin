@@ -67,7 +67,24 @@ import { authErrorMessage, errorCodeOf, isCancel } from '../../shared/core/auth-
 import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
 import { ownership } from '../../shared/core/owner.js';
 import { buildSummary } from './summary.js';
-import { sessionSound } from './sound.js';import { goalWeek, days7, blockFacts, glanceFacts } from '../../shared/core/glance.js';
+import { sessionSound } from './sound.js';
+import { soundscapeChoice, soundscapeKind, playSoundscape, stopSoundscape } from './soundscape.js';
+import { posterMeta, formatDuration as posterDuration } from '../../shared/core/day-poster.js';
+import {
+  PRODUCTIVE_LABEL, recallEligible, noteEligible, noteEntry, filterNoteEntries,
+} from '../../shared/core/session-notes.js';
+import {
+  sessionMins, focusSessions, goldenHours, goldenSummary, hourLabel, adherenceRow,
+  adherenceRows, adherenceSummary, monthKeyOf, monthRange, shiftMonth, monthLabel,
+  monthWrapped, daySummary,
+} from '../../shared/core/insights.js';
+import {
+  icsEscape, icsStamp, icsFold, buildIcs, eventsFromModel, icsFromModel, icsFileName,
+} from '../../shared/core/ics.js';
+import {
+  b64urlEncode, b64urlDecode, encodePlan, decodePlan, parsePlanToken, buildPlanLink, planFromParams,
+} from '../../shared/core/plan-link.js';
+import { goalWeek, days7, blockFacts, glanceFacts } from '../../shared/core/glance.js';
 import { resolveAppearance } from './appearance.js';
 import { utf8Bytes, utf8Text, bytesToBase64, base64ToBytes } from '../../shared/core/pdf/base64.js';
 import { pdfModel } from '../../shared/core/pdf/model.js';
@@ -2900,6 +2917,298 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     const back = readPayload(pdfText(writePdf(model)));
     eq(back.model.total, 42);
     eq(back.model.days[6].blocks[5].name, 'Art portfolio');
+  });
+
+  group('Insights: golden hours, adherence, wrapped, debrief');
+
+  test('golden hours bin by start hour and skip voided sessions', () => {
+    const at = (h, m = 0) => new Date(2026, 11, 16, h, m).getTime();
+    const sessions = [
+      { kind: 'focus', start: at(18, 5), end: at(18, 50) },
+      { kind: 'focus', start: at(18, 55), end: at(19, 25) },
+      { kind: 'focus', start: at(9), end: at(10), voided: true },
+      { kind: 'break', start: at(9), end: at(10) },
+      { kind: 'focus', start: at(7), end: at(7), secs: 600 },
+    ];
+    eq(sessionMins(sessions[0]), 45);
+    eq(sessionMins(sessions[4]), 10);
+    eq(focusSessions(sessions).length, 3);
+    const hours = goldenHours(sessions);
+    eq(hours.length, 24);
+    eq(hours[18].mins, 75);
+    eq(hours[18].count, 2);
+    eq(hours[19].mins, 0);
+    eq(hours[9].mins, 0);
+    eq(hours[7].mins, 10);
+    const sum = goldenSummary(sessions);
+    eq(sum.hasData, true);
+    eq(sum.peak.hour, 18);
+    eq(sum.peak.mins, 75);
+    eq(sum.totalMins, 85);
+    eq(sum.top.map((h) => h.hour), [18, 7]);
+    eq(hourLabel(18), '18:00');
+    eq(hourLabel(30), '23:00');
+    eq(goldenSummary([]).hasData, false);
+  });
+
+  test('adherence compares focus minutes with planned block minutes', () => {
+    const row = adherenceRow({ day: '2026-12-16', planned: 100, actual: 80 });
+    eq(row.pct, 80);
+    eq(row.delta, -20);
+    eq(row.met, true);
+    eq(adherenceRow({ planned: 100, actual: 79 }).met, false);
+    eq(adherenceRow({ planned: 0, actual: 30 }).pct, 0);
+    const at = (h) => new Date(2026, 11, 16, h).getTime();
+    const rows = adherenceRows({
+      days: ['2026-12-16'],
+      sessions: [{ kind: 'focus', day: '2026-12-16', start: at(9), end: at(10) }],
+      blocksOn: () => [
+        { id: 'a', kind: 'study', s: 20, e: 22 },
+        { id: 'b', kind: 'sleep', s: 0, e: 16 },
+      ],
+    });
+    eq(rows[0].planned, 60);
+    eq(rows[0].actual, 60);
+    const sum = adherenceSummary(rows.concat([{ day: '2026-12-17', planned: 60, actual: 0 }]));
+    eq(sum.planned, 120);
+    eq(sum.actual, 60);
+    eq(sum.pct, 50);
+    eq(sum.metDays, 1);
+  });
+
+  test('month wrapped rolls focus, targets, streak and tasks into one card', () => {
+    eq(monthKeyOf('2026-12-29'), '2026-12');
+    eq(monthRange('2026-12').days, 31);
+    eq(shiftMonth('2026-12', 1), '2027-01');
+    eq(shiftMonth('2026-01', -1), '2025-12');
+    eq(monthLabel('2026-12'), 'December 2026');
+    const at = (d, h) => new Date(2026, 11, d, h).getTime();
+    const sessions = [
+      { kind: 'focus', day: '2026-12-28', start: at(28, 18), end: at(28, 19) },
+      { kind: 'focus', day: '2026-12-29', start: at(29, 18), end: at(29, 20) },
+      { kind: 'focus', day: '2026-12-27', start: at(27, 9), end: at(27, 9), secs: 1800 },
+      { kind: 'focus', day: '2026-11-30', start: new Date(2026, 10, 30, 10).getTime(), end: new Date(2026, 10, 30, 11).getTime() },
+      { kind: 'focus', day: '2026-12-29', start: at(29, 21), end: at(29, 22), voided: true },
+    ];
+    const tasks = [
+      { id: 't1', title: 'Finish flashcards', date: '2026-12-29', doneAt: at(29, 12) },
+      { id: 't2', title: 'Old task', date: '2026-12-20', doneAt: at(20, 12) },
+      { id: 't3', title: 'Not done', date: '2026-12-29' },
+    ];
+    const wrap = monthWrapped({
+      monthKey: '2026-12', today: '2026-12-29', sessions, tasks, goalFor: () => 30,
+    });
+    eq(wrap.total, 60 + 120 + 30);
+    eq(wrap.focusDays, 3);
+    eq(wrap.targetDays, 3);
+    eq(wrap.streak, 3);
+    eq(wrap.bestDay, '2026-12-29');
+    eq(wrap.bestMins, 120);
+    eq(wrap.bestHour, 18);
+    eq(wrap.average, Math.round(210 / 29));
+    eq(wrap.prevTotal, 60);
+    eq(wrap.changePct, 250);
+    eq(wrap.tasksDone, 2);
+    eq(wrap.topTask, 'Finish flashcards');
+    eq(wrap.hasData, true);
+    eq(wrap.elapsedDays, 29);
+    const empty = monthWrapped({ monthKey: '2026-01', today: '2026-12-29', sessions: [] });
+    eq(empty.hasData, false);
+    eq(empty.changePct, null);
+  });
+
+  test('end-of-day summary compares planned blocks with real focus', () => {
+    const at = (h) => new Date(2026, 11, 29, h).getTime();
+    const sum = daySummary({
+      day: '2026-12-29',
+      sessions: [{ kind: 'focus', day: '2026-12-29', start: at(9), end: at(10) }],
+      blocks: [{ kind: 'study', s: 20, e: 24 }, { kind: 'sleep', s: 0, e: 14 }],
+      tasks: [
+        { title: 'A', date: '2026-12-29', doneAt: at(11) },
+        { title: 'B', date: '2026-12-29' },
+      ],
+    });
+    eq(sum.actual, 60);
+    eq(sum.planned, 120);
+    eq(sum.pct, 50);
+    eq(sum.met, false);
+    eq(sum.tasksDone, 1);
+    eq(sum.tasksOpen, 1);
+  });
+
+  group('ICS export + shareable plan links');
+
+  test('ICS export escapes, folds and stamps a day model as UTC events', () => {
+    eq(icsEscape('A; B, C\\D\ne'), 'A\\; B\\, C\\\\D\\ne');
+    eq(icsStamp(new Date(Date.UTC(2026, 11, 16, 8, 30, 5))), '20261216T083005Z');
+    const long = icsFold(`SUMMARY:${'x'.repeat(120)}`);
+    eq(long.split('\r\n').length > 1, true);
+    eq(long.split('\r\n').every((l, i) => i === 0 || l.startsWith(' ')), true);
+    const model = pdfModel({
+      schedules: [
+        normalizeSchedule({ id: 'a', name: 'Physics; Lab', start: '09:00', end: '10:30', days: [3], kind: 'study' }),
+        normalizeSchedule({ id: 'b', name: 'Gym', start: '18:00', end: '19:00', days: [3], kind: 'other' }),
+      ],
+      weekStart: new Date(2026, 11, 14),
+      scope: 'day',
+      selected: '2026-12-16',
+    });
+    const events = eventsFromModel(model);
+    eq(events.length, 2);
+    eq(events[0].summary, 'Physics; Lab');
+    const { text, name } = icsFromModel(model, { now: new Date(Date.UTC(2026, 0, 1)) });
+    eq(name, 'lockin-day-2026-12-16.ics');
+    eq(text.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'), true);
+    eq(text.endsWith('END:VCALENDAR\r\n'), true);
+    eq(text.includes('SUMMARY:Physics\\; Lab'), true);
+    eq(text.includes(`DTSTART:${icsStamp(new Date(2026, 11, 16, 9, 0))}`), true);
+    eq(text.includes(`DTEND:${icsStamp(new Date(2026, 11, 16, 10, 30))}`), true);
+    eq(text.includes('DTSTAMP:20260101T000000Z'), true);
+    eq(icsFileName(model), 'lockin-day-2026-12-16.ics');
+    const week = icsFromModel({ ...model, scope: 'week', weekStart: '2026-12-14' });
+    eq(week.name, 'lockin-week-2026-12-14.ics');
+    eq(buildIcs({ events: [], calendarName: 'A, B' }).includes('X-WR-CALNAME:A\\, B'), true);
+    eq(buildIcs({ events: [events[0], { ...events[0], end: events[0].start }] }).match(/BEGIN:VEVENT/g).length, 1);
+  });
+
+  test('plan links survive unicode, dates and round-tripping', () => {
+    const text = 'study — 物理';
+    eq(b64urlDecode(b64urlEncode(text)), text);
+    const schedules = [
+      normalizeSchedule({ id: 'a', name: 'Physics — 物理', start: '09:00', end: '10:30', days: [1, 3, 5], kind: 'study', lock: 'apps', remind: 10 }),
+      normalizeSchedule({ id: 'b', name: 'Lab', start: '18:00', end: '19:00', date: '2026-12-16', kind: 'other', alarm: false, endAlert: false }),
+      normalizeSchedule({ id: 'c', name: 'Disabled', start: '08:00', end: '09:00', days: [2], enabled: false }),
+    ];
+    const token = encodePlan(schedules);
+    eq(token.length > 10, true);
+    eq(token.includes('='), false);
+    const decoded = decodePlan(token);
+    eq(decoded.length, 2);
+    eq(decoded[0].name, 'Physics — 物理');
+    eq(decoded[0].days, [1, 3, 5]);
+    eq(decoded[0].lock, 'apps');
+    eq(decoded[0].remind, 10);
+    eq(decoded[1].date, '2026-12-16');
+    eq(decoded[1].alarm, false);
+    const link = buildPlanLink(schedules);
+    eq(link.startsWith('https://lockin.surge.sh/#/schedule?plan='), true);
+    eq(parsePlanToken(link), token);
+    eq(parsePlanToken(token), token);
+    eq(parsePlanToken('https://x.test/#/schedule?plan=' + token + '&x=1'), token);
+    const incoming = planFromParams({ plan: token });
+    eq(incoming.schedules.length, 2);
+    eq(planFromParams({ plan: '!!!!' }), null);
+    eq(planFromParams({}), null);
+    eq(decodePlan('not a token'), null);
+    eq(decodePlan(b64urlEncode('{"v":2,"p":[]}')), null);
+    eq(encodePlan([]), '');
+    eq(buildPlanLink([]), '');
+  });
+
+  group('Day plan PDF + image + notes');
+
+  test('a day PDF is one A4 landscape page with a timeline, not a week grid', () => {
+    const day = pdfModel({
+      schedules: [
+        normalizeSchedule({ id: 'a', name: 'Physics', start: '09:00', end: '10:30', days: [3], kind: 'study' }),
+        normalizeSchedule({ id: 'b', name: 'Gym', start: '18:00', end: '19:00', days: [3], kind: 'other' }),
+      ],
+      weekStart: new Date(2026, 11, 14),
+      scope: 'day',
+      selected: '2026-12-16',
+    });
+    const s = pdfText(writePdf(day, { now: new Date(2026, 11, 16) }));
+    eq((s.match(/\/Type \/Page\b/g) || []).length, 1);
+    eq(s.includes('/MediaBox [0 0 842 595]'), true);
+    eq(s.includes('DAILY PLAN'), true);
+    eq(s.includes('TIMELINE'), true);
+    eq(s.includes('STUDY PLANNED'), true);
+    eq(s.includes('DAY COVERED'), true);
+    eq(s.includes('Physics'), true);
+    eq(s.includes('Wednesday'), true);
+    eq(s.includes('Nothing planned yet'), false);
+    eq(s.trimEnd().endsWith('%%EOF'), true);
+  });
+
+  test('an empty day PDF says so and still keeps one page', () => {
+    const day = pdfModel({
+      schedules: [], weekStart: new Date(2026, 11, 14), scope: 'day', selected: '2026-12-16',
+    });
+    const s = pdfText(writePdf(day));
+    eq((s.match(/\/Type \/Page\b/g) || []).length, 1);
+    eq(s.includes('Nothing planned yet'), true);
+  });
+
+  test('day poster facts sort blocks, total study time and date the day', () => {
+    const model = pdfModel({
+      schedules: [
+        normalizeSchedule({ id: 'b', name: 'Gym', start: '18:00', end: '19:00', days: [3], kind: 'other' }),
+        normalizeSchedule({ id: 'a', name: 'Physics', start: '09:00', end: '10:30', days: [3], kind: 'study' }),
+        normalizeSchedule({ id: 'c', name: 'Maths', start: '11:00', end: '12:00', days: [3], kind: 'study' }),
+      ],
+      weekStart: new Date(2026, 11, 14),
+      scope: 'day',
+      selected: '2026-12-16',
+    });
+    const meta = posterMeta(model);
+    eq(meta.blocks.map((b) => b.name), ['Physics', 'Maths', 'Gym']);
+    eq(meta.study, 150);
+    eq(meta.studyLabel, '2h 30m');
+    eq(meta.weekday, 'WED');
+    eq(meta.dateLine, '16 December 2026');
+    eq(meta.blockLabel, '3 blocks');
+    eq(posterDuration(60), '1h');
+    eq(posterDuration(45), '45m');
+    const empty = posterMeta({ days: [] });
+    eq(empty.weekday, 'DAY');
+    eq(empty.blockLabel, '0 blocks');
+    eq(empty.dateLine, '');
+  });
+
+  test('soundscape choice only accepts brown noise or rain', () => {
+    eq(soundscapeChoice('brown'), 'brown');
+    eq(soundscapeChoice('rain'), 'rain');
+    eq(soundscapeChoice('off'), 'off');
+    eq(soundscapeChoice('thunder'), 'off');
+    eq(soundscapeKind(), 'off');
+    playSoundscape('thunder');
+    eq(soundscapeKind(), 'off');
+    stopSoundscape();
+    eq(soundscapeKind(), 'off');
+  });
+
+  test('recall is offered only for sessions of 15 minutes or more', () => {
+    eq(recallEligible(15), true);
+    eq(recallEligible(60), true);
+    eq(recallEligible(14), false);
+    eq(recallEligible(0), false);
+  });
+
+  test('note entries search label, note and recall; progress shows only saved notes', () => {
+    const tasks = [{ id: 't1', title: 'Thermodynamics' }, { id: 't2', title: 'Algebra' }];
+    const saved = {
+      id: 's1', label: '', taskIds: ['t1'], recall: 'Entropy always rises',
+      checkin: { productive: 'yes', note: 'First and second law', remember: 'partly' },
+    };
+    const recallOnly = { id: 's2', recall: 'Mitochondria', taskIds: ['t2'] };
+    const empty = { id: 's3', checkin: { productive: '', note: '' } };
+    eq(noteEligible(saved), true);
+    eq(noteEligible(recallOnly), true);
+    eq(noteEligible(empty), false);
+    eq(noteEligible(null), false);
+    const a = noteEntry(saved, tasks);
+    const b = noteEntry(recallOnly, tasks);
+    eq(a.label, 'Thermodynamics');
+    eq(a.note, 'First and second law');
+    eq(a.recall, 'Entropy always rises');
+    eq(a.productive, 'yes');
+    eq(PRODUCTIVE_LABEL.no, 'Not productive');
+    eq(b.label, 'Algebra');
+    eq(filterNoteEntries([a, b], 'entropy').map((e) => e.id), ['s1']);
+    eq(filterNoteEntries([a, b], 'ALGEBRA').map((e) => e.id), ['s2']);
+    eq(filterNoteEntries([a, b], 'second law').map((e) => e.id), ['s1']);
+    eq(filterNoteEntries([a, b], '  ').map((e) => e.id), ['s1', 's2']);
+    eq(filterNoteEntries([a, b], 'chemistry').length, 0);
   });
 
   group('PDF reader');

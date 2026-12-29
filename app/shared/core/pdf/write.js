@@ -130,6 +130,123 @@ function laneAssignment(blocks) {
   return { rows, laneCount: Math.max(1, lanes.length) };
 }
 
+/** Minutes of a kind across the model's days. */
+function kindMinutes(days, kind) {
+  let mins = 0;
+  for (const day of days) {
+    for (const block of day.blocks) {
+      if ((block.kind || 'other') === kind) mins += block.end - block.start;
+    }
+  }
+  return mins;
+}
+
+/**
+ * One date, one page: a rail with the date, totals and legend, and a full
+ * vertical timeline on the right. Nothing here is a week column.
+ */
+function renderDay(model, now) {
+  const W = 842;
+  const H = 595;
+  const day = model.days[0];
+  const blocks = day.blocks;
+  const body = [];
+  body.push(rect(0, 0, W, H, WHITE));
+
+  /* Top rule */
+  body.push(text(36, 48, 10, 'F2', INK, 'LOCKIN'));
+  const made = `Made ${now.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][now.getMonth()]}`;
+  body.push(rightText(806, 48, 8, 'F1', MUTED, made));
+  body.push(rect(36, 58, 770, 0.7, HAIR));
+
+  /* Left rail: date */
+  const [weekday, ...rest] = winAnsi(model.title).split(' ');
+  body.push(text(36, 84, 8, 'F2', TONES.study.rule, 'DAILY PLAN'));
+  body.push(text(36, 118, 30, 'F2', INK, weekday || 'Day'));
+  body.push(text(36, 144, 14, 'F1', INK, rest.join(' ')));
+
+  const planned = kindMinutes([day], 'study');
+  const covered = blocks.reduce((n, b) => n + (b.end - b.start), 0);
+  body.push(rect(36, 162, 202, 0.6, HAIR));
+  body.push(text(36, 186, 8, 'F2', MUTED, 'STUDY PLANNED'));
+  body.push(text(36, 214, 24, 'F2', INK, fmtDur(planned)));
+  body.push(text(36, 238, 8, 'F2', MUTED, 'DAY COVERED'));
+  body.push(text(36, 260, 11, 'F1', INK, fmtDur(covered)));
+  body.push(text(36, 275, 8, 'F1', MUTED, `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}`));
+
+  /* Legend in the rail */
+  body.push(rect(36, 296, 202, 0.6, HAIR));
+  body.push(text(36, 318, 8, 'F2', MUTED, 'BLOCKS'));
+  let ly = 338;
+  const entries = model.legend.slice(0, 9);
+  for (const entry of entries) {
+    if (ly > 528) break;
+    const tone = TONES[entry.kind] || TONES.other;
+    body.push(rect(36, ly - 7, 7, 7, tone.rule));
+    body.push(text(49, ly, 8.5, 'F2', INK, clip(entry.name, 8.5, 142)));
+    body.push(text(49, ly + 11, 7, 'F1', MUTED, fmtDur(entry.minutes)));
+    ly += 25;
+  }
+  if (model.legend.length > entries.length) {
+    body.push(text(36, ly, 7.5, 'F1', MUTED, `+${model.legend.length - entries.length} more`));
+  }
+
+  body.push(text(36, 548, 7, 'F1', MUTED, 'A4 landscape · one page'));
+  body.push(text(36, 560, 7, 'F1', MUTED, 'Lockin · daily plan'));
+
+  /* Timeline */
+  const tLeft = 264;
+  const tRight = 806;
+  const timeX = 302;
+  const cardX = 316;
+  const top = 86;
+  const bottom = 524;
+  const { from, to } = model.window;
+  const yOf = (min) => top + ((min - from) / Math.max(1, to - from)) * (bottom - top);
+  const hourH = ((bottom - top) / Math.max(1, to - from)) * 60;
+
+  body.push(text(tLeft, 72, 8, 'F2', MUTED, 'TIMELINE'));
+
+  if (!blocks.length) {
+    body.push(rect(tLeft, top + 40, tRight - tLeft, 0.6, HAIR));
+    body.push(text(timeX, top + 78, 13, 'F2', INK, 'Nothing planned yet'));
+    body.push(text(timeX, top + 96, 9, 'F1', MUTED, 'Add a block in Lockin and save this day again.'));
+  }
+
+  const step = hourH < 26 ? 120 : 60;
+  for (let min = from; min <= to; min += step) {
+    const y = yOf(min);
+    if (y > bottom + 1) break;
+    body.push(rect(cardX, y, tRight - cardX, 0.5, HAIR));
+    body.push(rightText(timeX, y + 2.5, 7.5, 'F1', MUTED, hhmm(min)));
+  }
+
+  const { rows, laneCount } = laneAssignment(blocks);
+  const laneGap = 6;
+  const laneW = (tRight - cardX - laneGap * (laneCount - 1)) / laneCount;
+  for (const { block, lane } of rows) {
+    const tone = TONES[block.kind] || TONES.other;
+    const y1 = yOf(block.start);
+    const y2 = yOf(Math.min(block.end, 1440));
+    const x = cardX + lane * (laneW + laneGap);
+    const h = Math.max(8, y2 - y1 - 2);
+    body.push(rect(x, y1 + 1, laneW, h, tone.fill));
+    body.push(rect(x, y1 + 1, 3, h, tone.rule));
+    const inner = laneW - 18;
+    const range = `${hhmm(block.start)} – ${hhmm(block.end > 1440 ? block.end - 1440 : block.end)} · ${fmtDur(block.end - block.start)}`;
+    if (h >= 30) {
+      body.push(text(x + 11, y1 + 14, 10, 'F2', INK, clip(block.name, 10, inner)));
+      body.push(text(x + 11, y1 + 14 + h - 9, 7.5, 'F1', MUTED, clip(range, 7.5, inner)));
+    } else if (h >= 16) {
+      body.push(text(x + 11, y1 + 4 + Math.min(h - 3, 12), 8.5, 'F2', INK, clip(block.name, 8.5, inner)));
+    } else {
+      body.push(text(x + 11, y1 + 4 + Math.min(h - 2, 8), 7, 'F1', MUTED, clip(`${hhmm(block.start)} ${block.name}`, 7, inner)));
+    }
+  }
+
+  return body;
+}
+
 export function writePdf(model, { now = new Date() } = {}) {
   const W = 842;
   const H = 595;
@@ -141,6 +258,9 @@ export function writePdf(model, { now = new Date() } = {}) {
   const hourY = (min) => 108 + ((min - from) / Math.max(1, to - from)) * 402;
   const hourH = (402 / Math.max(1, to - from)) * 60;
   const body = [];
+  if (model.scope === 'day' && model.days.length === 1) {
+    return finalize(model, renderDay(model, now), now);
+  }
 
   /* Header */
   body.push(rect(0, 0, W, H, WHITE));
@@ -226,7 +346,12 @@ export function writePdf(model, { now = new Date() } = {}) {
   body.push(rightText(806, 548, 7, 'F1', MUTED,
     `Lockin · ${model.scope === 'day' ? 'daily' : 'weekly'} plan`));
 
-  const content = body.join('');
+  return finalize(model, body, now);
+}
+
+/** Wrap one rendered page body into a real PDF file with its payload line. */
+function finalize(model, body, now) {
+  const content = Array.isArray(body) ? body.join('') : body;
   const payload = payloadLine(timetablePayload(model, now.getTime()));
 
   const objects = [];

@@ -1,7 +1,7 @@
 /* Lockin service worker — precache the offline shell, runtime-cache the rest.
    Bump VERSION whenever shipped files change; old caches are purged on activate. */
 
-const VERSION = 'lockin.v3.5.2';
+const VERSION = 'lockin.v3.6.0';
 const CORE = `${VERSION}-core`;
 const RUNTIME = `${VERSION}-runtime`;
 const BASE = new URL('./', self.location).pathname;
@@ -16,15 +16,19 @@ const PRECACHE = [
   './assets/css/app.css',
   './assets/css/design.css',
   './assets/css/looks.css',
+  './assets/css/premium.css',
   './shared/core/async.js',
   './shared/core/auth-errors.js',
   './shared/core/ceremony.js',
   './shared/core/cosmetics.js',
   './shared/core/day-grid.js',
+  './shared/core/day-poster.js',
   './shared/core/day.js',
   './shared/core/enforce.js',
   './shared/core/glance.js',
   './shared/core/goal.js',
+  './shared/core/ics.js',
+  './shared/core/insights.js',
   './shared/core/limits.js',
   './shared/core/merge.js',
   './shared/core/notify.js',
@@ -32,8 +36,10 @@ const PRECACHE = [
   './shared/core/owner.js',
   './shared/core/palette.js',
   './shared/core/plan-ai.js',
+  './shared/core/plan-link.js',
   './shared/core/rules.js',
   './shared/core/schedule.js',
+  './shared/core/session-notes.js',
   './shared/core/session.js',
   './shared/core/shorts.js',
   './shared/core/space-sync.js',
@@ -54,6 +60,7 @@ const PRECACHE = [
   './assets/js/appsearch.js',
   './assets/js/back.js',
   './assets/js/controls.js',
+  './assets/js/day-image.js',
   './assets/js/distractions.js',
   './assets/js/exams.js',
   './assets/js/firebase.js',
@@ -67,6 +74,7 @@ const PRECACHE = [
   './assets/js/router.js',
   './assets/js/share.js',
   './assets/js/sound.js',
+  './assets/js/soundscape.js',
   './assets/js/space.js',
   './assets/js/store.js',
   './assets/js/summary.js',

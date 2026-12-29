@@ -28,7 +28,8 @@ import { ensureNotifyPermission } from '../nudge.js';
 import { isNative, nativeStatus, recognizeSpeech } from '../native.js';
 import { AI_PROVIDERS, aiConfigProblem, loadAiConfig, saveAiConfig, requestPlan, listModels, preferModel } from '../ai.js';
 import { buildPlanPrompt, fitBlocksToGaps, blocksToDrafts, blocksForPrompt } from '../../../shared/core/plan-ai.js';
-import { openSavePdf, openImportPdf } from './plan-pdf.js';
+import { openSavePdf, openImportPdf, openImportPlan } from './plan-pdf.js';
+import { planFromParams } from '../../../shared/core/plan-link.js';
 import {
   paletteBrushes, activityBrush, activityKey, validateActivityName,
 } from '../../../shared/core/palette.js';
@@ -1060,7 +1061,7 @@ function footerActions() {
       el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('chevR', 15) })),
     el('button', {
       class: 'plan-act', type: 'button', onclick: () => openSavePdf(selected),
-    }, 'Save as PDF',
+    }, 'Save & share',
       el('span', { class: 'plan-go', 'aria-hidden': 'true', innerHTML: svg('download', 15) })),
     el('button', {
       class: 'plan-act', type: 'button', onclick: () => openImportPdf(selected),
@@ -1210,6 +1211,13 @@ function mount(host, params = {}) {
   addEventListener('visibilitychange', loadNativeInfo);
   loadNativeInfo();
   maybeOfferSetup();
+  const shared = planFromParams(params);
+  if (shared) {
+    try { history.replaceState(null, '', '#/schedule'); } catch (_) { /* the sheet still opens */ }
+    setTimeout(() => {
+      if (Router.parse().path === '/schedule') openImportPlan(shared.schedules);
+    }, 0);
+  }
 }
 
 function unmount() {

@@ -19,6 +19,7 @@ import { latestOnly } from '../../shared/core/async.js';
 import { svg } from './icons.js';
 import { openSheet, hint } from './ui.js';
 import { isNative, shareImage } from './native.js';
+import { monthKeyOf, monthWrapped } from '../../shared/core/insights.js';
 
 /* Logical pixels; the export doubles them so text stays sharp on a phone. */
 const EXPORT = 2;
@@ -659,6 +660,185 @@ function rememberCard(key, made) {
   while (cards.size > CACHE_MAX) cards.delete(cards.keys().next().value);
 }
 
+/* ---------- the month card (4:5) ---------- */
+
+export function currentMonthSummary(monthKey = monthKeyOf()) {
+  return monthWrapped({
+    monthKey,
+    today: todayKey(),
+    sessions: Store.state.sessions,
+    tasks: Store.state.tasks,
+    goalFor: (day) => Store.goalFor(day),
+  });
+}
+
+export function monthCaption(summary) {
+  const parts = [
+    `${fmtMin(summary.total)} focused in ${summary.label}`,
+    `${summary.focusDays} active day${summary.focusDays === 1 ? '' : 's'}`,
+    `${summary.targetDays} on target`,
+  ];
+  if (summary.bestHour != null) parts.push(`sharpest around ${String(summary.bestHour).padStart(2, '0')}:00`);
+  if (summary.topTask) parts.push(`finished "${summary.topTask}"`);
+  return `${parts.join(', ')}. Tracked with Lockin.`;
+}
+
+async function drawMonthCard({ summary, name, credit, logo }) {
+  const { canvas, ctx } = makeBoard(WEEK_W, WEEK_H);
+  paintBase(ctx, WEEK_W, WEEK_H);
+  drawHeader(ctx, logo, summary.label.toUpperCase(), WEEK_W);
+
+  ctx.fillStyle = LIME;
+  ctx.font = `600 22px ${MONO}`;
+  tracked(ctx, 'MONTH IN FOCUS', PAD, 292, 4.6);
+
+  const totalText = fmtMin(summary.total);
+  const totalSize = fitSize(ctx, totalText, { max: 720, size: 156, weight: 500 });
+  ctx.fillStyle = TX;
+  ctx.font = `500 ${totalSize}px ${SERIF}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(totalText, PAD - 6, 470);
+
+  ctx.fillStyle = MUTED;
+  ctx.font = `400 30px ${SANS}`;
+  const streak = summary.streak > 0 ? ` \u00b7 ${summary.streak}-day streak` : '';
+  ctx.fillText(`${summary.targetDays} of ${summary.elapsedDays} days on target${streak}`, PAD, 528);
+
+  /* day-by-day rhythm across the month */
+  const chartTop = 610;
+  const chartBottom = 910;
+  const chartW = WEEK_W - PAD * 2;
+  const [monthYear, monthNum] = String(summary.monthKey || '').split('-').map(Number);
+  const days = monthYear && monthNum ? new Date(monthYear, monthNum, 0).getDate() : 30;
+  const step = chartW / days;
+  const barW = Math.max(8, Math.min(24, step - 8));
+  const max = Math.max(60, summary.bestMins || 0, ...Object.values(summary.minsByDay || {}));
+  const span = chartBottom - chartTop;
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(PAD, chartBottom + 0.5);
+  ctx.lineTo(WEEK_W - PAD, chartBottom + 0.5);
+  ctx.stroke();
+
+  for (let i = 0; i < days; i += 1) {
+    const dayKey = `${summary.monthKey}-${String(i + 1).padStart(2, '0')}`;
+    const mins = Number(summary.minsByDay?.[dayKey] || 0);
+    const counted = dayKey <= summary.today;
+    if (!counted) continue;
+    const height = mins ? Math.max(8, (mins / max) * span) : 4;
+    const x = PAD + i * step + (step - barW) / 2;
+    ctx.fillStyle = !mins
+      ? 'rgba(255,255,255,0.07)'
+      : dayKey === summary.bestDay
+        ? LIME
+        : dayKey === summary.today
+          ? 'rgba(198,242,78,0.62)'
+          : 'rgba(238,240,230,0.30)';
+    roundRect(ctx, x, chartBottom - height, barW, height, Math.min(6, barW / 2));
+    ctx.fill();
+  }
+
+  ctx.fillStyle = DIM;
+  ctx.font = `500 17px ${MONO}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('1', PAD, chartBottom + 34);
+  ctx.textAlign = 'center';
+  ctx.fillText(String(Math.min(15, days)), PAD + chartW / 2, chartBottom + 34);
+  ctx.textAlign = 'right';
+  ctx.fillText(String(days), WEEK_W - PAD, chartBottom + 34);
+
+  /* three facts, one line */
+  const col = [PAD, 400, 730];
+  ctx.textAlign = 'left';
+  ctx.fillStyle = LIME;
+  ctx.font = `600 16px ${MONO}`;
+  tracked(ctx, 'BEST DAY', col[0], 1040, 3.2);
+  tracked(ctx, 'SHARPEST HOUR', col[1], 1040, 3.2);
+  tracked(ctx, 'DAILY AVERAGE', col[2], 1040, 3.2);
+
+  ctx.fillStyle = TX;
+  ctx.font = `500 32px ${SERIF}`;
+  const bestLabel = summary.bestDay
+    ? `${shortDay(summary.bestDay)} ${parseKey(summary.bestDay).getDate()} \u00b7 ${fmtMin(summary.bestMins)}`
+    : '\u2014';
+  ctx.fillText(bestLabel, col[0], 1088);
+  const hourLabel = summary.bestHour != null
+    ? `${String(summary.bestHour).padStart(2, '0')}:00 \u00b7 ${fmtMin(summary.bestHourMins)}`
+    : '\u2014';
+  ctx.fillText(hourLabel, col[1], 1088);
+  ctx.fillText(`${fmtMin(summary.average)}/day`, col[2], 1088);
+
+  /* footer line */
+  ctx.fillStyle = MUTED;
+  ctx.font = `400 24px ${SANS}`;
+  const finished = summary.tasksDone
+    ? `${summary.tasksDone} task${summary.tasksDone === 1 ? '' : 's'} finished`
+    : 'No tasks finished';
+  const taskLine = summary.topTask ? `${finished} \u00b7 ${summary.topTask}` : finished;
+  const taskSize = fitSize(ctx, taskLine, { max: WEEK_W - PAD * 2 - 220, size: 24, weight: 400, family: SANS, floor: 18 });
+  ctx.font = `400 ${taskSize}px ${SANS}`;
+  ctx.fillText(taskLine, PAD, 1144);
+
+  const logoY = 1210;
+  if (logo) {
+    ctx.save();
+    roundRect(ctx, PAD, logoY, 44, 44, 14);
+    ctx.clip();
+    ctx.drawImage(logo, PAD, logoY, 44, 44);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = LIME;
+    roundRect(ctx, PAD, logoY, 44, 44, 14);
+    ctx.fill();
+    ctx.fillStyle = BG;
+    ctx.font = `600 28px ${SERIF}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('L', PAD + 22, logoY + 23);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  ctx.fillStyle = TX;
+  ctx.font = `500 32px ${SERIF}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('Lockin.', PAD + 60, 1242);
+
+  if (credit) drawCredit(ctx, WEEK_W - PAD, 1242, 'right');
+  else {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = DIM;
+    ctx.font = `600 15px ${MONO}`;
+    tracked(ctx, 'lockin.surge.sh', WEEK_W - PAD, 1242, 2.2, 'right');
+  }
+
+  const who = (name || '').trim().slice(0, 40);
+  if (who) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = DIM;
+    ctx.font = `600 15px ${MONO}`;
+    tracked(ctx, 'FOCUSED BY', WEEK_W - PAD, 1196, 3.2, 'right');
+    const whoSize = fitSize(ctx, who, { max: 320, size: 36, weight: 500, floor: 22 });
+    ctx.fillStyle = TX;
+    ctx.font = `500 ${whoSize}px ${SERIF}`;
+    ctx.fillText(who, WEEK_W - PAD, 1238);
+  }
+
+  return canvas;
+}
+
+async function makeMonthFile(options) {
+  await fontsReady();
+  const logo = await loadLogo();
+  const canvas = await drawMonthCard({ ...options, logo });
+  const blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
+  if (!blob) return { blob: null, file: null };
+  const file = typeof File === 'function' ? new File([blob], 'lockin-month.png', { type: 'image/png' }) : null;
+  return { blob, file };
+}
+
 function buildCard(options) {
   const key = cardSignature(options);
   const ready = cachedCard(options);
@@ -980,6 +1160,121 @@ export function openWeekShare() {
   openSheet('Share the week', () => [
     el('p', { class: 'muted', style: 'margin:0 0 10px' },
       `Seven days, ${fmtMin(summary.total)} focused, ${summary.targetDays} on target. Drawn on this device, never uploaded.`),
+    preview,
+    el('div', { class: 'share-credit' },
+      el('div', { class: 'grow' },
+        el('b', {}, 'Made by Rudra'),
+        el('span', {}, 'Hide this from the image')),
+      creditBtn),
+    el('div', { class: 'btn-stack' }, shareBtn, saveBtn),
+    el('button', { class: 'btn btn-subtle btn-block', type: 'button', onclick: copyCaption },
+      svg('copy', 15), 'Copy the caption'),
+    status,
+    el('p', { class: 'share-caption' }, caption),
+  ]);
+
+  build().catch(() => { status.textContent = 'Could not build the preview.'; });
+}
+
+/** Open the monthly wrapped card. Same local-only promise as the week card. */
+export function openMonthShare(monthKey = monthKeyOf()) {
+  const summary = currentMonthSummary(monthKey);
+  let credit = true;
+  let previewUrl = null;
+  const builds = latestOnly();
+
+  const preview = el('img', {
+    class: 'share-preview share-preview-week is-loading',
+    src: BLANK_PIXEL,
+    alt: `Your ${summary.label} wrapped card preview`,
+    'aria-busy': 'true',
+  });
+  const status = el('p', { class: 'share-status', role: 'status' }, '');
+  const caption = monthCaption(summary);
+
+  const show = (made) => {
+    const next = previewUrlFor(made);
+    if (!next) return;
+    preview.src = next;
+    preview.classList.remove('is-loading');
+    preview.removeAttribute('aria-busy');
+    if (previewUrl && previewUrl !== next) URL.revokeObjectURL(previewUrl);
+    previewUrl = next;
+  };
+
+  const build = () => {
+    const mine = builds.next();
+    return makeMonthFile({
+      summary,
+      name: Store.state.profile.name || '',
+      credit,
+    }).then((made) => {
+      if (builds.isCurrent(mine)) show(made);
+      return made;
+    });
+  };
+
+  const copyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(caption);
+      hint('Caption copied');
+    } catch (_) {
+      status.textContent = caption;
+    }
+  };
+
+  const shareBtn = el('button', {
+    class: 'btn btn-primary btn-block', type: 'button',
+    onclick: async () => {
+      shareBtn.disabled = true;
+      status.textContent = 'Building your card...';
+      try {
+        const made = await build();
+        status.textContent = SHARE_MESSAGE[await sharePhoto({
+          made,
+          caption,
+          title: `My ${summary.label} in focus`,
+          name: `lockin-month-${summary.monthKey}.png`,
+        })];
+      } catch (_) {
+        status.textContent = 'Sharing did not open. Try Save image.';
+      } finally {
+        shareBtn.disabled = false;
+      }
+    },
+  }, svg('share', 16), 'Share image');
+
+  const saveBtn = el('button', {
+    class: 'btn btn-subtle btn-block', type: 'button',
+    onclick: async () => {
+      saveBtn.disabled = true;
+      status.textContent = 'Building your card...';
+      try {
+        const made = await build();
+        if (!made.blob) { status.textContent = 'Could not build the image on this device.'; return; }
+        download(made.blob, `month-${summary.monthKey}`);
+        status.textContent = 'Saved to your downloads.';
+      } finally {
+        saveBtn.disabled = false;
+      }
+    },
+  }, 'Save image');
+
+  const creditBtn = el('button', {
+    class: 'switch', role: 'switch', 'aria-checked': 'true',
+    'aria-label': 'Show made by Rudra on the image',
+    onclick: () => {
+      credit = !credit;
+      creditBtn.setAttribute('aria-checked', String(credit));
+      creditBtn.classList.toggle('is-on', credit);
+      build();
+    },
+  });
+  creditBtn.classList.add('is-on');
+
+  openSheet(`${summary.label} wrapped`, () => [
+    el('p', { class: 'muted', style: 'margin:0 0 10px' },
+      `${fmtMin(summary.total)} focused across ${summary.focusDays} day${summary.focusDays === 1 ? '' : 's'}, ${summary.targetDays} on target. Drawn on this device, never uploaded.`),
     preview,
     el('div', { class: 'share-credit' },
       el('div', { class: 'grow' },

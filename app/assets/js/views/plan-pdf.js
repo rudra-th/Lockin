@@ -18,6 +18,9 @@ import { extractPdf } from '../../../shared/core/pdf/read.js';
 import { parseTimetable } from '../../../shared/core/pdf/parse.js';
 import { mapImport } from '../../../shared/core/pdf/import.js';
 import { kindOf } from '../../../shared/core/palette.js';
+import { makeDayPlanFile, deliverDayPlan } from '../day-image.js';
+import { icsFromModel, icsFileName } from '../../../shared/core/ics.js';
+import { buildPlanLink } from '../../../shared/core/plan-link.js';
 
 const WEEK_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEK_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -59,15 +62,17 @@ export function openSavePdf(selected) {
   const week = pdfModel({ ...base, scope: 'week' });
   const day = pdfModel({ ...base, scope: 'day', selected });
 
-  const row = (title, meta, enabled, makeBytes, name) => {
+  const row = (title, meta, enabled, makeBytes, name, opts = {}) => {
+    const mime = opts.mime || 'application/pdf';
     const save = el('button', {
-      class: 'plan-pdfsave', type: 'button', 'aria-label': `Save ${title} as PDF`,
+      class: 'plan-pdfsave', type: 'button',
+      'aria-label': opts.aria || `Save ${title} as PDF`,
       disabled: !enabled,
     }, 'Save');
     save.addEventListener('click', () => {
       if (!enabled) return;
       closeSheet();
-      deliver(makeBytes(), name);
+      deliverData(makeBytes(), name, mime);
     });
     return el('div', { class: 'plan-pdfrow' },
       el('div', { class: 'plan-pdfrow-main' },
@@ -76,17 +81,89 @@ export function openSavePdf(selected) {
       save);
   };
 
-  openSheet('Save as PDF', () => [
-    el('p', { class: 'sheet-lede' }, 'One A4 landscape page. Print it, or send it to a classmate.'),
+  const imageBtn = el('button', {
+    class: 'plan-pdfsave', type: 'button', 'aria-label': 'Save this day as an image',
+    disabled: !day.total,
+  }, 'Save');
+  imageBtn.addEventListener('click', async () => {
+    if (!day.total) return;
+    imageBtn.disabled = true;
+    const label = imageBtn.textContent;
+    imageBtn.textContent = '…';
+    try {
+      const made = await makeDayPlanFile(day, selected);
+      closeSheet();
+      const ok = await deliverDayPlan(made, selected);
+      if (!ok) hint("Couldn't share the image.");
+    } catch (_) {
+      hint("Couldn't build the image.");
+    } finally {
+      imageBtn.disabled = !day.total;
+      imageBtn.textContent = label;
+    }
+  });
+
+  const icsBytes = (model) => new TextEncoder().encode(icsFromModel(model).text);
+  const link = buildPlanLink(Store.schedules());
+  let linkNode = null;
+  if (link) {
+    const input = el('input', {
+      class: 'input plan-link-input', type: 'text', readonly: '',
+      'aria-label': 'Shareable plan link',
+    });
+    input.value = link;
+    const copyBtn = el('button', {
+      class: 'plan-pdfsave', type: 'button', 'aria-label': 'Copy shareable plan link',
+    }, 'Copy');
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(link);
+        hint('Plan link copied');
+      } catch (_) {
+        input.focus();
+        input.select();
+        hint('Select and copy the link');
+      }
+    });
+    linkNode = el('div', { class: 'plan-linkblock' },
+      el('div', { class: 'plan-pdfrow-main' },
+        el('strong', {}, 'Shareable plan link'),
+        el('span', { class: 'plan-pdfmeta' }, 'Opens this plan in Lockin for review')),
+      el('div', { class: 'plan-linkrow' }, input, copyBtn),
+    );
+  }
+
+  openSheet('Save or share plan', () => [
+    el('p', { class: 'sheet-lede' }, 'A clean page for the day or the week — print it, send it, or post it.'),
     el('div', { class: 'plan-pdfrows' },
-      row('This week', week.total
+      row('This day · PDF', day.total
+        ? `${dayLabel(selected)} · ${plural(day.total, 'block')} · one-day page`
+        : 'Nothing planned', day.total > 0,
+      () => writePdf(day), `lockin-day-${selected}.pdf`),
+      el('div', { class: 'plan-pdfrow' },
+        el('div', { class: 'plan-pdfrow-main' },
+          el('strong', {}, 'This day · Image'),
+          el('span', { class: 'plan-pdfmeta' }, day.total
+            ? `${dayLabel(selected)} · 4:5 poster for sharing`
+            : 'Nothing planned')),
+        imageBtn),
+      row('This week · PDF', week.total
         ? `${rangeLabel(start, end)} · ${plural(week.total, 'block')}`
         : 'Nothing planned', week.total > 0,
       () => writePdf(week), `lockin-week-${week.weekStart}.pdf`),
-      row('This day', day.total
-        ? `${dayLabel(selected)} · ${plural(day.total, 'block')}`
+      row('This day — Calendar (.ics)', day.total
+        ? `${dayLabel(selected)} — import into any calendar`
         : 'Nothing planned', day.total > 0,
-      () => writePdf(day), `lockin-day-${selected}.pdf`)),
+      () => icsBytes(day), icsFileName(day), {
+        mime: 'text/calendar', aria: 'Save this day as an ICS calendar file',
+      }),
+      row('This week — Calendar (.ics)', week.total
+        ? `${rangeLabel(start, end)} — every planned block`
+        : 'Nothing planned', week.total > 0,
+      () => icsBytes(week), icsFileName(week), {
+        mime: 'text/calendar', aria: 'Save this week as an ICS calendar file',
+      })),
+    linkNode,
     week.total || day.total ? el('p', { class: 'plan-pdfnote' },
       'Lockin PDFs carry the timetable inside them, so importing one back is exact.') : null,
     week.total || day.total ? null : el('p', { class: 'plan-pdfnote' }, 'Paint a day first.'),
@@ -94,14 +171,17 @@ export function openSavePdf(selected) {
 }
 
 /** Native shares the file; the web downloads it. */
-async function deliver(bytes, name) {
+async function deliverData(data, name, mime) {
+  const bytes = data instanceof Uint8Array
+    ? data
+    : new TextEncoder().encode(String(data ?? ''));
   if (isNative) {
-    const ok = await shareFile({ name, mime: 'application/pdf', base64: bytesToBase64(bytes) });
-    if (!ok) hint("Couldn't share the PDF.");
+    const ok = await shareFile({ name, mime, base64: bytesToBase64(bytes) });
+    if (!ok) hint("Couldn't share the file.");
     return;
   }
   try {
-    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const blob = new Blob([bytes], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = el('a', { href: url, download: name, style: 'display:none' });
     document.body.append(a);
@@ -109,8 +189,88 @@ async function deliver(bytes, name) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   } catch (_) {
-    hint("Couldn't save the PDF.");
+    hint("Couldn't save the file.");
   }
+}
+
+/* ---------- shared plan link ---------- */
+
+/** Review a plan received through a share link, then add it in one go. */
+export function openImportPlan(schedules) {
+  const list = (schedules || []).filter(Boolean);
+  if (!list.length) {
+    hint('That plan link has no blocks.');
+    return;
+  }
+  const existing = Store.schedules();
+  const signature = (s) => [
+    s.name,
+    s.start,
+    s.end,
+    s.date || '',
+    (s.days || []).slice().sort().join(','),
+  ].join('|');
+  const known = new Set(existing.map(signature));
+  const fresh = list.filter((s) => !known.has(signature(s)));
+  const duplicates = list.length - fresh.length;
+
+  const whenText = (s) => {
+    if (s.date) return dayLabel(s.date);
+    const days = (s.days || [1, 2, 3, 4, 5, 6, 0]).slice().sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b));
+    const all = days.length === 7;
+    return all ? 'Every day' : days.map((d) => WEEK_SHORT[d]).join(' ');
+  };
+
+  const addBtn = el('button', {
+    class: 'btn btn-primary btn-block plan-save', type: 'button',
+    disabled: !fresh.length,
+  }, fresh.length ? `Add ${plural(fresh.length, 'block')}` : 'Already in your plan');
+
+  addBtn.addEventListener('click', () => {
+    if (!fresh.length) return;
+    const snapshot = {
+      schedules: Store.state.schedules.map((s) => ({ ...s })),
+      blockSkips: (Store.state.blockSkips || []).map((r) => ({ ...r })),
+    };
+    let added = 0;
+    for (const block of fresh) {
+      const saved = Store.saveSchedule({
+        ...block,
+        id: undefined,
+        remind: block.remind ?? Store.state.settings.remindDefault,
+      });
+      if (saved) added += 1;
+    }
+    closeSheet();
+    hint(added ? `Added ${plural(added, 'block')}.` : 'Nothing could be added.', {
+      action: added ? {
+        label: 'Undo',
+        run: () => {
+          Store.set((st) => {
+            st.schedules = snapshot.schedules;
+            st.blockSkips = snapshot.blockSkips;
+          });
+          hint('Import undone.');
+        },
+      } : undefined,
+    });
+  });
+
+  openSheet('Import shared plan', () => [
+    el('p', { class: 'sheet-lede' },
+      `This link carries ${plural(list.length, 'block')}. Review them before anything is added.`),
+    el('div', { class: 'plan-shared-list' }, fresh.map((s) => el('div', { class: 'plan-shared-row' },
+      el('span', { class: 'plan-review-time' }, `${toHM(s.start)} \u2014 ${toHM(s.end % 1440)}`),
+      el('span', { class: 'plan-shared-main' },
+        el('b', {}, s.name),
+        el('span', {}, `${whenText(s)} \u00b7 ${KIND_LABEL[kindOf(s.kind)]}`)),
+    ))),
+    fresh.length ? null : el('p', { class: 'plan-pdfnote' }, 'Every block in this link is already in your plan.'),
+    duplicates && fresh.length
+      ? el('p', { class: 'plan-pdfnote' }, `${plural(duplicates, 'block')} already in your plan will be left alone.`)
+      : null,
+    el('div', { class: 'plan-sheet-foot' }, addBtn),
+  ]);
 }
 
 /* ---------- import ---------- */

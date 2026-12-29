@@ -2,7 +2,7 @@
 
 import { Store, uid } from '../store.js';
 import { Router } from '../router.js';
-import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil } from '../util.js';
+import { el, fmtMin, nudgeAtHM, todayKey, parseKey, prettyDate, daysUntil, startOfWeek, dateKey } from '../util.js';
 import { svg } from '../icons.js';
 import { openSheet, hint, accountAvatar } from '../ui.js';
 import { tryInstall } from '../install.js';
@@ -16,7 +16,12 @@ import {
   openExactAlarmSettings, openFullScreenIntentSettings, openUsageAccessSettings,
   openAccessibilitySettings, requestWidgetPin, openStudyYouTube,
   syncStudy, strictStatus, setKeepInstalled, scheduledAlarms, testAlarm,
+  shareFile, nfcSupport, writeNfcTag,
 } from '../native.js';
+import { pdfModel } from '../../../shared/core/pdf/model.js';
+import { icsFromModel } from '../../../shared/core/ics.js';
+import { bytesToBase64 } from '../../../shared/core/pdf/base64.js';
+import { buildPlanLink } from '../../../shared/core/plan-link.js';
 import { accountState, signIn, signOut, deleteCloudData, resolveOwnership } from '../account.js';
 import { syncNow } from '../sync.js';
 import { ensurePairCode, rotatePairCode } from '../summary.js';
@@ -927,6 +932,117 @@ function profileRow() {
   );
 }
 
+async function saveFile(name, text, mime) {
+  const bytes = new TextEncoder().encode(String(text));
+  if (isNative) {
+    const ok = await shareFile({ name, mime, base64: bytesToBase64(bytes) });
+    if (!ok) hint("Couldn't share the file.");
+    return;
+  }
+  try {
+    const blob = new Blob([bytes], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: name, style: 'display:none' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (_) {
+    hint("Couldn't save the file.");
+  }
+}
+
+function plainData() {
+  const s = Store.state;
+  const settings = { ...s.settings };
+  delete settings.extKey;
+  delete settings.pairCode;
+  delete settings.ownerUid;
+  return JSON.stringify({
+    app: 'Lockin',
+    exportedAt: new Date().toISOString(),
+    profile: s.profile,
+    settings,
+    activities: s.activities,
+    schedules: s.schedules,
+    tasks: s.tasks,
+    sessions: s.sessions,
+    plans: s.plans,
+    debriefs: s.debriefs || {},
+    days: s.days,
+    screenTime: s.screenTime,
+  }, null, 2);
+}
+
+function planIcsText() {
+  const weekStart = startOfWeek(parseKey(todayKey()));
+  const model = pdfModel({
+    schedules: Store.schedules(),
+    weekStart,
+    scope: 'week',
+    isSkipped: (occ) => Store.isBlockSkipped(occ.schedule.id, dateKey(occ.start)),
+  });
+  return icsFromModel(model, { calendarName: 'Lockin plan' });
+}
+
+function nfcCard() {
+  const input = el('input', {
+    class: 'input', type: 'text',
+    'aria-label': 'Text or link to write to the tag',
+    placeholder: 'https://rudra-th.github.io/Lockin/',
+  });
+  const planLink = buildPlanLink(Store.schedules());
+  input.value = planLink || 'https://rudra-th.github.io/Lockin/';
+
+  const writeBtn = el('button', {
+    class: 'btn btn-primary btn-block', type: 'button', disabled: true,
+  }, svg('phone', 16), 'Write NFC tag');
+  const status = el('p', { class: 'muted nfc-status', role: 'status' }, 'Checking NFC...');
+
+  nfcSupport().then((sup) => {
+    if (!sup.available) {
+      status.textContent = 'This phone has no NFC reader. Tags work on NFC-capable Android phones.';
+      return;
+    }
+    if (!sup.enabled) {
+      status.textContent = 'NFC is off. Turn it on in Android settings, then come back.';
+      return;
+    }
+    status.textContent = 'Writes one text record. Open a tag with any NFC reader app to launch Lockin.';
+    writeBtn.disabled = false;
+  }).catch(() => {
+    status.textContent = 'NFC is not available on this device.';
+  });
+
+  writeBtn.addEventListener('click', async () => {
+    const text = input.value.trim() || 'https://rudra-th.github.io/Lockin/';
+    writeBtn.disabled = true;
+    status.textContent = 'Hold a writable tag near the back of your phone...';
+    try {
+      const res = await writeNfcTag(text);
+      if (res.ok) {
+        status.textContent = 'Tag written. Tap it with any phone to open it.';
+        hint('NFC tag written');
+      } else {
+        status.textContent = res.error || 'That tag could not be written.';
+      }
+    } catch (_) {
+      status.textContent = 'That tag could not be written.';
+    } finally {
+      writeBtn.disabled = false;
+    }
+  });
+
+  return el('div', { class: 'card nfc-card' },
+    el('h2', {}, 'NFC tags'),
+    el('p', { class: 'muted', style: 'margin:0 0 10px' },
+      'Stick a tag on your desk: tap it to open Lockin. Change the text below to write a plan link, a focus room, or any note.'),
+    input,
+    writeBtn,
+    status,
+  );
+}
+
 function dataCard() {
   const input = el('input', {
     type: 'file', accept: 'application/json,.json',
@@ -958,14 +1074,31 @@ function dataCard() {
   });
 
   const exportBtn = el('button', {
-    class: 'btn btn-subtle btn-block', onclick: () => {
-      const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
-      const a = el('a', { href: URL.createObjectURL(blob), download: `lockin-backup-${Storetoday()}.json` });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      hint('Backup downloaded.');
-    },
+    class: 'btn btn-subtle btn-block',
+    onclick: () => saveFile(
+      `lockin-backup-${todayKey()}.json`,
+      Store.exportJSON(),
+      'application/json',
+    ).then(() => hint('Backup saved.')),
   }, svg('copy', 16), 'Export backup (JSON)');
+
+  const plainBtn = el('button', {
+    class: 'btn btn-subtle btn-block',
+    onclick: () => saveFile(
+      `lockin-data-${todayKey()}.json`,
+      plainData(),
+      'application/json',
+    ).then(() => hint('Readable JSON saved.')),
+  }, svg('copy', 16), 'Export plain JSON');
+
+  const icsBtn = el('button', {
+    class: 'btn btn-subtle btn-block',
+    onclick: () => {
+      if (!Store.schedules().length) { hint('Paint a plan first.'); return; }
+      const ics = planIcsText();
+      saveFile(ics.name, ics.text, 'text/calendar').then(() => hint('Calendar saved.'));
+    },
+  }, svg('calendar', 16), 'Export plan (.ics)');
 
   const importBtn = el('button', { class: 'btn btn-subtle btn-block', onclick: () => input.click() }, svg('book', 16), 'Restore backup');
   const replayBtn = isTrial ? null : el('button', {
@@ -1010,7 +1143,7 @@ function dataCard() {
       isTrial
         ? 'This trial keeps its own copy in this browser. Your real Lockin data is not touched.'
         : 'Everything lives in this browser. Sign in above to sync a private copy.'),
-    el('div', { class: 'btn-stack' }, exportBtn, installBtn, replayBtn),
+    el('div', { class: 'btn-stack' }, exportBtn, plainBtn, icsBtn, installBtn, replayBtn),
     el('div', { class: 'btn-stack' }, importBtn, wipeBtn),
     input,
   );
@@ -1250,8 +1383,6 @@ function accountCard(opts = {}) {
   return card;
 }
 
-const Storetoday = () => new Date().toISOString().slice(0, 10);
-
 /**
  * The update row. The app checks on its own at every launch, so this card
  * usually already knows the answer: it shows the newer version the moment you
@@ -1376,7 +1507,7 @@ function sectionScreen(meta) {
     appearance: [lookCard({ head: false })],
     focus: [targetCard(), addFocusCard(), studyOnlyCard(), pomoCard(), deviceBasicsCard()],
     plan: [planCard({ head: false })],
-    android: isNative ? [nativeCard({ head: false }), keepInstalledCard()] : [webDeviceCard()],
+    android: isNative ? [nativeCard({ head: false }), nfcCard(), keepInstalledCard()] : [webDeviceCard()],
     account: [accountCard({ head: false })],
     data: [dataCard()],
     beta: [betaCard({ head: false })],

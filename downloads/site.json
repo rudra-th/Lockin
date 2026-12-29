@@ -1,16 +1,20 @@
 {
   "name": "Lockin",
-  "version": "3.5.2",
-  "title": "Plan with AI thinks and plans the whole day again",
+  "version": "3.6.0",
+  "title": "The finished-product release: quieter surfaces, sharper Focus",
   "notes": [
-    "Whole-day requests get a whole day. Ask it to plan your day (including fixed commitments like “coaching 1–9”, or “as an aspirant”) and it now builds the complete day around that anchor — sleep, wake-up, meals, travel, breaks and focused study/revision blocks — instead of returning only the anchor block. This reverses the 3.5.1 rule that limited drafts to only what was named.",
-    "Smarter prompt. The planner now follows an explicit whole-day checklist (fixed anchors → sleep and wake-up → meals and travel → focused study in the preferred subjects with breaks → revision/practice → free time → wind-down), knows a block cannot cross midnight, keeps existing blocks fixed, meets daily minimums, and has a worked full-day example to copy the structure from.",
-    "Rest-of-day planning only when asked. Merely mentioning a commitment or a single block or cutoff (“coaching 1–9”, “study till 2pm”, “study from 2 to 4”) without asking to plan the day returns only that block and adds nothing else. Whole-day planning happens only when the user explicitly asks for it (“plan my whole day”, “plan my day around coaching 1–9”, “plan the rest of today”). The prompt also forbids inventing random activities in either mode. Fill empty gaps keeps the blocks already on the plan."
+    "A calmer, more tactile app. A new finishing layer sharpens depth, press feedback, hover states and view entrances across Home, Plan, Focus, Progress, Control and Settings without touching the four looks or the type scale.",
+    "Focus is two choices, not five. Timer and Stopwatch sit up front; Pomodoro is a switch inside Timer. The setup fits short phones cleanly and keeps the Start action in thumb reach.",
+    "Soundscapes, offline. Brown noise and rain are generated on device with Web Audio — no files, no network — and follow the session: fade in on start, pause in a break, fade out when you finish.",
+    "Remember the session. Give a session an optional label before starting. Afterwards, check in: Was it productive? What did you study? Do you remember it? Sessions over 15 minutes can add a one-minute recall. Every saved note and recall is searchable in Progress.",
+    "A day plan made for one day. Save or share any single day as a designed one-page A4 PDF timeline or a 4:5 share image, separate from the weekly timetable PDF.",
+    "Six widgets, one family. Rounder cards with vertical gradients for each look, a capsule progress bar, and an automatic accent tint on Android 12+. Widgets sync your app's look, accent and canvas with no configuration screen — the Plan widget adapts between timeline and focus by its size.",
+    "Landing and extension polish. The site describes the new Focus flow, day exports and self-syncing widgets, with steadier press feedback; the compact extension popup matches the app's ink surface."
   ],
-  "builtAt": "2026-12-22T16:05:07.687Z",
+  "builtAt": "2026-12-29T19:33:27.929Z",
   "apk": "/Lockin/downloads/lockin.apk",
   "zip": "/Lockin/downloads/lockin-extension.zip",
-  "apkBytes": 3068733,
-  "apkSha256": "b9c487357b46e7b1f2bf6b4ee31ddb4e50ec05992e8c095ed3c71bea64715447",
-  "zipBytes": 289138
+  "apkBytes": 3071237,
+  "apkSha256": "3176aa4a3608496f2ea766ab9a7857ac4eebb27efbb1eadf80b7fbd0c16d726f",
+  "zipBytes": 292634
 }

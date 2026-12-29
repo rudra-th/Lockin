@@ -61,6 +61,7 @@ export const SETTINGS_DEFAULTS = {
   planSetupDone: false, // the one-time "make Plan yours" sheet
   planAlertsMigrated: false, // has this install been moved off the beta switch
   pomo: { focus: 25, break: 5, cycles: 3 },
+  soundscape: 'off', // off | brown | rain — generated offline with Web Audio
   kiosk: false,
   study: normalizeStudy(STUDY_DEFAULTS),
   screenExclude: [], // packages screen time ignores (calls, banking, …)
@@ -84,6 +85,7 @@ function blankState() {
     blockSkips: [], // { id, scheduleId, day, ts } — a dismissed occurrence
     screenTime: [], // daily phone usage: { id, day, mins, apps: [{package,label,mins}] }
     days: {}, // the shared day record (focus + phone + browser), keyed by YYYY-MM-DD
+    debriefs: {}, // local-only end-of-day notes, keyed by YYYY-MM-DD
     profile: { name: '', email: '', exam: '', examId: '', examDate: '' }, // filled by the opening film
     settings: {
       ...SETTINGS_DEFAULTS,
@@ -268,6 +270,23 @@ export function migrate(raw) {
 
   /* v2.0: study-only YouTube is a per-device list with a length floor. */
   raw.settings.study = normalizeStudy(raw.settings.study);
+
+  /* v4.0: end-of-day debriefs stay on this device. Keep the last 90 days. */
+  const debriefs = raw.debriefs && typeof raw.debriefs === 'object' && !Array.isArray(raw.debriefs)
+    ? raw.debriefs
+    : {};
+  const keepFrom = addDays(todayKey(), -90);
+  raw.debriefs = {};
+  for (const [day, entry] of Object.entries(debriefs)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < keepFrom) continue;
+    if (!entry || typeof entry !== 'object') continue;
+    raw.debriefs[day] = {
+      mood: ['good', 'mixed', 'hard'].includes(entry.mood) ? entry.mood : '',
+      note: String(entry.note || '').trim().slice(0, 600),
+      replan: Boolean(entry.replan),
+      doneAt: Number(entry.doneAt) || Date.now(),
+    };
+  }
   return raw;
 }
 
@@ -467,7 +486,7 @@ const Store = {
 
   /* ---------- day grid ---------- */
   blocks(dateKey) {
-    return (this.state.plans[dateKey] || []).slice().sort((a, b) => a.s - b.s);
+    return (this.state.plans?.[dateKey] || []).slice().sort((a, b) => a.s - b.s);
   },
 
   /**
