@@ -68,24 +68,27 @@ const SIGN_IN_PAGE: &str = r##"<!doctype html>
       </svg>
     </div>
     <p class="eyebrow">Lockin account</p>
-    <h1 id="title">Signing in…</h1>
-    <p id="lead">Finish with Google in this window. We will bring you straight back to Lockin.</p>
+    <h1 id="title">Sign in to Lockin</h1>
+    <p id="lead">Choose your Google account in the secure popup. The result comes straight back to this tab.</p>
     <div id="err" class="err" hidden></div>
-    <div id="spin" class="spin"></div>
-    <button id="retry" hidden>Continue with Google</button>
+    <div id="spin" class="spin" hidden></div>
+    <button id="go" type="button" autofocus>Continue with Google</button>
   </div>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
 const CONFIG = __CONFIG__;
-const TRIED = 'lockin.desktop.oauth.tried';
 const $ = (id) => document.getElementById(id);
-const title = $('title'), lead = $('lead'), err = $('err'), spin = $('spin'), retry = $('retry');
+const title = $('title'), lead = $('lead'), err = $('err'), spin = $('spin'), go = $('go');
+let auth;
+let provider;
+let busy = false;
 
 function explain(e) {
   const code = String(e && e.code || '');
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/user-cancelled') return 'The sign-in was closed before it finished.';
+  if (code === 'auth/popup-blocked' || code === 'auth/popup-blocked-by-browser') return 'Your browser blocked the sign-in popup. Allow popups for this page, then try again.';
+  if (code === 'auth/web-storage-unsupported') return 'Your browser is blocking the site storage Google sign-in needs.';
   if (code === 'auth/network-request-failed') return 'The network dropped. Check your connection and try again.';
   if (code === 'auth/operation-not-allowed') return 'Google sign-in is not enabled for this Firebase project.';
   if (code === 'auth/unauthorized-domain') return 'This address is not allowed in the Firebase project.';
@@ -93,13 +96,16 @@ function explain(e) {
 }
 
 function showError(message) {
+  busy = false;
   spin.hidden = true;
+  title.style.color = '';
   title.textContent = 'Could not sign you in';
   lead.hidden = true;
   err.hidden = false;
   err.textContent = message;
-  retry.hidden = false;
-  try { sessionStorage.removeItem(TRIED); } catch (_) {}
+  go.hidden = false;
+  go.disabled = false;
+  go.textContent = 'Try again';
 }
 
 function expiresAt(token) {
@@ -111,73 +117,86 @@ function expiresAt(token) {
   return Date.now() + 3000 * 1000;
 }
 
-async function send(payload) {
-  try {
-    const res = await fetch('/done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!res.ok) throw new Error('Local handoff failed');
-    title.textContent = payload.ok ? 'You are signed in' : 'Could not sign you in';
-    lead.textContent = payload.ok ? 'You can close this tab and return to Lockin.' : '';
-  } catch (e) {
-    showError('Could not reach Lockin. Keep this window open and try again.');
-  }
-}
-
 async function handoff(user) {
   try {
     const idToken = await user.getIdToken(true);
-    await send({
-      ok: true,
-      idToken,
-      refreshToken: user.refreshToken || '',
-      expiresAt: expiresAt(idToken),
-      user: {
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || '',
-        photoURL: user.photoURL || '',
-      },
+    const res = await fetch('/done', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ok: true,
+        idToken,
+        refreshToken: user.refreshToken || '',
+        expiresAt: expiresAt(idToken),
+        user: {
+          uid: user.uid,
+          email: user.email || '',
+          displayName: user.displayName || '',
+          photoURL: user.photoURL || '',
+        },
+      }),
     });
+    if (!res.ok) throw new Error('Local handoff failed');
+    busy = false;
     spin.hidden = true;
-    $('title').style.color = 'var(--lime)';
+    go.hidden = true;
+    err.hidden = true;
+    title.style.color = 'var(--lime)';
+    title.textContent = 'You are signed in';
+    lead.hidden = false;
+    lead.textContent = 'You can close this tab and return to Lockin.';
   } catch (e) {
-    await send({ ok: false, error: explain(e) });
-    showError(explain(e));
+    showError(e && e.message ? e.message : 'Could not hand the account back to Lockin.');
   }
 }
 
-(async () => {
+go.addEventListener('click', async () => {
+  if (busy || !auth) return;
+  busy = true;
+  err.hidden = true;
+  go.disabled = true;
+  go.hidden = true;
+  spin.hidden = false;
+  title.style.color = '';
+  title.textContent = 'Waiting for Google…';
+  lead.hidden = true;
   try {
-    const app = initializeApp(CONFIG);
-    const auth = getAuth(app);
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-
-    retry.addEventListener('click', () => {
-      err.hidden = true;
-      retry.hidden = true;
-      spin.hidden = false;
-      title.textContent = 'Signing in…';
-      signInWithRedirect(auth, provider).catch((e) => showError(explain(e)));
-    });
-
-    const result = await getRedirectResult(auth).catch((e) => { throw e; });
-    if (result && result.user) {
-      await handoff(result.user);
-      return;
-    }
-    let tried = false;
-    try { tried = sessionStorage.getItem(TRIED) === '1'; } catch (_) {}
-    if (!tried) {
-      try { sessionStorage.setItem(TRIED, '1'); } catch (_) {}
-      await signInWithRedirect(auth, provider).catch((e) => showError(explain(e)));
-      return;
-    }
-    showError('Google returned without an account. Try again, and make sure localhost is an authorised domain in the Firebase project.');
+    const result = await signInWithPopup(auth, provider);
+    if (!result || !result.user) throw new Error('Google returned without an account.');
+    await handoff(result.user);
   } catch (e) {
-    await send({ ok: false, error: explain(e) });
-    showError(explain(e));
+    const code = String(e && e.code || '');
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/user-cancelled') {
+      // Closing the popup is not an error for the app: keep this listener alive
+      // so the same tab can try again without restarting from Settings.
+      busy = false;
+      spin.hidden = true;
+      title.textContent = 'Sign in to Lockin';
+      lead.hidden = false;
+      err.hidden = false;
+      err.textContent = 'The Google window closed before you finished. Try again below.';
+      go.hidden = false;
+      go.disabled = false;
+      go.textContent = 'Continue with Google';
+      return;
+    }
+    const message = explain(e);
+    try {
+      await fetch('/done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ok: false, error: message }) });
+    } catch (_) {}
+    showError(message);
   }
-})();
+});
+
+try {
+  const app = initializeApp(CONFIG);
+  auth = getAuth(app);
+  provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  go.focus();
+} catch (e) {
+  showError(explain(e));
+}
 </script>
 </body>
 </html>
@@ -218,7 +237,7 @@ fn oauth_flow() -> Result<Value, String> {
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let page = SIGN_IN_PAGE.replace("__CONFIG__", FIREBASE_CONFIG);
     open_in_browser(&format!("http://localhost:{port}/"));
-    let deadline = Instant::now() + Duration::from_secs(180);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while Instant::now() < deadline {
         match listener.accept() {
             Ok((mut stream, _)) => {
