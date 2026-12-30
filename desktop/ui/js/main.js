@@ -13,6 +13,8 @@ import { toast, flash, chime, tactile, fmtCountdown, esc } from './ui.js';
 import { icon, LOGO_MARK } from './icons.js';
 import { openPalette, closePalette, paletteOpen } from './palette.js';
 import { occurrencesBetween, reminderAt } from './core/schedule.js';
+import { maybeOpenWalkthrough } from './walkthrough.js';
+import { initSync } from './sync.js';
 
 import * as todayView from './views/today.js';
 import * as focusView from './views/focus.js';
@@ -298,7 +300,7 @@ async function guardTick() {
       // limit reached): redraw the current view if the user is not mid-input
       const typing = document.activeElement?.matches?.('input, textarea, select');
       const holding = document.querySelector('.holding');
-      if (!typing && !holding && !paletteOpen() && !document.body.classList.contains('modal-open')) {
+      if (!typing && !holding && !paletteOpen() && !document.body.classList.contains('modal-open') && !document.body.classList.contains('walkthrough-open')) {
         renderAll();
       }
     }
@@ -307,6 +309,7 @@ async function guardTick() {
     // keep long-lived views fresh (now-line, relative counts) while idle
     const idle = !document.activeElement?.matches?.('input, textarea, select')
       && !paletteOpen() && !document.body.classList.contains('modal-open')
+      && !document.body.classList.contains('walkthrough-open')
       && !document.querySelector('.holding');
     if (idle && now - lastRender > 45000) {
       if (route === 'plan' || route === 'today' || route === 'blocking') renderAll();
@@ -360,7 +363,7 @@ function bindKeys() {
       else openPalette(ctx);
       return;
     }
-    if (paletteOpen() || document.body.classList.contains('modal-open')) return;
+    if (paletteOpen() || document.body.classList.contains('modal-open') || document.body.classList.contains('walkthrough-open')) return;
     const target = event.target;
     if (target && (target.matches?.('input, textarea, select') || target.isContentEditable)) return;
     if (mod || event.altKey) return;
@@ -417,6 +420,8 @@ async function boot() {
   }
   setInterval(fastTick, 250);
   setInterval(() => { guardTick(); }, 1000);
+  initSync();
+  maybeOpenWalkthrough();
   welcomeIfFresh();
   reconcileStageFullscreen();
   const onVisible = () => {

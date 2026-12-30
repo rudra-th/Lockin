@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod auth;
 mod guard;
 
 use guard::{autostart_enabled, set_autostart, Guard, Policy};
@@ -254,6 +255,9 @@ fn main() {
             get_app_info,
             set_autostart_enabled,
             open_url,
+            auth::google_sign_in,
+            auth::auth_refresh,
+            auth::cloud_http,
             ai_http,
             notify,
             win_minimize,

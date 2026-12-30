@@ -59,10 +59,19 @@ export function icon(name, size = 18, stroke = 1.7) {
 }
 
 export const LOGO_MARK = `<svg class="logo-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-  <rect width="40" height="40" rx="11" fill="#0e1014"/>
-  <rect x=".7" y=".7" width="38.6" height="38.6" rx="10.4" stroke="rgba(255,255,255,.1)" stroke-width="1.4"/>
-  <circle cx="20" cy="20" r="11.5" stroke="#1e2229" stroke-width="3.4"/>
-  <path d="M20 8.5a11.5 11.5 0 0 1 11.3 9.6" stroke="#c6f24e" stroke-width="3.4" stroke-linecap="round"/>
-  <circle cx="20" cy="20" r="4" fill="#c6f24e"/>
-  <circle cx="20" cy="20" r="1.6" fill="#0e1014"/>
+  <defs>
+    <linearGradient id="lg-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#151a22"/><stop offset="1" stop-color="#08090c"/>
+    </linearGradient>
+    <linearGradient id="lg-ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e6ff85"/><stop offset=".55" stop-color="#c6f24e"/><stop offset="1" stop-color="#9bd42a"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#lg-tile)"/>
+  <rect x=".7" y=".7" width="38.6" height="38.6" rx="10.4" stroke="rgba(255,255,255,.11)" stroke-width="1.4"/>
+  <circle cx="20" cy="20" r="10.6" stroke="rgba(198,242,78,.16)" stroke-width="4.2"/>
+  <circle cx="20" cy="20" r="10.6" stroke="url(#lg-ring)" stroke-width="4.4" stroke-linecap="round" stroke-dasharray="50 16.6" transform="rotate(-45 20 20)"/>
+  <circle cx="20" cy="9.4" r="2.15" fill="#d9ff6e"/>
+  <circle cx="20" cy="20" r="3.7" fill="#c6f24e"/>
+  <circle cx="20" cy="20" r="1.45" fill="#0b0d11"/>
 </svg>`;

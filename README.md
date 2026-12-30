@@ -218,6 +218,8 @@ Windows 10/11 with WebView2, Node and a Rust toolchain. `desktop/` is a Tauri 2 
 - **Tactile taps and chime voices** — a barely-there Web Audio tick under controls (also on Android), switchable in Settings, plus Bell / Soft / Pulse chime voices.
 - **Calendar export** — export the next 14 days of planned blocks as a standard `.ics` file, copy or download.
 - **Desktop integration** — tray icon (Open, Start 25-minute focus, Quit), close-to-tray, single instance, `Ctrl+Shift+L` to show Lockin and `Ctrl+Shift+F` to show and start a focus session, plus native notifications.
+- **First-run walkthrough** — a five-scene, skippable setup (name and goal, daily target, starter week, guard and sites, ready) that opens once on a fresh install and can be replayed from Settings. Existing installs are left untouched.
+- **Google account and sync** — optional “Continue with Google” opens the system browser for a loopback OAuth flow (`auth.rs`); the token never enters the webview. Signed in, the desktop mirrors its profile, schedules, sessions and desktop slice privately under `users/{uid}/…`, adds its focus minutes to the shared `spaces/{uid}/days/{date}` and heartbeats under `spaces/{uid}/devices/{deviceId}`. It never rewrites phone or extension data (tombs, last-writer-wins, add-only day merge). Signed out the app makes no network calls.
 
 ---
 

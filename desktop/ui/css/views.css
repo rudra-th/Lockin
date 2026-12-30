@@ -229,3 +229,22 @@
 .about-meta { display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 12px; color: var(--mute); }
 .about-meta span { display: inline-flex; align-items: center; gap: 6px; }
 .about-meta .ico { color: var(--lime); opacity: .75; }
+.about-logo-mark.about-mark { background: transparent; box-shadow: none; padding: 0; }
+.about-logo-mark.about-mark .logo-mark { width: 50px; height: 50px; display: block; }
+.account-hero { display: flex; align-items: center; gap: 13px; margin: 2px 0 14px; }
+.account-avatar { width: 46px; height: 46px; flex: none; border-radius: 14px; object-fit: cover; display: grid; place-items: center; background: linear-gradient(145deg, #1b2230, #10141b); border: 1px solid var(--line-2); color: var(--lime); font-family: var(--font); font-weight: 700; font-size: 18px; }
+.account-avatar.is-out { color: var(--dim); }
+.account-copy { min-width: 0; }
+.account-title { font-size: 14px; font-weight: 600; color: #e9edf1; overflow-wrap: anywhere; }
+.account-sub { font-size: 12px; line-height: 1.5; color: var(--dim); margin-top: 2px; overflow-wrap: anywhere; }
+.account-status { color: var(--lime); font-weight: 600; }
+.account-status.is-busy { color: var(--amber); }
+.account-status.is-bad { color: var(--red); }
+.account-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 4px; }
+.account-error { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: #ffb3bb; background: rgba(255, 93, 108, .1); border: 1px solid rgba(255, 93, 108, .26); border-radius: 10px; padding: 9px 11px; }
+.account-devices { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+.account-device { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .028); border: 1px solid var(--line); font-size: 12px; }
+.account-device-ico { width: 24px; height: 24px; flex: none; border-radius: 7px; display: grid; place-items: center; background: rgba(198, 242, 78, .08); color: var(--lime); }
+.account-device-name { font-weight: 600; color: #e4e9ee; }
+.account-device-kind { color: var(--mute); }
+.account-device-time { margin-left: auto; color: var(--mute); font-family: var(--mono); font-size: 10.5px; white-space: nowrap; }

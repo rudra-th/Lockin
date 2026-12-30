@@ -8,14 +8,19 @@ import { occurrencesBetween } from '../core/schedule.js';
 import { eventsFromModel, buildIcs } from '../core/ics.js';
 import { dateKey } from '../core/time.js';
 import {
-  esc, openModal, confirmDialog, tactile, chime,
+  esc, openModal, confirmDialog, tactile, chime, timeAgo,
 } from '../ui.js';
-import { icon } from '../icons.js';
+import { icon, LOGO_MARK } from '../icons.js';
 import { openAiSetupModal } from '../plan-ai-ui.js';
 import { loadAiConfig } from '../ai.js';
+import { accountState, signIn, signOut, authErrorMessage } from '../cloud.js';
+import { syncStatus, syncNow } from '../sync.js';
+import { openWalkthrough } from '../walkthrough.js';
 
 let info = null;
 let autostart = false;
+let eventsBound = false;
+let activeCtx = null;
 const AI_PROVIDER_NAMES = { gemini: 'Gemini', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', custom: 'a custom endpoint' };
 
 export async function preload() {
@@ -38,8 +43,74 @@ function toggle(attr, on) {
   return `<label class="switch"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span class="switch-track"><span class="switch-thumb"></span></span></label>`;
 }
 
+function deviceLabel(kind) {
+  if (kind === 'phone') return 'Phone';
+  if (kind === 'browser') return 'Browser extension';
+  if (kind === 'desktop') return 'Desktop';
+  return 'Device';
+}
+
+function accountCard(acct, sy) {
+  if (!acct.signedIn) {
+    return `<section class="card card-pad settings-card" data-account-card>
+      <div class="card-head"><div><div class="eyebrow">Cloud</div><h2 class="card-title">Account &amp; sync</h2></div></div>
+      <div class="account-hero">
+        <div class="account-avatar is-out">${icon('user', 22)}</div>
+        <div class="account-copy">
+          <div class="account-title">Sync across phone, browser and desktop</div>
+          <div class="account-sub">Optional. Sign in with Google to share your profile, weekly plan and focus history with the Lockin phone app and browser extension. Everything works offline while signed out — the cloud is only a mirror.</div>
+        </div>
+      </div>
+      <div class="account-actions">
+        <button class="btn primary" data-account-signin ${acct.pending ? 'disabled' : ''}>${icon('globe', 16)} ${acct.pending ? 'Waiting for your browser…' : 'Continue with Google'}</button>
+      </div>
+      ${acct.error ? `<p class="account-error">${esc(acct.error)}</p>` : ''}
+      <div class="setting-note">${icon('lock', 14)} <span>Sign-in opens in your system browser and comes straight back here. Lockin only touches your own records in the Lockin cloud project.</span></div>
+    </section>`;
+  }
+  const user = acct.user || {};
+  const name = user.displayName || user.email || 'Google account';
+  const initial = String(name || '?').trim().charAt(0).toUpperCase() || '?';
+  const avatar = user.photoURL
+    ? `<img class="account-avatar" src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">`
+    : `<div class="account-avatar">${esc(initial)}</div>`;
+  let statusText = 'Waiting for the first sync';
+  let statusKind = '';
+  if (sy.syncing) { statusText = 'Syncing…'; statusKind = ' is-busy'; }
+  else if (sy.error) { statusText = sy.error; statusKind = ' is-bad'; }
+  else if (sy.lastSyncAt) statusText = `Synced ${timeAgo(sy.lastSyncAt)}`;
+  else if (sy.lastSyncAt === 0) statusText = 'Waiting for the first sync';
+  const devices = [...(sy.devices || [])].sort((a, b) => (Number(b.lastSeen) || 0) - (Number(a.lastSeen) || 0));
+  const devicesHtml = devices.length
+    ? `<div class="account-devices">${devices.map((d) => `<div class="account-device">
+        <span class="account-device-ico">${icon(d.kind === 'desktop' ? 'focus' : d.kind === 'phone' ? 'apps' : 'globe', 14)}</span>
+        <span class="account-device-name">${esc(d.name || deviceLabel(d.kind))}</span>
+        ${String(d.name || '').toLowerCase() === deviceLabel(d.kind).toLowerCase() ? '' : `<span class="account-device-kind">${esc(deviceLabel(d.kind))}</span>`}
+        <span class="account-device-time">${d.lastSeen ? esc(timeAgo(Number(d.lastSeen))) : ''}</span>
+      </div>`).join('')}</div>`
+    : '';
+  return `<section class="card card-pad settings-card" data-account-card>
+    <div class="card-head"><div><div class="eyebrow">Cloud</div><h2 class="card-title">Account &amp; sync</h2></div></div>
+    <div class="account-hero">
+      ${avatar}
+      <div class="account-copy">
+        <div class="account-title">${esc(name)}</div>
+        <div class="account-sub">${user.email && user.displayName ? `${esc(user.email)}<br>` : ''}<span class="account-status${statusKind}">${esc(statusText)}</span></div>
+      </div>
+    </div>
+    ${devicesHtml}
+    <div class="account-actions">
+      <button class="btn ghost" data-account-sync ${sy.syncing ? 'disabled' : ''}>${icon('refresh', 15)} ${sy.syncing ? 'Syncing…' : 'Sync now'}</button>
+      <button class="btn ghost" data-account-signout>${icon('external', 15)} Sign out</button>
+    </div>
+    <div class="setting-note">${icon('lock', 14)} <span>Your records are mirrored privately to your Google account. This desktop adds its own focus minutes to the shared days the phone and extension read — it never rewrites their plan or limits. Signing out leaves every local record untouched.</span></div>
+  </section>`;
+}
+
 export function render() {
   const s = state();
+  const acct = accountState();
+  const sy = syncStatus();
   const goal = goalMin();
   const guardOn = s.settings.guardOn !== false;
   const version = info?.version || '4.0.0';
@@ -53,7 +124,7 @@ export function render() {
       <div>
         <div class="eyebrow">Settings</div>
         <h1 class="title">Make it yours. <span class="soft">Then forget about it.</span></h1>
-        <p class="sub">Everything stays on this machine, in one local record.</p>
+        <p class="sub">Everything stays on this machine, in one local record — sync only if you choose to.</p>
       </div>
     </header>
     <div class="settings-grid stagger">
@@ -68,6 +139,8 @@ export function render() {
             <input class="input" id="set-examdate" type="date" data-profile="examDate" value="${esc(s.profile.examDate || '')}"></div>
         </div>
       </section>
+
+      ${accountCard(acct, sy)}
 
       <section class="card card-pad settings-card">
         <div class="card-head"><div><div class="eyebrow">Rhythm</div><h2 class="card-title">Daily target</h2></div></div>
@@ -103,6 +176,7 @@ export function render() {
         <div class="setting-list">
           ${row('bolt', 'Launch at login', 'Start Lockin quietly when you sign in to Windows.', toggle('data-autostart', autostart))}
           ${row('refresh', 'Keep running in the tray', 'Closing the window keeps sessions and the guard alive in the notification area.', '<span class="fixed-val">Always on</span>')}
+          ${row('sparkle', 'Setup walkthrough', 'Walk through the basics again — name, daily target, starter week and guard. Your current data and plan stay as they are.', `<button class="btn ghost sm" data-walkthrough-replay>${icon('refresh', 14)} Replay</button>`)}
         </div>
         <div class="shortcuts">
           <div class="shortcut"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd><span>Start focus from anywhere</span></div>
@@ -133,14 +207,14 @@ export function render() {
 
       <section class="card card-pad settings-card about-card">
         <div class="about-top">
-          <div class="about-logo"><div class="about-logo-mark">${icon('focus', 26)}</div><div><div class="about-name">Lockin</div><div class="about-ver">Version ${esc(version)} · ${esc(String(platform)[0].toUpperCase() + String(platform).slice(1))} desktop</div></div></div>
+          <div class="about-logo"><div class="about-logo-mark about-mark">${LOGO_MARK}</div><div><div class="about-name">Lockin</div><div class="about-ver">Version ${esc(version)} · ${esc(String(platform)[0].toUpperCase() + String(platform).slice(1))} desktop</div></div></div>
           <button class="btn ghost sm" data-about-link>${icon('external', 14)} Release notes</button>
         </div>
         <p class="setting-sub loose">A focus clock that locks in the web. The same rule engine as the Lockin PWA, extension and Android app — now at the system level, with a guard that works in every browser.</p>
         <div class="about-meta">
           <span>${icon('layers', 14)} Engine: shared core</span>
           <span>${icon('globe', 14)} Proxy: 127.0.0.1 (local only)</span>
-          <span>${icon('lock', 14)} No account, no cloud</span>
+          <span>${icon('lock', 14)} Local-first · optional Google sync</span>
         </div>
       </section>
     </div>
@@ -149,6 +223,54 @@ export function render() {
 
 export function mount(ctx, root) {
   const rerenderLater = () => ctx.rerender();
+  activeCtx = ctx;
+  if (!eventsBound) {
+    eventsBound = true;
+    const live = () => {
+      if (state().ui?.lastRoute !== 'settings') return;
+      if (document.body.classList.contains('modal-open')) return;
+      if (document.activeElement?.matches?.('input, textarea, select')) return;
+      activeCtx?.rerender();
+    };
+    window.addEventListener('lockin:desktop-account', live);
+    window.addEventListener('lockin:desktop-sync', live);
+  }
+
+  root.querySelector('[data-account-signin]')?.addEventListener('click', async () => {
+    if (accountState().pending) return;
+    ctx.toast('Opening Google sign-in in your browser…', 'info', 3600);
+    try {
+      const user = await signIn();
+      ctx.toast(`Signed in as ${user.email || user.displayName || 'Google'}`, 'good');
+    } catch (err) {
+      ctx.toast(authErrorMessage(err), 'bad', 5600);
+    }
+    ctx.rerender();
+  });
+
+  root.querySelector('[data-account-sync]')?.addEventListener('click', async () => {
+    const res = await syncNow('manual');
+    if (res?.error) ctx.toast(res.error, 'warn', 5200);
+    else if (!res?.signedIn) ctx.toast('Sign in with Google first', 'info');
+    else ctx.toast('Synced — every device is up to date', 'good', 2400);
+    ctx.rerender();
+  });
+
+  root.querySelector('[data-account-signout]')?.addEventListener('click', async () => {
+    const yes = await confirmDialog({
+      title: 'Sign out of Google?',
+      body: 'Lockin stops syncing on this machine. Your local sessions, plan and settings stay exactly where they are.',
+      confirm: 'Sign out',
+    });
+    if (!yes) return;
+    signOut();
+    ctx.toast('Signed out — local data untouched', 'info');
+    ctx.rerender();
+  });
+
+  root.querySelector('[data-walkthrough-replay]')?.addEventListener('click', () => {
+    openWalkthrough({ replay: true });
+  });
 
   root.querySelectorAll('[data-profile]').forEach((input) => {
     input.addEventListener('change', () => {

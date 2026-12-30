@@ -272,6 +272,43 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
   `tactile(kind)` tick layer with a delegated `pointerdown` listener in
   `main.js`, switchable via `settings.tactile`; the same layer exists on
   Android as `app/assets/js/tactile.js` and `settings.tactile`.
+- **First-run walkthrough (`walkthrough.js`).** Five scenes (welcome/name and
+  exam, daily target, starter week, system guard and starter blocklist, ready
+  with an optional Google sign-in), a progress bar, skip button and `Esc`,
+  replayable from Settings. Finishing writes the chosen profile, goal,
+  schedule, sites and guard state through the store and sets
+  `flags.onboarded`; a machine with existing data is marked onboarded silently.
+  `main.js` suspends shortcuts, idle rerender and the guard tick while
+  `body.walkthrough-open` is set. `?demo=1` skips it.
+- **Google account (`auth.rs`, `cloud.js`).** `google_sign_in` binds a
+  loopback listener on `localhost:0`, opens the system browser on a local page
+  that runs the Firebase Google redirect flow, receives the credential at
+  `/done` and returns `{idToken, refreshToken, expiresAt, user}`. The session
+  lives in `localStorage` (`lockin.desktop.auth.v1`); `auth_refresh` swaps the
+  refresh token at `securetoken.googleapis.com`. The desktop never loads the
+  Firebase SDK; Firestore REST calls go through Rust `cloud_http` (methods
+  GET/POST/PATCH/DELETE, bearer token injected in Rust). `cloud.js` exposes
+  `signIn`, `signOut`, `currentUser`, `accountState`, `ensureToken`, and a
+  typed-value codec with `getDoc`/`listDocs`/`setDoc`/`deleteDoc`/`commit`.
+- **Conservative sync (`sync.js`).** Signed out, nothing touches the network.
+  Signed in, a sync pass lists the user's private archive and merges
+  document-by-document: profile, schedules, sessions (converted at the
+  boundary between the desktop session shape and the phone's
+  `{id,day,start,end,kind,secs,completed}` shape, with `deleted` tombstones
+  for schedule removals) and a `desktop/main` slice; writes go in one commit.
+  It also heartbeats `spaces/{uid}/devices/{deviceId}` and merges a desktop
+  focus contribution into `spaces/{uid}/days/{date}` (`focusMin += desktop
+  contribution`, `sessions += 1`), preserving the phone's `phoneMin`,
+  `phoneApps`, `webMin`, `webSites` and every other field. Space policy,
+  session, schedule and profile documents are never written. Sync runs on a
+  debounce after store changes and on a slow poll, and pushes
+  `lockin:desktop-sync` / `lockin:desktop-account` events that the Settings
+  account card listens for.
+- **Logo and icons.** `LOGO_MARK` in `icons.js` (dark gradient tile with a
+  lime gradient ring, top bead and centre dot) is shared by the titlebar,
+  walkthrough and About; `splash.html` draws the same ring/bead. All Windows
+  icons (PNG set, Square*Logo, StoreLogo, multi-size `icon.ico`) are generated
+  from one SVG by `tools/gen-desktop-icons.ps1`.
 
 ## Build and check
 

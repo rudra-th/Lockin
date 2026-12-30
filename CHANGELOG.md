@@ -6,6 +6,29 @@ the Android shell follows once it ships.
 
 ## 4.0.0 - 2026-12-30
 
+### Desktop: walkthrough, redesign, Google account and cross-device sync
+
+- **First-run walkthrough.** A five-scene overlay (welcome and name/goal,
+  daily target, starter week, guard and starter blocklist, ready) with a
+  progress bar, skip and `Esc`. It opens once on a fresh install, never
+  interrupts an existing record, and can be replayed from Settings.
+- **A bolder mark.** The logo is now a dark gradient tile with a thicker lime
+  gradient ring and top bead; the same mark is used in the titlebar,
+  walkthrough, About and splash, and every Windows icon (PNG set, Square
+  logos, StoreLogo, multi-size `.ico`) is regenerated from a script.
+- **Optional Google sign-in.** “Continue with Google” runs the Firebase Google
+  redirect flow in the system browser against a `localhost` loopback served by
+  Rust; the token never touches the webview and Firestore requests are proxied
+  through Rust. The account card in Settings shows the signed-in identity,
+  sync state, known devices and sign-out.
+- **Conservative phone/extension sync.** Signed in, the desktop mirrors its
+  private profile, schedules, sessions and desktop slice under
+  `users/{uid}/…`, heartbeats as a device under `spaces/{uid}/devices/`, and
+  adds its focus minutes to the shared `spaces/{uid}/days/{date}` without ever
+  overwriting the phone's totals, apps or limits. Schedule removals become
+  tombstones, never hard deletes; sign-out leaves local data untouched; signed
+  out the desktop makes no network calls.
+
 ### The desktop app (Windows, Tauri 2 + Rust)
 
 - **A real desktop surface.** A frameless Tauri 2 window with its own left

@@ -64,6 +64,7 @@ function defaults() {
     session: null,
     fired: {},
     ui: { lastMode: 'timer', lastMin: 25, lastPomoMin: 25, lastBreakMin: 5, lastRounds: 4 },
+    flags: { onboarded: false },
   };
 }
 
@@ -75,12 +76,14 @@ function mergeDefaults(raw) {
   settings.goalMin = clamp(Number(settings.goalMin) || 120, 15, 720);
   if (!['bell', 'soft', 'pulse'].includes(settings.alarmTone)) settings.alarmTone = 'bell';
   const ui = { ...base.ui, ...(raw.ui || {}) };
+  const flags = { ...base.flags, ...(raw.flags && typeof raw.flags === 'object' ? raw.flags : {}) };
   return {
     ...base,
     ...raw,
     profile,
     settings,
     ui,
+    flags,
     schedules: Array.isArray(raw.schedules) ? raw.schedules.map((s) => normalizeSchedule(s)).filter(Boolean) : [],
     tasks: Array.isArray(raw.tasks) ? raw.tasks.filter((t) => t && typeof t.text === 'string') : [],
     sessions: Array.isArray(raw.sessions) ? raw.sessions.filter((s) => s && Number(s.sec) > 0) : [],
@@ -618,6 +621,7 @@ export function importJSON(text) {
 function demoState(base) {
   const now = new Date();
   const demo = mergeDefaults(base);
+  demo.flags.onboarded = true;
   demo.profile = {
     name: 'Aarav',
     exam: 'JEE Advanced',

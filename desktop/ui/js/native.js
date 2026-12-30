@@ -86,12 +86,43 @@ function previewInvoke(cmd, args = {}) {
       return true;
     case 'open_url':
       return false;
+    case 'google_sign_in':
+      throw new Error('Google sign-in needs the Lockin desktop app. Open Settings in the installed app to connect your account.');
+    case 'auth_refresh':
+      throw new Error('Session refresh needs the Lockin desktop app.');
+    case 'cloud_http':
+      return cloudPreview(args);
     default:
       return null;
   }
 }
 
+async function cloudPreview(args = {}) {
+  try {
+    const res = await fetch(args.url, {
+      method: args.method || 'GET',
+      headers: {
+        ...(args.token ? { authorization: `Bearer ${args.token}` } : {}),
+        ...(args.body ? { 'content-type': 'application/json' } : {}),
+      },
+      body: args.body || undefined,
+    });
+    return { ok: res.ok, status: res.status, body: await res.text() };
+  } catch (err) {
+    throw new Error(`Network error: ${err?.message || err}`, { cause: err });
+  }
+}
+
+function mockFor(cmd) {
+  const hook = typeof window !== 'undefined' ? window.__lockinMock : null;
+  return hook && typeof hook[cmd] === 'function' ? hook[cmd] : null;
+}
+
 export async function invoke(cmd, args = {}) {
+  const mock = mockFor(cmd);
+  if (mock) {
+    try { return await mock(args); } catch (err) { console.warn(`[native] ${cmd} failed`, err); return null; }
+  }
   if (isNative) {
     try {
       return await T.core.invoke(cmd, args);
@@ -100,6 +131,15 @@ export async function invoke(cmd, args = {}) {
       return null;
     }
   }
+  return previewInvoke(cmd, args);
+}
+
+/* Like invoke, but errors reach the caller — the account flow needs the real
+   reason a sign-in or refresh failed so it can tell the user. */
+export async function invokeStrict(cmd, args = {}) {
+  const mock = mockFor(cmd);
+  if (mock) return mock(args);
+  if (isNative) return T.core.invoke(cmd, args);
   return previewInvoke(cmd, args);
 }
 
