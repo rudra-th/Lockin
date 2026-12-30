@@ -283,9 +283,10 @@ fn main() {
             .skip_taskbar(true)
             .resizable(false)
             .center()
-            .build()?;
+            .build()
+            .map_err(|e| { eprintln!("lockin: splash window failed: {e}"); e })?;
 
-            let mut main_builder = tauri::WebviewWindowBuilder::new(
+            let main_builder = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
@@ -296,15 +297,12 @@ fn main() {
             .decorations(false)
             .visible(false)
             .center();
+            /* No custom additional_browser_args here: passing any replaces the
+               defaults and makes WebView2 159 refuse to create this second
+               webview (0x8007139F). The guard itself runs in Rust, off the UI
+               thread, so hidden-to-tray sessions stay enforced. */
 
-            #[cfg(windows)]
-            {
-                main_builder = main_builder.additional_browser_args(
-                    "--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion",
-                );
-            }
-
-            let main = main_builder.build()?;
+            let main = main_builder.build().map_err(|e| { eprintln!("lockin: main window failed: {e}"); e })?;
             let _ = splash.set_focus();
             let _ = main.hide();
 
