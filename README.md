@@ -97,11 +97,12 @@ One quiet daily notification (20:00 by default, adjustable) says how much is lef
 
 ---
 
-## Three surfaces, one repo
+## Four surfaces, one repo
 
 | Surface | What it is | Where |
 |---|---|---|
 | **Web app** | The whole study clock: tasks, Focus sessions, daily targets, Progress, the focus and week cards, and Phone's web explanation. Installable, offline. | `app/` → **[rudra-th.github.io/Lockin](https://rudra-th.github.io/Lockin/app/)** |
+| **Desktop app** | Lockin for Windows in Tauri 2 + Rust: an immersive six-page shell with a launch splash, click-and-drag week planning, BYOK AI planning, real system-wide site and app blocking, tray, global shortcuts and tactile taps. | `desktop/` → `npm run desktop:build` |
 | **Browser extension** | Blocking, per-site manual blocks, Quiet filters, daily limits and the same session from the side panel. No tasks, no streaks. | `extension/` → `npm run pack:extension` |
 | **Android app** | The same UI in a Capacitor shell: plan alarms (beta), exact alarms, lock-screen alerts, Start/Skip actions, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, three Material You widgets, a Quick Settings tile, `lockin://` action links and optional Google sign-in. | `android/` → `npm run android:build` |
 
@@ -177,7 +178,7 @@ For the real test, open it on your phone on the same LAN and **Install** from th
 ### Tests
 
 ```bash
-npm test        # 302 pure-logic tests, no browser
+npm test        # 337 pure-logic tests, no browser
 npm run check   # JS/JSON/CSS/precache/version sanity
 npm run lint    # ESLint over app and tools
 ```
@@ -201,6 +202,23 @@ npm run android:icons      # regenerate launcher art (Windows)
 
 Requires Android Studio (JDK 21) and SDK platform 36. `android/keystore.properties` (gitignored) points at the release keystore; without it the build still assembles, signed with the debug key. See [`docs/android.md`](docs/android.md) for the native bridge, permissions and signing.
 
+### Build the desktop app
+
+```bash
+npm run desktop:dev        # sync the shared core, then launch in Tauri (hot window)
+npm run desktop:build      # release build -> dist/Lockin-Desktop-4.0.0.exe
+```
+
+Windows 10/11 with WebView2, Node and a Rust toolchain. `desktop/` is a Tauri 2 shell (`desktop/src-tauri/`) around a no-bundler ES-module UI (`desktop/ui/`). The shared core is copied into `desktop/ui/js/core/` by `tools/desktop-sync.mjs` before every dev/build run.
+
+- **Immersive UI** — frameless titlebar, left rail (Today, Focus, Plan, Blocking, Progress, Settings), animated ambient background, an animated native splash window on launch and a flash when a focus session starts. Open `desktop/ui/index.html` in a browser for a static preview, or add `?demo=1` for filled demo data.
+- **System-wide blocking** — a local PAC + HTTP proxy on `127.0.0.1:17321`. HKCU `AutoConfigURL` points Windows at the PAC only while a guard rule is live, and the previous value is restored afterwards. HTTPS blocks return 403, HTTP blocks land on an animated block page with a live countdown. Per-site daily limits, total blackout and app blocking (a process watchdog) are enforced in Rust; the UI only pushes policy.
+- **Plan** — click or drag across empty space to draw a block, drag a block to move it across days, drag either edge to resize (15-minute snapping, live ghost preview).
+- **Plan with AI (BYOK)** — connect Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible endpoint with your own key. The key lives only in `localStorage` (`lockin.ai.v1`) and requests go straight to the provider (through Rust `ai_http` in the packaged app). Generated blocks are fitted around what is already planned and previewed before you add them to chosen weekdays.
+- **Tactile taps and chime voices** — a barely-there Web Audio tick under controls (also on Android), switchable in Settings, plus Bell / Soft / Pulse chime voices.
+- **Calendar export** — export the next 14 days of planned blocks as a standard `.ics` file, copy or download.
+- **Desktop integration** — tray icon (Open, Start 25-minute focus, Quit), close-to-tray, single instance, `Ctrl+Shift+L` to show Lockin and `Ctrl+Shift+F` to show and start a focus session, plus native notifications.
+
 ---
 
 ## Project layout
@@ -214,6 +232,9 @@ app/                      the web app — the Capacitor webDir
     views/                home · plan · focus · phone · progress · you · walkthrough
   shared/core/            pure logic shared by the web app and the extension
 extension/                Chrome MV3: the browser half of the same space
+desktop/                  Tauri 2 + Rust Windows app
+  src-tauri/src/          main.rs (windows, tray, shortcuts, commands) and guard.rs (PAC + proxy, limits, app watchdog)
+  ui/                     no-bundler ES-module UI: index.html, splash.html, css/, js/ (views, plan-ai-ui, ai, guard, native)
 android/                  Capacitor 8 shell
   app/src/main/java/com/lockin/app/
     WidgetTheme.java      Material You tones and app-palette fallback

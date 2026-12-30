@@ -23,6 +23,9 @@
     "android:open": "cap open android",
     "android:build": "node tools/android-build.mjs",
     "android:icons": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/gen-android-icons.ps1",
+    "desktop:sync": "node tools/desktop-sync.mjs",
+    "desktop:dev": "node tools/desktop-sync.mjs && tauri dev --config desktop/src-tauri/tauri.conf.json",
+    "desktop:build": "node tools/desktop-build.mjs",
     "release:doctor": "node tools/release-doctor.mjs"
   },
   "dependencies": {

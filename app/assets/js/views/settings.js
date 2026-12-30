@@ -516,6 +516,8 @@ function planCard(opts = {}) {
     setrow('Vibrate',
       null,
       toggle(() => s().alarmVibrate, () => Store.set((st) => { st.settings.alarmVibrate = !st.settings.alarmVibrate; }))),
+    setrow('Tactile taps', 'A soft, short tick under buttons and controls.',
+      toggle(() => s().tactile, () => Store.set((st) => { st.settings.tactile = !st.settings.tactile; }))),
     isNative ? setrow('Lock-screen pop-up',
       'Take over the screen when a block starts. Off keeps the notification and sound.',
       toggle(() => s().alarmFullScreen, () => Store.set((st) => { st.settings.alarmFullScreen = !st.settings.alarmFullScreen; }))) : null,

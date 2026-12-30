@@ -79,6 +79,7 @@ const PRECACHE = [
   './assets/js/store.js',
   './assets/js/summary.js',
   './assets/js/sync.js',
+  './assets/js/tactile.js',
   './assets/js/tasks.js',
   './assets/js/trial.js',
   './assets/js/ui.js',

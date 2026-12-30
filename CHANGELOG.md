@@ -6,6 +6,35 @@ the Android shell follows once it ships.
 
 ## 4.0.0 - 2026-12-30
 
+### The desktop app (Windows, Tauri 2 + Rust)
+
+- **A real desktop surface.** A frameless Tauri 2 window with its own left
+  rail (Today, Focus, Plan, Blocking, Progress, Settings), command palette
+  (`Ctrl+K`), animated ambient background, native launch splash and a flash
+  when a focus session starts. Everything stays local in one store
+  (`lockin.desktop.v1`).
+- **System-wide blocking that holds.** A local PAC + HTTP proxy on
+  `127.0.0.1:17321` is pointed at by HKCU `AutoConfigURL` while a focus
+  session, plan block, manual block or schedule is live, and the previous value
+  is restored afterwards. Blocked HTTPS hosts get 403, blocked HTTP lands on an
+  animated block page with a live countdown; per-site daily limits, total
+  blackout and app blocking through a Rust process watchdog are enforced in the
+  backend. Tray icon, close-to-tray, single instance, native notifications,
+  autostart and global shortcuts (`Ctrl+Shift+L`, `Ctrl+Shift+F`).
+- **Click-and-drag week planning.** Draw a block by dragging across empty
+  space in the Plan grid, drag a block to move it (even across days), drag
+  either edge to resize, all snapped to 15 minutes with a live ghost preview.
+- **Plan with AI, bring your own key.** Gemini, OpenRouter, Groq, Ollama or any
+  OpenAI-compatible endpoint. The key never leaves the machine except to the
+  provider you choose; requests go through Rust (`ai_http`) so CORS is not a
+  problem. Proposed blocks are fitted around your existing blocks, previewed,
+  and added to whichever weekdays you pick.
+- **Tactile taps and chime voices.** A barely-there Web Audio tick under
+  buttons, chips, toggles and drags across the desktop app and Android, with a
+  switch in Settings, plus Bell / Soft / Pulse chime voices.
+- **Calendar export.** Export the next 14 days of planned blocks as a standard
+  `.ics` calendar file, copy it or download it, from Settings.
+
 ### The full-circle release: see your rhythm, close the day, share the plan
 
 - **A shorter plan setup.** The walkthrough's plan step now asks only which

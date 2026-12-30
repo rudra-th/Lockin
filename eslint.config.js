@@ -8,11 +8,22 @@ import globals from 'globals';
 export default [
   {
     /* Build output, the Android shell and generated assets are not ours to lint. */
-    ignores: ['dist/', 'android/', 'node_modules/', '.taste-skill/'],
+    ignores: [
+      'dist/', 'android/', 'node_modules/', '.taste-skill/',
+      'desktop/ui/js/core/', 'desktop/src-tauri/target/', 'desktop/src-tauri/gen/',
+    ],
   },
   js.configs.recommended,
   {
     files: ['app/**/*.js', 'app/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: { ...globals.browser },
+    },
+  },
+  {
+    files: ['desktop/ui/**/*.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

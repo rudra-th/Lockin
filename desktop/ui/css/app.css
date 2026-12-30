@@ -1,0 +1,7 @@
+/* Lockin desktop — entry stylesheet. Split by surface so each layer stays
+   readable: foundations, shell + chrome, views, stage, overlays. */
+@import url('./base.css');
+@import url('./views.css');
+@import url('./more.css');
+@import url('./stage.css');
+@import url('./overlays.css');

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Lockin</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="ambient" aria-hidden="true">
+    <div class="aurora a1"></div>
+    <div class="aurora a2"></div>
+    <div class="aurora a3"></div>
+    <div class="amb-grid"></div>
+    <div class="amb-vignette"></div>
+  </div>
+
+  <div class="app">
+    <header class="titlebar">
+      <div class="tb-brand">
+        <span class="tb-logo" id="tb-logo"></span>
+        <span class="tb-name">Lockin</span>
+        <span class="tb-badge">DESKTOP</span>
+      </div>
+      <div class="tb-drag" data-tauri-drag-region></div>
+      <button id="tb-status" class="tb-pill ready" type="button" title="Open blocking"></button>
+      <button id="tb-cmd" class="tb-cmd" type="button" title="Command palette (Ctrl+K)">
+        <span class="tb-cmd-ico" id="tb-cmd-ico"></span>
+        <span class="tb-cmd-txt">Jump to anything</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="win-controls">
+        <button id="win-min" class="win-btn" type="button" aria-label="Minimize" title="Minimize"></button>
+        <button id="win-max" class="win-btn" type="button" aria-label="Maximize" title="Maximize"></button>
+        <button id="win-close" class="win-btn close" type="button" aria-label="Close to tray" title="Close to tray"></button>
+      </div>
+    </header>
+
+    <aside class="rail">
+      <nav id="rail-nav" class="rail-nav" aria-label="Primary"></nav>
+      <div class="rail-spacer"></div>
+      <button id="rail-guard" class="rail-guard" type="button" title="Open blocking"></button>
+      <div id="rail-user" class="rail-user"></div>
+      <div class="rail-ver">v4.0.0 · runs in your tray</div>
+    </aside>
+
+    <main id="main" class="main">
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <div id="stage-root"></div>
+  <div id="modal-root"></div>
+  <div id="palette-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <div id="flash" aria-hidden="true"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

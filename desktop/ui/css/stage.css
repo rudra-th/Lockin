@@ -1,0 +1,92 @@
+/* The immersive focus stage — covers the whole window while a session runs. */
+
+.stage {
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  padding: 24px 34px 16px; overflow: hidden; background: #050608; color: var(--text);
+  animation: stageIn .55s var(--ease) both;
+}
+.stage-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.orb { position: absolute; border-radius: 50%; filter: blur(110px); opacity: .3; will-change: transform; }
+.orb-1 { width: 620px; height: 620px; left: -160px; top: -220px; background: radial-gradient(circle, rgba(198, 242, 78, .55), transparent 65%); animation: orbA 14s ease-in-out infinite alternate; }
+.orb-2 { width: 560px; height: 560px; right: -160px; top: 4%; background: radial-gradient(circle, rgba(139, 124, 255, .55), transparent 65%); animation: orbB 18s ease-in-out infinite alternate; }
+.orb-3 { width: 520px; height: 520px; left: 34%; bottom: -300px; background: radial-gradient(circle, rgba(69, 214, 196, .45), transparent 65%); animation: orbA 20s ease-in-out infinite alternate-reverse; }
+.stage-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px); background-size: 64px 64px; mask-image: radial-gradient(75% 65% at 50% 48%, #000 10%, transparent 75%); -webkit-mask-image: radial-gradient(75% 65% at 50% 48%, #000 10%, transparent 75%); opacity: .8; }
+.stage.is-break .orb-1 { background: radial-gradient(circle, rgba(255, 180, 84, .5), transparent 65%); opacity: .26; }
+.stage.is-break .orb-2 { background: radial-gradient(circle, rgba(69, 214, 196, .48), transparent 65%); opacity: .26; }
+.stage.is-break .orb-3 { opacity: .14; }
+.stage.is-paused .orb { opacity: .14; filter: blur(120px) saturate(.5); }
+
+.stage-top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; animation: stageFade .6s var(--ease) .15s both; }
+.stage-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font); font-size: 13px; font-weight: 700; letter-spacing: .18em; color: #eef1f4; }
+.stage-brand .logo-mark { width: 30px; height: 30px; }
+.stage-top-right { display: flex; align-items: center; gap: 14px; }
+.stage-pips { display: flex; align-items: center; gap: 5px; }
+.pip { width: 18px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .14); transition: width .3s var(--ease), background .3s; }
+.pip.on { background: var(--lime); box-shadow: 0 0 10px rgba(198, 242, 78, .55); }
+.pip.now { width: 30px; }
+.stage.is-break .pip.on { background: var(--amber); box-shadow: 0 0 10px rgba(255, 180, 84, .5); }
+.stage-icon-btn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--dim); transition: background .18s, color .18s, border-color .18s, transform .18s; }
+.stage-icon-btn:hover { background: rgba(255, 255, 255, .09); color: #fff; border-color: var(--line-2); transform: translateY(-1px); }
+
+.stage-mid { position: relative; z-index: 2; flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 0; }
+.stage-ring-wrap { position: relative; width: min(54vh, 560px, 74vw); aspect-ratio: 1; display: grid; place-items: center; animation: ringRoom .8s var(--ease) .05s both; }
+.stage-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.stage-track { stroke: rgba(255, 255, 255, .055); }
+.stage-track-ticks { stroke: rgba(255, 255, 255, .11); }
+.stage-arc { stroke: var(--lime); filter: drop-shadow(0 0 10px rgba(198, 242, 78, .6)); transition: stroke-dashoffset .45s linear, stroke .4s, opacity .3s; }
+.stage.is-break .stage-arc { stroke: var(--amber); filter: drop-shadow(0 0 10px rgba(255, 180, 84, .55)); }
+.stage.is-break .stage-track-ticks { stroke: rgba(255, 180, 84, .16); }
+.stage.is-paused .stage-arc { stroke: #8b95a3; filter: none; opacity: .7; }
+.stage-pulse { position: absolute; width: 82%; height: 82%; border-radius: 50%; border: 1px solid rgba(198, 242, 78, .22); pointer-events: none; animation: stagePulse 4.6s ease-out infinite; }
+.stage-pulse.ring-b { animation-delay: 2.3s; }
+.stage.is-break .stage-pulse { border-color: rgba(255, 180, 84, .22); }
+.stage.is-paused .stage-pulse { animation-play-state: paused; opacity: .25; }
+.stage-center { position: relative; z-index: 1; text-align: center; padding: 0 14%; }
+.stage-center-kicker { font-family: var(--mono); font-size: 11px; letter-spacing: .26em; text-transform: uppercase; color: var(--lime); margin-bottom: 12px; }
+.stage.is-break .stage-center-kicker { color: var(--amber); }
+.stage.is-paused .stage-center-kicker { color: #aab3be; }
+.stage-clock { font-family: var(--font); font-weight: 600; font-size: clamp(72px, 12.5vh, 148px); line-height: .88; letter-spacing: -.045em; text-shadow: 0 0 60px rgba(198, 242, 78, .16); white-space: nowrap; }
+.stage.is-break .stage-clock { text-shadow: 0 0 60px rgba(255, 180, 84, .15); }
+.stage.is-paused .stage-clock { color: #b7bfc9; text-shadow: none; }
+.stage-center-sub { margin-top: 16px; font-size: 13.5px; color: var(--dim); max-width: 380px; margin-left: auto; margin-right: auto; line-height: 1.5; }
+
+.stage-bottom { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; animation: stageFade .6s var(--ease) .25s both; }
+.stage-task-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.stage-task-head { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--mute); }
+.stage-tasks { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.stage-tasks li { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 99px; background: rgba(255, 255, 255, .045); border: 1px solid var(--line); font-size: 12.5px; color: #d0d6de; }
+.stage-tasks li.done { opacity: .45; text-decoration: line-through; }
+.stage-task-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); flex: none; }
+.stage.is-break .stage-task-dot { background: var(--amber); }
+.stage-quote { font-size: 15px; color: #bcc5cf; text-align: center; max-width: 620px; line-height: 1.6; margin: 4px 0; font-style: italic; }
+
+.stage-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 4px 0; }
+.stage-side-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stage-side-info.right { justify-content: flex-end; }
+.stage-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 99px; background: rgba(198, 242, 78, .09); border: 1px solid rgba(198, 242, 78, .2); color: var(--lime); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.stage-chip .ico { stroke-width: 1.8; }
+.stage-chip.chip-lock { background: rgba(255, 180, 84, .09); border-color: rgba(255, 180, 84, .24); color: var(--amber); }
+.stage-buttons { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.stage-main-btn.primary { box-shadow: 0 8px 30px rgba(198, 242, 78, .3), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.stage-pause-btn { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); color: #f2f5f8; backdrop-filter: blur(8px); }
+.stage-pause-btn:hover { background: rgba(255, 255, 255, .11); border-color: rgba(255, 255, 255, .24); }
+.stage-small { font-size: 12px; color: var(--dim); text-align: right; }
+.hold-end { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 8px; border-radius: 99px; border: 1px solid rgba(255, 93, 108, .24); background: rgba(255, 93, 108, .07); color: #ff939d; font-size: 12.5px; font-weight: 600; cursor: pointer; touch-action: none; user-select: none; transition: background .2s, border-color .2s, opacity .2s; }
+.hold-end:hover { background: rgba(255, 93, 108, .12); border-color: rgba(255, 93, 108, .4); }
+.hold-end svg { width: 32px; height: 32px; flex: none; overflow: visible; }
+.he-track { stroke: rgba(255, 93, 108, .22); }
+.he-arc { stroke: #ff5d6c; stroke-linecap: round; stroke-dasharray: 119.38; stroke-dashoffset: 119.38; transition: stroke-dashoffset .08s linear; filter: drop-shadow(0 0 4px rgba(255, 93, 108, .65)); }
+.he-ico { display: inline-flex; }
+.hold-end.hot { background: rgba(255, 93, 108, .22); border-color: rgba(255, 93, 108, .65); color: #ffd6d9; }
+.hold-end.is-paused { opacity: .42; }
+.stage-foot-note { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; color: #525b67; text-align: center; }
+
+body.stage-open .app { pointer-events: none; }
+body.stage-open #ambient { opacity: .3; }
+
+@keyframes stageIn { from { opacity: 0; transform: scale(1.025); } to { opacity: 1; transform: none; } }
+@keyframes stageFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ringRoom { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+@keyframes stagePulse { 0% { transform: scale(.94); opacity: .65; } 100% { transform: scale(1.16); opacity: 0; } }
+@keyframes orbA { to { transform: translate(90px, 60px) scale(1.1); } }
+@keyframes orbB { to { transform: translate(-80px, 80px) scale(1.08); } }

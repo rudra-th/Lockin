@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the Lockin desktop windows",
+  "windows": ["main", "splash"],
+  "permissions": ["core:default", "notification:default", "core:window:allow-start-dragging"]
+}

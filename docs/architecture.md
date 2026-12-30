@@ -1,8 +1,9 @@
 # Architecture
 
-Lockin is one repository with three surfaces and one shared core. The web app
+Lockin is one repository with four surfaces and one shared core. The web app
 owns the study session; the extension is a peer in the same space; Android is a
-shell around the same web UI, not a second UI.
+shell around the same web UI, not a second UI; the desktop app is a Tauri 2
+shell over the shared core with a Rust guard for OS-level blocking.
 
 ```text
             app/shared/core/  (pure JS: time, day, space, merge,
@@ -227,11 +228,59 @@ change them). Only a browser whose key hash matches `private/pair.extTokenHash`
 can create or update an inbox document. Deploy with
 `firebase deploy --only firestore:rules`; `.firebaserc` pins the project.
 
+## Desktop app
+
+`desktop/` is a Tauri 2 application for Windows: a Rust core in
+`desktop/src-tauri/src/` and a no-bundler ES-module UI in `desktop/ui/`. The
+UI is not a copy of the mobile shell: it has its own frameless window, left
+rail, command palette (`Ctrl+K`), native splash window, animated focus stage
+and a single local store (`localStorage` key `lockin.desktop.v1`).
+
+- **Shared core on the desktop.** `tools/desktop-sync.mjs` copies the top-level
+  modules of `app/shared/core/` into `desktop/ui/js/core/` (gitignored) before
+  dev, build and checks. Schedule, limits, rules, ICS, and AI prompt/parse
+  logic are the same code as web and Android.
+- **Rust guard (`guard.rs`).** The UI computes policy from the shared core and
+  pushes it with `set_guard_policy`. Rust owns a local PAC server and HTTP
+  proxy on `127.0.0.1:17321` (preferred port; falls forward if busy) and points
+  HKCU `AutoConfigURL` at the PAC while a rule is live, saving the previous
+  value to `%LOCALAPPDATA%\\Lockin\\desktop-guard.json` and restoring it when
+  blocking stops. Blocked HTTPS `CONNECT`s get `403`, blocked HTTP requests are
+  redirected to the animated block page served by the proxy, and other traffic
+  goes `DIRECT` through the PAC fallback. Rust meters per-site daily usage on a
+  1-second ticker inside a 25-second activity window, resets at local midnight,
+  kills listed processes on a 2-second `sysinfo` ticker when app blocking is on,
+  and owns autostart through the HKCU Run key. If the app exits unexpectedly
+  the registry restore is attempted from the saved file on next launch.
+- **Windows and desktop integration (`main.rs`).** A 640x420 transparent
+  splash window paints first and calls `finish_splash`; the main 1440x920
+  window stays hidden until then, with a 6.5-second Rust fallback. The tray has
+  Open, Start 25-minute focus and Quit; closing hides to tray. Single instance
+  focuses the running window. Global shortcuts are `Ctrl+Shift+L` (show) and
+  `Ctrl+Shift+F` (show + emit `shortcut: focus`). Plugins: notification,
+  single-instance, global-shortcut.
+- **BYOK AI planning.** `desktop/ui/js/ai.js` stores provider settings in
+  `localStorage` (`lockin.ai.v1`), reuses `core/plan-ai.js` for prompts,
+  requests and reply parsing, and routes HTTPS requests through the Rust
+  `ai_http` command in the packaged app (plain `fetch` in browser preview) so
+  providers without CORS headers work. Only `https:` and localhost HTTP
+  endpoints are allowed. Generated blocks are fitted around existing blocks
+  with `fitBlocksToGaps` before preview and apply.
+- **Drag planning and tactile layer.** The desktop Plan view module handles
+  pointer drag-create, move across days and edge resize on the 15-minute grid,
+  persisting through `saveBlock`. `desktop/ui/js/ui.js` adds a quiet Web Audio
+  `tactile(kind)` tick layer with a delegated `pointerdown` listener in
+  `main.js`, switchable via `settings.tactile`; the same layer exists on
+  Android as `app/assets/js/tactile.js` and `settings.tactile`.
+
 ## Build and check
 
 - Web: no build step. `python serve.py` serves `app/`.
 - Extension: `node tools/pack-extension.mjs` stages `dist/extension`.
 - Android: `npm run android:sync`, then Gradle.
+- Desktop: `npm run desktop:dev` (sync core + Tauri dev) and
+  `npm run desktop:build` (`tools/desktop-build.mjs`: sync core, release cargo
+  build, copy exe to `dist/Lockin-Desktop-<version>.exe`).
 - `npm run check`: JS parse, JSON, CSS braces, SW precache, version agreement,
   stale Plan references and extension manifest.
 - `app/tests.html`: pure-logic asserts in a real browser.

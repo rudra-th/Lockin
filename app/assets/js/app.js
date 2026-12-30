@@ -23,6 +23,7 @@ import { startUpdateWatch } from './update.js';
 import { initAccount } from './account.js';
 import { bindBack } from './back.js';
 import { prewarmShare } from './share.js';
+import { initTactile } from './tactile.js';
 
 Store.load();
 
@@ -169,6 +170,7 @@ if (Store.recovery) {
 }
 bindBack(); // Android's back gesture belongs to the app, not the launcher
 applyTheme();
+initTactile(); // a soft tick on every control, throttled
 startNudge(); // the daily target check-in, always on
 syncAlarmEngine().catch(() => { /* plan alerts are a bonus, never a blocker */ });
 /* The switches live in Settings; the engine follows them live. */

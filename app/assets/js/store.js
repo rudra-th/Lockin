@@ -55,6 +55,7 @@ export const SETTINGS_DEFAULTS = {
   planOn: true, // the page-level gate: pause the plan without losing block choices
   endAlerts: true, // the quiet end-of-block notification
   alarmTone: 'bell', // the in-app start voice: bell | soft | pulse
+  tactile: true, // a whisper of a click under controls
   planNudge: true, // the bedtime nudge, only when tomorrow is open
   planNudgeAt: 21 * 60 + 30,
   minimums: { on: false, sleep: 480, study: 360 }, // floors on planned blocks
@@ -242,6 +243,7 @@ export function migrate(raw) {
   if (typeof raw.settings.planOn !== 'boolean') raw.settings.planOn = true;
   if (typeof raw.settings.endAlerts !== 'boolean') raw.settings.endAlerts = true;
   if (!['bell', 'soft', 'pulse'].includes(raw.settings.alarmTone)) raw.settings.alarmTone = 'bell';
+  if (typeof raw.settings.tactile !== 'boolean') raw.settings.tactile = true;
   if (typeof raw.settings.planNudge !== 'boolean') raw.settings.planNudge = true;
   const nudgeAt = Math.round(Number(raw.settings.planNudgeAt));
   raw.settings.planNudgeAt = Number.isFinite(nudgeAt)

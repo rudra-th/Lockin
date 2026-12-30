@@ -1,0 +1,29 @@
+[package]
+name = "lockin-desktop"
+version = "4.0.0"
+description = "Lockin for desktop — a focus clock that locks in the web."
+authors = ["Lockin"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.40"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.101", features = ["Win32_Networking_WinInet"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true
