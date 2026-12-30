@@ -281,6 +281,15 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
   `tactile(kind)` tick layer with a delegated `pointerdown` listener in
   `main.js`, switchable via `settings.tactile`; the same layer exists on
   Android as `app/assets/js/tactile.js` and `settings.tactile`.
+- **Motion budget and re-render.** Both apps rebuild a view's DOM on state
+  changes, so entrance animations are gated to real route changes: desktop
+  `renderAll()` puts `view-enter` on `#view` only when `route` changed (and
+  clears it after ~1.1s), while the shared PWA's `Router.render()` sets a
+  transient `data-nav-enter` on `<body>` for ~420ms and CSS selects
+  `body[data-nav-enter='push']` instead of the persistent `data-nav`. Idle
+  decorative animations are static (desktop ambient aurora and stage orbs have
+  no blur/continuous drift, status dots and guard icons do not pulse), so the
+  page does not redraw or hold the GPU busy while nothing is happening.
 - **First-run walkthrough (`walkthrough.js`).** Five scenes (welcome/name and
   exam, daily target, starter week, system guard and starter blocklist, ready
   with an optional Google sign-in), a progress bar, skip button and `Esc`,

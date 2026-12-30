@@ -1,6 +1,7 @@
 /* Lockin — hash router. Views register themselves; the shell swaps them in. */
 
 const routes = new Map();
+let navEnterTimer = 0;
 
 /* Detail screens have no tab of their own, so they name their own title. */
 const DETAIL_TITLES = {
@@ -66,10 +67,15 @@ export const Router = {
     const view = routes.get(path) || routes.get('/home');
     const host = document.getElementById('view');
     /* A tab-to-tab tap must arrive instantly; a push keeps the 200ms rise.
-       Set before mount so the new section animates (or does not) on insert. */
-    document.body.dataset.nav = this.path && TAB_ROOTS.has(this.path) && TAB_ROOTS.has(path)
+       `nav` is the persistent hint; `navEnter` is set only while a real
+       route mount is animating, so in-place repaints never replay entrances. */
+    const nav = this.path && TAB_ROOTS.has(this.path) && TAB_ROOTS.has(path)
       ? 'tab'
       : 'push';
+    document.body.dataset.nav = nav;
+    document.body.dataset.navEnter = nav;
+    clearTimeout(navEnterTimer);
+    navEnterTimer = setTimeout(() => { delete document.body.dataset.navEnter; }, 420);
     this.path = path;
     if (this.current?.unmount) this.current.unmount(host);
     host.textContent = '';

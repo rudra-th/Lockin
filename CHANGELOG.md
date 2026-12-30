@@ -33,7 +33,7 @@ the Android shell follows once it ships.
 
 - **A real desktop surface.** A frameless Tauri 2 window with its own left
   rail (Today, Focus, Plan, Blocking, Progress, Settings), command palette
-  (`Ctrl+K`), animated ambient background, native launch splash and a flash
+  (`Ctrl+K`), soft ambient backdrop, native launch splash and a flash
   when a focus session starts. Everything stays local in one store
   (`lockin.desktop.v1`).
 - **System-wide blocking that holds.** A local PAC + HTTP proxy on
@@ -65,6 +65,16 @@ the Android shell follows once it ships.
   switch in Settings, plus Bell / Soft / Pulse chime voices.
 - **Calendar export.** Export the next 14 days of planned blocks as a standard
   `.ics` calendar file, copy it or download it, from Settings.
+
+### Fixes
+
+- **No loading blink on every tap.** Changing a plan, toggling a task or
+  pressing any button re-rendered the view and replayed its entrance animation.
+  Entrance animations now run only on a real route change, on both the desktop
+  app and Android, so in-place updates stay still.
+- **Quieter GPU.** The desktop ambient backdrop and focus-stage orbs are now
+  static, and idle blinking/pulsing decorations no longer animate; the app
+  sits idle instead of redrawing continuously and spinning up fans.
 
 ### The full-circle release: see your rhythm, close the day, share the plan
 

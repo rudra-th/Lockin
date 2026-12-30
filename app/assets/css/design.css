@@ -1603,14 +1603,14 @@ h1 {
 .view-anim { animation: none; }
 /* Only a push into a deeper screen animates. A tab-to-tab tap is the same
    instrument at a different angle; it should arrive instantly. */
-body[data-nav='push'] .view-anim { animation: lockin-rise var(--dur-view) var(--ease-out) both; }
+body[data-nav-enter='push'] .view-anim { animation: lockin-rise var(--dur-view) var(--ease-out) both; }
 
 @keyframes lockin-rise {
   from { opacity: 0; translate: 0 6px; }
   to   { opacity: 1; translate: 0 0; }
 }
 
-.stagger > * { animation: lockin-rise var(--dur-view) var(--ease-out) both; }
+body[data-nav-enter='push'] .stagger > * { animation: lockin-rise var(--dur-view) var(--ease-out) both; }
 .stagger > *:nth-child(1) { animation-delay: 0ms; }
 .stagger > *:nth-child(2) { animation-delay: 24ms; }
 .stagger > *:nth-child(3) { animation-delay: 48ms; }

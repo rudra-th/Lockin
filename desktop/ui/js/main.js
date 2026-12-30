@@ -49,6 +49,8 @@ let route = 'today';
 let lastActive = null;
 let lastRender = Date.now();
 let lastStageKey = '';
+let lastRenderedRoute = null;
+let enterTimer = 0;
 let booted = false;
 
 const ctx = {
@@ -169,6 +171,18 @@ function renderAll() {
   if (view) {
     const main = root('#main');
     const scrollTop = main ? main.scrollTop : window.scrollY;
+    /* Entrance animations play once per route change, never on the full
+       re-render that follows every state update or button press. */
+    const entering = route !== lastRenderedRoute;
+    lastRenderedRoute = route;
+    clearTimeout(enterTimer);
+    view.classList.toggle('view-enter', entering);
+    if (entering) {
+      enterTimer = setTimeout(() => {
+        view.classList.remove('view-enter');
+        enterTimer = 0;
+      }, 1100);
+    }
     view.innerHTML = v.render(ctx, now);
     try {
       v.mount(ctx, view);

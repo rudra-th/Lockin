@@ -2598,7 +2598,7 @@ body[data-mode='onboard'] #view {
 .tile .tcaption, .tiny,
 .hf-num b, .sched-until { font-variant-numeric: tabular-nums; }
 
-.stagger > * { animation: view-in var(--ease) 300ms backwards; }
+body[data-nav-enter='push'] .stagger > * { animation: view-in var(--ease) 300ms backwards; }
 .stagger > *:nth-child(1) { animation-delay: 30ms; }
 .stagger > *:nth-child(2) { animation-delay: 70ms; }
 .stagger > *:nth-child(3) { animation-delay: 110ms; }

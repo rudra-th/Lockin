@@ -3,7 +3,7 @@
 /* ---------- shared bits ---------- */
 .ring { display: block; overflow: visible; }
 .ring-arc { transition: stroke-dashoffset .7s var(--ease); }
-.ring-rotate { animation: spin 40s linear infinite; }
+.ring-rotate { }
 
 /* ---------- Today ---------- */
 .page-today > .page-head { margin-bottom: 20px; }
@@ -88,7 +88,7 @@
 .tl-meta { font-size: 12px; color: var(--mute); margin-top: 1px; }
 .tl-tag { margin-top: 1px; }
 .tl-row.live .tl-name { color: var(--lime); }
-.tl-row.live .tl-dot { box-shadow: 0 0 0 3px rgba(198, 242, 78, .18), 0 0 12px var(--k, var(--lime)); animation: blink 2s ease-in-out infinite; }
+.tl-row.live .tl-dot { box-shadow: 0 0 0 3px rgba(198, 242, 78, .18), 0 0 12px var(--k, var(--lime)); }
 .tl-row.past { opacity: .5; }
 .tl-until { font-family: var(--mono); font-size: 10.5px; color: var(--lime); text-align: right; margin-top: 2px; }
 .more-note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--mute); }
@@ -99,7 +99,8 @@
 .task-input::placeholder { color: #5a6270; }
 .task-input:focus { outline: none; border-color: rgba(198, 242, 78, .5); box-shadow: 0 0 0 3px rgba(198, 242, 78, .1); }
 .task-list { flex: 1; display: flex; flex-direction: column; gap: 2px; max-height: 290px; overflow-y: auto; }
-.task { display: flex; align-items: center; gap: 6px; padding: 7px 6px 7px 8px; border-radius: 10px; transition: background .16s; animation: rise .35s var(--ease) both; }
+.task { display: flex; align-items: center; gap: 6px; padding: 7px 6px 7px 8px; border-radius: 10px; transition: background .16s; }
+.view-enter .task { animation: rise .35s var(--ease) both; }
 .task:hover { background: rgba(255, 255, 255, .03); }
 .task-main { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
 .task-box { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1.5px solid rgba(255, 255, 255, .22); display: grid; place-items: center; color: transparent; transition: background .18s, border-color .18s, color .18s, transform .2s var(--spring); }

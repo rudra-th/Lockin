@@ -1,4 +1,4 @@
-/* The immersive focus stage — covers the whole window while a session runs. */
+/* The immersive focus stage â€” covers the whole window while a session runs. */
 
 .stage {
   position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
@@ -6,15 +6,15 @@
   animation: stageIn .55s var(--ease) both;
 }
 .stage-bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.orb { position: absolute; border-radius: 50%; filter: blur(110px); opacity: .3; will-change: transform; }
-.orb-1 { width: 620px; height: 620px; left: -160px; top: -220px; background: radial-gradient(circle, rgba(198, 242, 78, .55), transparent 65%); animation: orbA 14s ease-in-out infinite alternate; }
-.orb-2 { width: 560px; height: 560px; right: -160px; top: 4%; background: radial-gradient(circle, rgba(139, 124, 255, .55), transparent 65%); animation: orbB 18s ease-in-out infinite alternate; }
-.orb-3 { width: 520px; height: 520px; left: 34%; bottom: -300px; background: radial-gradient(circle, rgba(69, 214, 196, .45), transparent 65%); animation: orbA 20s ease-in-out infinite alternate-reverse; }
+.orb { position: absolute; border-radius: 50%; opacity: .3; }
+.orb-1 { width: 620px; height: 620px; left: -160px; top: -220px; background: radial-gradient(circle, rgba(198, 242, 78, .55), transparent 65%); }
+.orb-2 { width: 560px; height: 560px; right: -160px; top: 4%; background: radial-gradient(circle, rgba(139, 124, 255, .55), transparent 65%); }
+.orb-3 { width: 520px; height: 520px; left: 34%; bottom: -300px; background: radial-gradient(circle, rgba(69, 214, 196, .45), transparent 65%); }
 .stage-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px); background-size: 64px 64px; mask-image: radial-gradient(75% 65% at 50% 48%, #000 10%, transparent 75%); -webkit-mask-image: radial-gradient(75% 65% at 50% 48%, #000 10%, transparent 75%); opacity: .8; }
 .stage.is-break .orb-1 { background: radial-gradient(circle, rgba(255, 180, 84, .5), transparent 65%); opacity: .26; }
 .stage.is-break .orb-2 { background: radial-gradient(circle, rgba(69, 214, 196, .48), transparent 65%); opacity: .26; }
 .stage.is-break .orb-3 { opacity: .14; }
-.stage.is-paused .orb { opacity: .14; filter: blur(120px) saturate(.5); }
+.stage.is-paused .orb { opacity: .14; }
 
 .stage-top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; animation: stageFade .6s var(--ease) .15s both; }
 .stage-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font); font-size: 13px; font-weight: 700; letter-spacing: .18em; color: #eef1f4; }
@@ -37,7 +37,7 @@
 .stage.is-break .stage-arc { stroke: var(--amber); filter: drop-shadow(0 0 10px rgba(255, 180, 84, .55)); }
 .stage.is-break .stage-track-ticks { stroke: rgba(255, 180, 84, .16); }
 .stage.is-paused .stage-arc { stroke: #8b95a3; filter: none; opacity: .7; }
-.stage-pulse { position: absolute; width: 82%; height: 82%; border-radius: 50%; border: 1px solid rgba(198, 242, 78, .22); pointer-events: none; animation: stagePulse 4.6s ease-out infinite; }
+.stage-pulse { position: absolute; width: 82%; height: 82%; border-radius: 50%; border: 1px solid rgba(198, 242, 78, .22); pointer-events: none; }
 .stage-pulse.ring-b { animation-delay: 2.3s; }
 .stage.is-break .stage-pulse { border-color: rgba(255, 180, 84, .22); }
 .stage.is-paused .stage-pulse { animation-play-state: paused; opacity: .25; }
@@ -88,5 +88,3 @@ body.stage-open #ambient { opacity: .3; }
 @keyframes stageFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes ringRoom { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
 @keyframes stagePulse { 0% { transform: scale(.94); opacity: .65; } 100% { transform: scale(1.16); opacity: 0; } }
-@keyframes orbA { to { transform: translate(90px, 60px) scale(1.1); } }
-@keyframes orbB { to { transform: translate(-80px, 80px) scale(1.08); } }
