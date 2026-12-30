@@ -9,6 +9,7 @@ import { dateKey, todayKey, daysUntil } from './core/time.js';
 export { todayKey };
 import { normalizeSchedule } from './core/schedule.js';
 import { normalizeHost } from './core/limits.js';
+import { validateActivityName, kindOf, isPaletteActivity } from './core/palette.js';
 
 export const KEY = 'lockin.desktop.v1';
 export const MODES = {
@@ -56,6 +57,7 @@ function defaults() {
       remindBefore: 5,
     },
     schedules: [],
+    activities: [],
     tasks: [],
     sessions: [],
     sites: {},
@@ -85,6 +87,11 @@ function mergeDefaults(raw) {
     ui,
     flags,
     schedules: Array.isArray(raw.schedules) ? raw.schedules.map((s) => normalizeSchedule(s)).filter(Boolean) : [],
+    activities: Array.isArray(raw.activities)
+      ? raw.activities
+        .filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string')
+        .map((a) => ({ id: a.id, name: a.name, kind: kindOf(a.kind) }))
+      : [],
     tasks: Array.isArray(raw.tasks) ? raw.tasks.filter((t) => t && typeof t.text === 'string') : [],
     sessions: Array.isArray(raw.sessions) ? raw.sessions.filter((s) => s && Number(s.sec) > 0) : [],
     sites: raw.sites && typeof raw.sites === 'object' ? raw.sites : {},
@@ -329,6 +336,49 @@ export function removeTask(id) {
 export function clearDoneTasks() {
   commit((s) => {
     s.tasks = s.tasks.filter((t) => !t.done);
+  });
+}
+
+/* ---------- activities (plan palette presets) ---------- */
+
+export function activity(id) {
+  return (db.activities || []).find((a) => a.id === id) || null;
+}
+
+/** Saved palette entries only (the five starters live in core/palette.js). */
+export function activitiesList() {
+  return (db.activities || []).filter(isPaletteActivity);
+}
+
+/** Returns the new id, or null when the name is empty, long or taken. */
+export function addActivity({ name, kind = 'other' } = {}) {
+  const check = validateActivityName(name, db.activities);
+  if (!check.ok) return null;
+  const id = uid('act');
+  commit((s) => {
+    if (!Array.isArray(s.activities)) s.activities = [];
+    s.activities.push({ id, name: check.name, kind: kindOf(kind) });
+  });
+  return id;
+}
+
+/** Only act_ entries; painted blocks are never touched. */
+export function removeActivity(id) {
+  const entry = (db.activities || []).find((a) => a.id === id);
+  if (!entry || !isPaletteActivity(entry)) return false;
+  commit((s) => {
+    s.activities = (s.activities || []).filter((a) => a.id !== id);
+  });
+  return true;
+}
+
+/** Put a removed preset back (undo from the activity sheet). */
+export function setActivities(list) {
+  commit((s) => {
+    s.activities = Array.isArray(list)
+      ? list.filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string')
+        .map((a) => ({ id: a.id, name: a.name, kind: kindOf(a.kind) }))
+      : [];
   });
 }
 
@@ -650,6 +700,10 @@ function demoState(base) {
     'tiktok.com': { on: true, min: 0, until: 0, addedAt: 5 },
   };
   demo.apps = ['Discord', 'Steam'];
+  demo.activities = [
+    { id: 'act_demo1', name: 'Gym', kind: 'rest' },
+    { id: 'act_demo2', name: 'Mock test', kind: 'study' },
+  ];
   demo.ui = { ...demo.ui, lastMode: 'pomo', lastMin: 45, lastPomoMin: 50, lastBreakMin: 10, lastRounds: 4 };
 
   const sessions = [];

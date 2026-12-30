@@ -268,7 +268,16 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
   with `fitBlocksToGaps` before preview and apply.
 - **Drag planning and tactile layer.** The desktop Plan view module handles
   pointer drag-create, move across days and edge resize on the 15-minute grid,
-  persisting through `saveBlock`. `desktop/ui/js/ui.js` adds a quiet Web Audio
+  persisting through `saveBlock`. A palette toolbar (`.plan-palette`) lists
+  starter brushes, brushes from the weekly plan and custom activities from
+  `state.activities` (`paletteBrushes` in shared `core/palette.js`); dragging on
+  empty grid space paints the active brush across every touched weekday,
+  switching to Erase trims, clears or splits existing blocks per day (including
+  cross-midnight blocks), and plain clicks open the new/edit block modal with
+  the brush preset, name chips, duration and overlap warning. Custom activities
+  live in the store as `{id, name, kind}` (`act_` ids) with add/remove/undo and
+  sync only through the desktop slice (`DESKTOP_FIELDS` in `sync.js`); the
+  phone's activities stay device-local. `desktop/ui/js/ui.js` adds a quiet Web Audio
   `tactile(kind)` tick layer with a delegated `pointerdown` listener in
   `main.js`, switchable via `settings.tactile`; the same layer exists on
   Android as `app/assets/js/tactile.js` and `settings.tactile`.

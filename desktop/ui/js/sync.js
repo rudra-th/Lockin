@@ -26,7 +26,7 @@ const DEBOUNCE_MS = 2500;
 const HEARTBEAT_MS = 4 * 60 * 1000;
 const DAYS_BACK = 120;
 const PROFILE_FIELDS = ['name', 'exam', 'examDate'];
-const DESKTOP_FIELDS = ['settings', 'tasks', 'sites', 'apps', 'manualUntil', 'ui'];
+const DESKTOP_FIELDS = ['settings', 'tasks', 'sites', 'apps', 'manualUntil', 'ui', 'activities'];
 
 let started = false;
 let uid = '';

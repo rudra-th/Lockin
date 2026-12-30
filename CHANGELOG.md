@@ -47,6 +47,14 @@ the Android shell follows once it ships.
 - **Click-and-drag week planning.** Draw a block by dragging across empty
   space in the Plan grid, drag a block to move it (even across days), drag
   either edge to resize, all snapped to 15 minutes with a live ghost preview.
+- **Brush presets, paint and erase.** The desktop Plan grid gains a brush
+  palette of starter activities and your own custom activity presets (add,
+  remove, undo; synced in the desktop slice only). Pick a brush and drag
+  across one or several weekday columns to paint blocks on every touched day,
+  or switch to Erase to trim, clear or split them; clicking an empty slot
+  opens a new block pre-filled from the active brush, and clicking a block
+  opens it for editing even in erase mode. The block editor adds name preset
+  chips, a live duration badge and an overlap warning.
 - **Plan with AI, bring your own key.** Gemini, OpenRouter, Groq, Ollama or any
   OpenAI-compatible endpoint. The key never leaves the machine except to the
   provider you choose; requests go through Rust (`ai_http`) so CORS is not a
