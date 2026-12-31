@@ -252,9 +252,10 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
   kills listed processes on a 2-second `sysinfo` ticker when app blocking is on,
   and owns autostart through the HKCU Run key. If the app exits unexpectedly
   the registry restore is attempted from the saved file on next launch.
-- **Windows and desktop integration (`main.rs`).** A 640x420 transparent
-  splash window paints first and calls `finish_splash`; the main 1440x920
-  window stays hidden until then, with a 6.5-second Rust fallback. The tray has
+- **Windows and desktop integration (`main.rs`).** A 520x320 opaque
+  splash window (`splash.html`, dark background color on the webview so no
+  white corner bleed) paints first and calls `finish_splash`; the main 1440x920
+  window stays hidden until then, with a 3.5-second Rust fallback. The tray has
   Open, Start 25-minute focus and Quit; closing hides to tray. Single instance
   focuses the running window. Global shortcuts are `Ctrl+Shift+L` (show) and
   `Ctrl+Shift+F` (show + emit `shortcut: focus`). Plugins: notification,
@@ -335,7 +336,10 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
 - Android: `npm run android:sync`, then Gradle.
 - Desktop: `npm run desktop:dev` (sync core + Tauri dev) and
   `npm run desktop:build` (`tools/desktop-build.mjs`: sync core, release cargo
-  build, copy exe to `dist/Lockin-Desktop-<version>.exe`).
+  build, copy exe to `dist/Lockin-Desktop-<version>.exe`, then run the pinned
+  Tauri CLI NSIS bundler and copy the per-user setup to
+  `dist/Lockin-Setup-<version>.exe`; `tauri.conf.json` targets `nsis` with
+  `installMode: currentUser`).
 - `npm run check`: JS parse, JSON, CSS braces, SW precache, version agreement,
   stale Plan references and extension manifest.
 - `app/tests.html`: pure-logic asserts in a real browser.

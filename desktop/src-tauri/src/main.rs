@@ -280,9 +280,10 @@ fn main() {
                 tauri::WebviewUrl::App("splash.html".into()),
             )
             .title("Lockin")
-            .inner_size(640.0, 420.0)
+            .inner_size(520.0, 320.0)
             .decorations(false)
-            .transparent(true)
+            .transparent(false)
+            .background_color(tauri::window::Color(7, 8, 10, 255))
             .always_on_top(true)
             .skip_taskbar(true)
             .resizable(false)
@@ -362,7 +363,7 @@ fn main() {
             // the app anyway. The guard fails open, never closed.
             let fallback = app.handle().clone();
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(6500));
+                std::thread::sleep(Duration::from_millis(3500));
                 if let Some(main) = fallback.get_webview_window("main") {
                     if !main.is_visible().unwrap_or(false) {
                         show_main(&fallback);

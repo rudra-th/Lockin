@@ -8,128 +8,80 @@
 <style>
   :root { color-scheme: dark; --lime: #c6f24e; --lime2: #d9ff6e; --ink: #07080a; }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
-  html.preview body {
-    background: radial-gradient(700px 480px at 50% 20%, #131722, #06070a 70%);
-    display: grid; place-items: center;
-  }
+  html, body { width: 100%; height: 100%; margin: 0; background: var(--ink); overflow: hidden; }
   body {
     font-family: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
     color: #f4f6f8; user-select: none; cursor: default;
   }
   .splash {
-    position: absolute; inset: 0; display: grid; place-items: center;
-    opacity: 0; animation: cardIn .55s cubic-bezier(.23,1,.32,1) .04s forwards;
-  }
-  html.preview .splash { position: fixed; }
-  .card {
-    position: relative; width: 100%; height: 100%;
-    border-radius: 34px; overflow: hidden;
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
     background:
-      radial-gradient(520px 300px at 50% -10%, rgba(198,242,78,.20), transparent 65%),
-      radial-gradient(420px 320px at 100% 110%, rgba(139,124,255,.20), transparent 62%),
-      linear-gradient(165deg, #12151c 0%, #0a0c10 52%, #07080a 100%);
-    border: 1px solid rgba(255,255,255,.09);
-    box-shadow: 0 30px 90px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 26px 30px 22px;
+      radial-gradient(440px 240px at 50% -12%, rgba(198,242,78,.13), transparent 68%),
+      linear-gradient(180deg, #0d1016 0%, #07080a 72%);
+    opacity: 0; animation: fadeIn .24s ease-out forwards;
   }
-  html.preview .card { width: 600px; height: 380px; }
-  .card::before {
-    content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px;
-    background: linear-gradient(120deg, rgba(198,242,78,.0), rgba(198,242,78,.55), rgba(139,124,255,.4), rgba(198,242,78,0));
-    background-size: 220% 100%;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: borderSweep 2.2s cubic-bezier(.4,0,.2,1) .2s infinite;
-    pointer-events: none;
+  .mark { width: 84px; height: 84px; display: block; margin-bottom: 16px; }
+  .mark-track { stroke: rgba(255,255,255,.09); }
+  .mark-arc { stroke: url(#lg); stroke-linecap: round; }
+  .word {
+    font-size: 42px; font-weight: 700; letter-spacing: .15em; line-height: 1;
+    margin-right: -.15em; color: #f6f8fa;
   }
-  .grid {
-    position: absolute; inset: 0; pointer-events: none; opacity: .5;
-    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(70% 70% at 50% 50%, #000 20%, transparent 80%);
-    -webkit-mask-image: radial-gradient(70% 70% at 50% 50%, #000 20%, transparent 80%);
+  .tag {
+    margin: 12px 0 0; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 13.5px; letter-spacing: .02em; color: #8f98a4;
   }
-  .sweep {
-    position: absolute; top: -20%; bottom: -20%; width: 46%; left: -60%;
-    background: linear-gradient(100deg, transparent, rgba(198,242,78,.16), rgba(217,255,110,.32), transparent);
-    transform: skewX(-14deg); filter: blur(6px);
-    animation: sweep 1.15s cubic-bezier(.55,0,.2,1) .7s forwards; pointer-events: none;
-  }
-  .ring-wrap { position: relative; width: 122px; height: 122px; margin-bottom: 18px; animation: ringIn .8s cubic-bezier(.34,1.56,.64,1) .12s both; }
-  .ring-wrap svg { width: 100%; height: 100%; display: block; overflow: visible; }
-  .ring-track { stroke: rgba(255,255,255,.08); }
-  .ring-arc { stroke: url(#lg); stroke-linecap: round; stroke-dasharray: 302; stroke-dashoffset: 302; animation: draw 1.05s cubic-bezier(.23,1,.32,1) .25s forwards, spin 9s linear 1.4s infinite; transform-origin: 50% 50%; filter: drop-shadow(0 0 10px rgba(198,242,78,.55)); }
-  .ring-dot { transform-origin: 50% 50%; transform: scale(0); animation: dotIn .55s cubic-bezier(.34,1.56,.64,1) .82s forwards; }
-  .ring-bead { transform-origin: 60px 13px; transform: scale(0); animation: dotIn .55s cubic-bezier(.34,1.56,.64,1) .98s forwards; }
-  .ring-halo { position: absolute; inset: 16px; border-radius: 50%; background: radial-gradient(circle, rgba(198,242,78,.32), transparent 65%); filter: blur(10px); animation: halo 1s ease-out .88s both; }
-  .word { display: flex; gap: 7px; font-size: 54px; font-weight: 700; letter-spacing: .14em; line-height: 1; margin-right: -.14em; }
-  .word span { display: inline-block; opacity: 0; transform: translateY(22px) rotateX(40deg); animation: letter .62s cubic-bezier(.23,1,.32,1) forwards; background: linear-gradient(180deg, #ffffff 20%, #b9c0c9 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .word span:nth-child(1) { animation-delay: .50s; }
-  .word span:nth-child(2) { animation-delay: .57s; }
-  .word span:nth-child(3) { animation-delay: .64s; }
-  .word span:nth-child(4) { animation-delay: .71s; }
-  .word span:nth-child(5) { animation-delay: .78s; }
-  .word span:nth-child(6) { animation-delay: .85s; }
-  .tag { margin: 14px 0 0; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 14.5px; letter-spacing: .02em; color: #9aa3ae; opacity: 0; animation: fadeUp .6s cubic-bezier(.23,1,.32,1) 1.02s forwards; }
   .tag b { color: var(--lime); font-weight: 600; }
-  .bar { position: absolute; left: 50%; bottom: 26px; width: 168px; height: 3px; margin-left: -84px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #8b7cff, var(--lime2)); box-shadow: 0 0 12px rgba(198,242,78,.7); animation: load 2s cubic-bezier(.3,.1,.2,1) .25s forwards; }
-  .ver { position: absolute; right: 22px; bottom: 18px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; letter-spacing: .16em; color: #4d5560; text-transform: uppercase; }
-  .kick { position: absolute; left: 22px; bottom: 17px; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: #5b6470; }
-  .pulse { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(217,255,110,.5), rgba(198,242,78,.12) 30%, transparent 60%); opacity: 0; animation: pulse .8s ease-out .9s both; pointer-events: none; }
-  @keyframes cardIn { from { opacity: 0; transform: scale(.965); } to { opacity: 1; transform: scale(1); } }
-  @keyframes borderSweep { 0% { background-position: 160% 0; } 55%, 100% { background-position: -60% 0; } }
-  @keyframes draw { to { stroke-dashoffset: 82; } }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes dotIn { 0% { transform: scale(0); } 70% { transform: scale(1.35); } 100% { transform: scale(1); } }
-  @keyframes halo { 0% { opacity: 0; transform: scale(.6); } 45% { opacity: 1; transform: scale(1.25); } 100% { opacity: .45; transform: scale(1); } }
-  @keyframes letter { to { opacity: 1; transform: translateY(0) rotateX(0); } }
-  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes load { 0% { width: 0; } 55% { width: 64%; } 100% { width: 100%; } }
-  @keyframes sweep { 0% { left: -60%; opacity: 0; } 15% { opacity: 1; } 100% { left: 120%; opacity: 0; } }
-  @keyframes pulse { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; animation-delay: 0s !important; } }
+  .bar {
+    position: absolute; left: 50%; bottom: 26px; width: 148px; height: 3px;
+    margin-left: -74px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden;
+  }
+  .bar i {
+    display: block; height: 100%; width: 100%; border-radius: inherit;
+    background: linear-gradient(90deg, #8b7cff, var(--lime2));
+    transform-origin: left center; transform: scaleX(0);
+    animation: load 1.12s cubic-bezier(.3,.1,.2,1) .06s forwards;
+  }
+  .ver {
+    position: absolute; right: 18px; bottom: 16px;
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 10px;
+    letter-spacing: .14em; color: #4d5560; text-transform: uppercase;
+  }
+  @keyframes fadeIn { to { opacity: 1; } }
+  @keyframes load { to { transform: scaleX(1); } }
+  @media (prefers-reduced-motion: reduce) {
+    .splash { animation: none; opacity: 1; }
+    .bar i { animation: none; transform: scaleX(1); }
+  }
 </style>
 </head>
 <body>
   <div class="splash" id="splash">
-    <div class="card">
-      <div class="grid"></div>
-      <div class="sweep"></div>
-      <div class="pulse"></div>
-      <div class="ring-wrap">
-        <div class="ring-halo"></div>
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <defs>
-            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#d9ff6e"/><stop offset=".65" stop-color="#c6f24e"/><stop offset="1" stop-color="#8b7cff"/>
-            </linearGradient>
-          </defs>
-          <circle class="ring-track" cx="60" cy="60" r="47" fill="none" stroke-width="9"/>
-          <circle class="ring-arc" cx="60" cy="60" r="47" fill="none" stroke="url(#lg)" stroke-width="9"/>
-          <g class="ring-dot"><circle cx="60" cy="60" r="11.5" fill="#c6f24e"/><circle cx="60" cy="60" r="4.4" fill="#07080a"/></g>
-          <circle class="ring-bead" cx="60" cy="13" r="6" fill="#d9ff6e"/>
-        </svg>
-      </div>
-      <div class="word" aria-label="LOCKIN">
-        <span>L</span><span>O</span><span>C</span><span>K</span><span>I</span><span>N</span>
-      </div>
-      <p class="tag">Hold the ring. <b>Keep the minutes.</b></p>
-      <div class="bar"><i></i></div>
-      <div class="kick">Waking the guard</div>
-      <div class="ver">v4.0.0 · Windows</div>
-    </div>
+    <svg class="mark" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#d9ff6e"/><stop offset=".65" stop-color="#c6f24e"/><stop offset="1" stop-color="#8b7cff"/>
+        </linearGradient>
+      </defs>
+      <circle class="mark-track" cx="60" cy="60" r="46" fill="none" stroke-width="9"/>
+      <circle class="mark-arc" cx="60" cy="60" r="46" fill="none" stroke="url(#lg)" stroke-width="9" stroke-dasharray="231 302" transform="rotate(-90 60 60)"/>
+      <circle cx="60" cy="60" r="10.5" fill="#c6f24e"/>
+      <circle cx="60" cy="60" r="4" fill="#07080a"/>
+      <circle cx="60" cy="14" r="5.5" fill="#d9ff6e"/>
+    </svg>
+    <div class="word" aria-label="LOCKIN">LOCKIN</div>
+    <p class="tag">Hold the ring. <b>Keep the minutes.</b></p>
+    <div class="bar"><i></i></div>
+    <div class="ver">v4.0.0 · Windows</div>
   </div>
   <script>
     (function () {
       var isTauri = !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
-      if (!isTauri) document.documentElement.classList.add('preview');
       var done = false;
       var start = Date.now();
       function finish() {
-        if (done || Date.now() - start < 350) return;
+        if (done || Date.now() - start < 180) return;
         done = true;
         if (isTauri) {
           window.__TAURI__.core.invoke('finish_splash').catch(function () { location.replace('index.html'); });
@@ -138,11 +90,7 @@
           location.replace('index.html' + search);
         }
       }
-      if (isTauri) {
-        setTimeout(finish, 2450);
-      } else {
-        setTimeout(finish, 2750);
-      }
+      setTimeout(finish, isTauri ? 1250 : 1450);
       window.addEventListener('keydown', finish);
       window.addEventListener('pointerdown', finish);
     })();

@@ -75,6 +75,16 @@ the Android shell follows once it ships.
 - **Quieter GPU.** The desktop ambient backdrop and focus-stage orbs are now
   static, and idle blinking/pulsing decorations no longer animate; the app
   sits idle instead of redrawing continuously and spinning up fans.
+- **A proper Windows installer.** `npm run desktop:build` now produces
+  `dist/Lockin-Setup-4.0.0.exe` through the Tauri NSIS bundler alongside the
+  portable exe. The installer adds a Start Menu entry, an Apps & Features
+  listing and an uninstaller for the current user, so Lockin can be removed
+  and updated like any other app.
+- **A quieter splash.** The launch window is now an opaque dark panel with no
+  rounded transparent corners, so the white corner bleed is gone. Its
+  animation was cut down to a single opacity fade and one short transform
+  progress bar; blurred sweeps, spinning rings, staggered letters and pulses
+  were removed, and the splash closes sooner.
 
 ### The full-circle release: see your rhythm, close the day, share the plan
 

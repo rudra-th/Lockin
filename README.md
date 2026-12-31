@@ -206,18 +206,19 @@ Requires Android Studio (JDK 21) and SDK platform 36. `android/keystore.properti
 
 ```bash
 npm run desktop:dev        # sync the shared core, then launch in Tauri (hot window)
-npm run desktop:build      # release build -> dist/Lockin-Desktop-4.0.0.exe
+npm run desktop:build      # release exe + NSIS installer -> dist/Lockin-Desktop-4.0.0.exe, dist/Lockin-Setup-4.0.0.exe
 ```
 
 Windows 10/11 with WebView2, Node and a Rust toolchain. `desktop/` is a Tauri 2 shell (`desktop/src-tauri/`) around a no-bundler ES-module UI (`desktop/ui/`). The shared core is copied into `desktop/ui/js/core/` by `tools/desktop-sync.mjs` before every dev/build run.
 
-- **Immersive UI** — frameless titlebar, left rail (Today, Focus, Plan, Blocking, Progress, Settings), a soft ambient backdrop, an animated native splash window on launch and a flash when a focus session starts. Open `desktop/ui/index.html` in a browser for a static preview, or add `?demo=1` for filled demo data.
+- **Immersive UI** — frameless titlebar, left rail (Today, Focus, Plan, Blocking, Progress, Settings), a soft ambient backdrop, a minimal native splash window on launch and a flash when a focus session starts. Open `desktop/ui/index.html` in a browser for a static preview, or add `?demo=1` for filled demo data.
 - **System-wide blocking** — a local PAC + HTTP proxy on `127.0.0.1:17321`. HKCU `AutoConfigURL` points Windows at the PAC only while a guard rule is live, and the previous value is restored afterwards. HTTPS blocks return 403, HTTP blocks land on an animated block page with a live countdown. Per-site daily limits, total blackout and app blocking (a process watchdog) are enforced in Rust; the UI only pushes policy.
 - **Plan** — a brush palette of starter activities, plan presets and your own custom activities (add, remove, undo); drag across the week to paint blocks on every touched day, switch to Erase to trim, clear or split existing ones, click an empty slot to add a block, click a block to edit it, drag a block to move it across days, drag either edge to resize (15-minute snapping, live ghost preview). Block editing adds name preset chips, a live duration badge and an overlap warning.
 - **Plan with AI (BYOK)** — connect Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible endpoint with your own key. The key lives only in `localStorage` (`lockin.ai.v1`) and requests go straight to the provider (through Rust `ai_http` in the packaged app). Generated blocks are fitted around what is already planned and previewed before you add them to chosen weekdays.
 - **Tactile taps and chime voices** — a barely-there Web Audio tick under controls (also on Android), switchable in Settings, plus Bell / Soft / Pulse chime voices.
 - **Calendar export** — export the next 14 days of planned blocks as a standard `.ics` file, copy or download.
 - **Desktop integration** — tray icon (Open, Start 25-minute focus, Quit), close-to-tray, single instance, `Ctrl+Shift+L` to show Lockin and `Ctrl+Shift+F` to show and start a focus session, plus native notifications.
+- **Proper Windows installer** — `Lockin-Setup-4.0.0.exe` installs per-user, creates Start Menu and Apps & Features entries, and ships an uninstaller. `Lockin-Desktop-4.0.0.exe` remains the portable single-file build.
 - **First-run walkthrough** — a five-scene, skippable setup (name and goal, daily target, starter week, guard and sites, ready) that opens once on a fresh install and can be replayed from Settings. Existing installs are left untouched.
 - **Google account and sync** — optional “Continue with Google” opens the system browser for a loopback OAuth flow (`auth.rs`); the token never enters the webview. Signed in, the desktop mirrors its profile, schedules, sessions and desktop slice privately under `users/{uid}/…`, adds its focus minutes to the shared `spaces/{uid}/days/{date}` and heartbeats under `spaces/{uid}/devices/{deviceId}`. It never rewrites phone or extension data (tombs, last-writer-wins, add-only day merge). Signed out the app makes no network calls.
 
