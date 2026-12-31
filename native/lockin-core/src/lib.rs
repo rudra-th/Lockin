@@ -8,6 +8,7 @@ pub mod enforce;
 pub mod format;
 pub mod model;
 pub mod palette;
+pub mod plan_ai;
 pub mod schedule;
 pub mod state;
 
@@ -15,5 +16,6 @@ pub use enforce::*;
 pub use format::*;
 pub use model::*;
 pub use palette::*;
+pub use plan_ai::*;
 pub use schedule::*;
 pub use state::*;

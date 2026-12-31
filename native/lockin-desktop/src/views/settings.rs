@@ -54,6 +54,7 @@ impl App {
         let mut do_import = false;
         let mut do_reset = false;
         let mut go_blocking = false;
+        let mut do_ai_setup = false;
 
         widgets::scroll(ui, |ui| {
             widgets::page_header(
@@ -111,6 +112,34 @@ impl App {
                             };
                             ui.label(label(&msg, 11.5, if days >= 0 { LIME } else { DIM }));
                         }
+                    });
+
+                    ui.add_space(12.0);
+
+                    // ----- AI provider
+                    widgets::card(ui, |ui| {
+                        section_head(ui, "Plan with AI", "AI provider");
+                        let cfg = crate::ai::load_config();
+                        let ready = ai_config_problem(&cfg).is_empty();
+                        ui.label(label(
+                            "Bring your own key to draft a day plan. The key stays on this device and is sent only to the provider you choose.",
+                            12.0,
+                            MUTED,
+                        ));
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            let status = if ready {
+                                format!("{} · {}", ai_provider(&cfg.provider).name, cfg.model)
+                            } else {
+                                "Not configured".to_string()
+                            };
+                            ui.label(strong(&status, 13.0, if ready { LIME } else { TEXT }));
+                            widgets::right(ui, |ui| {
+                                if widgets::ghost(ui, "Set up AI").clicked() {
+                                    do_ai_setup = true;
+                                }
+                            });
+                        });
                     });
 
                     ui.add_space(12.0);
@@ -471,6 +500,9 @@ impl App {
 
         if go_blocking {
             self.view = View::Blocking;
+        }
+        if do_ai_setup {
+            self.ai_state.open_setup();
         }
         if do_backup {
             match store::write_backup(&self.st) {

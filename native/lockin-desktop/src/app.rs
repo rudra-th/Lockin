@@ -179,6 +179,8 @@ pub struct App {
     // Settings
     pub settings_msg: String,
     pub confirm_reset: bool,
+    // BYOK AI (Plan with AI + setup dialog)
+    pub ai_state: crate::ai_ui::AiUiState,
     // Onboarding
     pub onboard_open: bool,
     pub onboard_error: String,
@@ -275,6 +277,7 @@ impl App {
             app_input: String::new(),
             settings_msg: String::new(),
             confirm_reset: false,
+            ai_state: crate::ai_ui::AiUiState::new(),
             onboard_open,
             onboard_error: String::new(),
             guard,
@@ -296,6 +299,15 @@ impl App {
                 app.confirm_reset = true;
             }
             "onboard" => app.onboard_open = true,
+            "ai-setup" => {
+                app.view = View::Settings;
+                app.ai_state.open_setup();
+            }
+            "ai-plan" => {
+                app.view = View::Plan;
+                let ws = app.st.settings.week_start;
+                app.ai_state.open_plan(0, ws);
+            }
             _ => {}
         }
         app
@@ -766,6 +778,7 @@ impl eframe::App for App {
         if self.show_activity {
             views::plan::activity_dialog(self, ui.ctx());
         }
+        crate::ai_ui::dialogs(self, ui.ctx());
         if self.onboard_open {
             self.onboarding(ui.ctx());
         }

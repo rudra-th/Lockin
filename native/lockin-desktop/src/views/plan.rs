@@ -74,6 +74,7 @@ impl App {
 
         // ----- Header
         let mut do_new = false;
+        let mut do_ai_plan = false;
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(kicker("Timetable"));
@@ -85,6 +86,9 @@ impl App {
                 ));
             });
             widgets::right(ui, |ui| {
+                if widgets::ghost(ui, "Plan with AI").clicked() {
+                    do_ai_plan = true;
+                }
                 if widgets::primary(ui, "+ New block", true).clicked() {
                     do_new = true;
                 }
@@ -263,6 +267,10 @@ impl App {
         sa.show(ui, |ui| {
             board(self, ui, &dates, &brushes, active_brush.as_ref(), now);
         });
+        if do_ai_plan {
+            let ws = self.st.settings.week_start;
+            self.ai_state.open_plan(self.plan_week, ws);
+        }
     }
 }
 
