@@ -35,6 +35,36 @@ fn toggle_row(ui: &mut Ui, title: &str, sub: &str, on: bool, accent: Color32) ->
     clicked
 }
 
+fn sync_time_label(ms: i64) -> String {
+    if ms <= 0 {
+        return "Not synced yet".into();
+    }
+    let secs = ((now_ms() - ms) / 1000).max(0);
+    if secs < 45 {
+        "Synced just now".into()
+    } else if secs < 3600 {
+        format!("Synced {} min ago", (secs / 60).max(1))
+    } else if secs < 86_400 {
+        format!("Synced {} h ago", secs / 3600)
+    } else {
+        format!("Synced {}", key_of_ms(ms))
+    }
+}
+
+fn device_label(d: &crate::sync::Device) -> String {
+    let name = d.name.trim();
+    if !name.is_empty() && name != "Desktop" {
+        return name.to_string();
+    }
+    match d.kind.as_str() {
+        "desktop" => "Desktop".into(),
+        "phone" | "android" => "Phone".into(),
+        "extension" | "browser" => "Browser".into(),
+        _ if !name.is_empty() => name.to_string(),
+        _ => "Device".into(),
+    }
+}
+
 fn note_box(ui: &mut Ui, text: &str) {
     Frame::new()
         .fill(CARD_HI)
@@ -55,6 +85,9 @@ impl App {
         let mut do_reset = false;
         let mut go_blocking = false;
         let mut do_ai_setup = false;
+        let mut do_sign_in = false;
+        let mut do_sign_out = false;
+        let mut do_sync_now = false;
 
         widgets::scroll(ui, |ui| {
             widgets::page_header(
@@ -111,6 +144,70 @@ impl App {
                                 "That date is in the past.".to_string()
                             };
                             ui.label(label(&msg, 11.5, if days >= 0 { LIME } else { DIM }));
+                        }
+                    });
+
+                    ui.add_space(12.0);
+
+                    // ----- Account
+                    widgets::card(ui, |ui| {
+                        section_head(ui, "Sync", "Account");
+                        if let Some(user) = &self.account.user {
+                            let display = if user.display_name.trim().is_empty() {
+                                user.email.clone()
+                            } else {
+                                user.display_name.clone()
+                            };
+                            ui.label(strong(&display, 14.0, TEXT));
+                            if !user.email.trim().is_empty() && display != user.email {
+                                ui.label(label(&user.email, 11.5, MUTED));
+                            }
+                            ui.add_space(4.0);
+                            if !self.account.error.is_empty() {
+                                ui.label(label(&self.account.error, 11.5, RED));
+                            } else if self.account.syncing {
+                                ui.label(label("Syncing…", 12.0, MUTED));
+                            } else {
+                                ui.label(label(&sync_time_label(self.account.last_sync_at), 12.0, if self.account.last_sync_at > 0 { LIME } else { MUTED }));
+                            }
+                            if !self.account.devices.is_empty() {
+                                let names: Vec<String> = self.account.devices.iter().take(4).map(device_label).collect();
+                                ui.label(label(&format!("Devices: {}", names.join(" · ")), 11.0, DIM));
+                            }
+                            ui.add_space(6.0);
+                            ui.horizontal_wrapped(|ui| {
+                                let sync_text = if self.account.syncing { "Syncing…" } else { "Sync now" };
+                                if widgets::ghost(ui, sync_text).clicked() {
+                                    do_sync_now = true;
+                                }
+                                if widgets::ghost(ui, "Sign out").clicked() {
+                                    do_sign_out = true;
+                                }
+                            });
+                            ui.add_space(4.0);
+                            ui.label(label("Your plan, focus history and daily total travel between devices. You can sign out here anytime.", 11.0, DIM));
+                        } else {
+                            ui.label(label(
+                                "Optional. Sign in with Google to share your plan, focus history and daily total across phone, browser and desktop.",
+                                12.0,
+                                MUTED,
+                            ));
+                            if !self.account.error.is_empty() {
+                                ui.add_space(4.0);
+                                ui.label(label(&self.account.error, 11.5, RED));
+                            }
+                            ui.add_space(6.0);
+                            let btn_text = if self.account.signing_in { "Waiting for Google…" } else { "Sign in with Google" };
+                            if widgets::ghost(ui, btn_text).clicked() && !self.account.signing_in {
+                                do_sign_in = true;
+                            }
+                            if self.account.signing_in {
+                                ui.add_space(4.0);
+                                ui.label(label("Finish signing in in the browser window that just opened.", 11.0, DIM));
+                            } else {
+                                ui.add_space(4.0);
+                                ui.label(label("Everything stays on this machine unless you sign in.", 11.0, DIM));
+                            }
                         }
                     });
 
@@ -500,6 +597,15 @@ impl App {
 
         if go_blocking {
             self.view = View::Blocking;
+        }
+        if do_sign_in {
+            self.account_sign_in();
+        }
+        if do_sign_out {
+            self.account_sign_out();
+        }
+        if do_sync_now {
+            self.account_sync_now();
         }
         if do_ai_setup {
             self.ai_state.open_setup();

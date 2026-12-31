@@ -42,7 +42,6 @@ pub struct AiUiState {
     pub plan_note: String,
     pub show_config: bool,
     pub cfg: AiConfig,
-    pub cfg_generated_for: String,
     gen_tx: u64,
     gen_rx: Option<Receiver<(u64, Result<Vec<AiBlock>, String>)>>,
 }
@@ -71,7 +70,6 @@ impl AiUiState {
             plan_note: String::new(),
             show_config: false,
             cfg,
-            cfg_generated_for: String::new(),
             gen_tx: 0,
             gen_rx: None,
         }
@@ -90,6 +88,11 @@ impl AiUiState {
         use chrono::Datelike;
         let today = today_date();
         self.cfg = ai::load_config();
+        self.setup_cfg = self.cfg.clone();
+        self.setup_models.clear();
+        self.setup_busy = false;
+        self.setup_msg.clear();
+        self.setup_bad = false;
         self.plan_week = plan_week;
         let dates = week_dates_for(plan_week, week_start);
         self.day_idx = dates.iter().position(|d| *d == today).unwrap_or(0);
@@ -103,7 +106,6 @@ impl AiUiState {
         self.plan_error.clear();
         self.plan_note.clear();
         self.show_config = false;
-        self.cfg_generated_for.clear();
         self.show_plan = true;
     }
 }
@@ -304,6 +306,7 @@ fn start_fetch(app: &mut App, ctx: &egui::Context) {
 }
 
 fn poll_channels(app: &mut App) {
+    let mut generated = false;
     let s = &mut app.ai_state;
     if let Some(rx) = &s.fetch_rx {
         if let Ok((id, res)) = rx.try_recv() {
@@ -341,6 +344,7 @@ fn poll_channels(app: &mut App) {
                         s.raw = raw;
                         s.plan_error.clear();
                         s.plan_note.clear();
+                        generated = true;
                     }
                     Err(e) => {
                         s.plan_error = e;
@@ -351,6 +355,9 @@ fn poll_channels(app: &mut App) {
             }
             s.gen_rx = None;
         }
+    }
+    if generated {
+        refit(app);
     }
 }
 
@@ -693,7 +700,7 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
                 ui.add_space(6.0);
                 config_ui(
                     ui,
-                    &mut app.ai_state.cfg,
+                    &mut app.ai_state.setup_cfg,
                     &app.ai_state.setup_models,
                     app.ai_state.setup_busy,
                     &mut do_fetch,
@@ -790,7 +797,7 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
         do_generate = true;
     }
     if do_generate {
-        let cfg = app.ai_state.cfg.clean();
+        let cfg = app.ai_state.setup_cfg.clean();
         let problem = ai_config_problem(&cfg);
         if !problem.is_empty() {
             app.ai_state.show_config = true;
@@ -803,6 +810,7 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
             if let Err(e) = ai::save_config(&cfg) {
                 eprintln!("[lockin] could not save AI config: {e}");
             }
+            app.ai_state.setup_cfg = cfg.clone();
             app.ai_state.cfg = cfg;
             start_generate(app, ctx);
         }

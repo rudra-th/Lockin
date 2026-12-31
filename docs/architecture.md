@@ -359,8 +359,31 @@ the shipped desktop app until the native shell reaches parity.
   listed sites, enforces blackout and stops watched apps from the shared
   policy; QA/dry runs keep the proxy in-memory. Settings includes Start with
   Windows.
-- **Scope not yet ported.** Google sign-in and sync, BYOK AI planning, tray,
-  shortcuts, notifications and the installer remain in the Tauri app for now.
+- **BYOK AI (`ai.rs`, `ai_ui.rs`, `lockin-core::plan_ai`).** The pure port in
+  `plan_ai.rs` builds prompts, parses provider replies (OpenAI-compatible chat
+  completions and Gemini generateContent) and fits proposed blocks to an
+  activity list. The desktop config UI validates the provider/key/model, lists
+  models and saves the key to `%APPDATA%\Lockin\ai.json` (never synced).
+  Generate and model-fetch requests run on worker threads and return over
+  channels; the Plan dialog previews drafted blocks, refits them around
+  existing blocks on the chosen day and adds them to selected weekdays.
+- **Account and sync (`auth.rs`, `cloud.rs`, `sync.rs`, `account.rs`).**
+  Sign-in opens the system browser for the same Firebase Google loopback flow
+  as the Tauri app and stores the session in `%APPDATA%\Lockin\auth.json`;
+  tokens refresh through `securetoken.googleapis.com` and Firestore REST is
+  restricted to `firestore.googleapis.com`. `sync.rs` mirrors the Tauri
+  two-layer engine: private archive `users/{uid}` with shadow/last-writer-wins
+  merge and schedule tombstones, append-only sessions capped at 800, and the
+  live space `spaces/{uid}` device heartbeat plus add-only focus-day merge
+  (never rewriting plan/policy/session docs). `account.rs` owns the worker
+  threads, 60s poll, 2.5s debounced push after local edits, queued re-sync,
+  and stale-result protection: if local edits landed while a sync was in
+  flight the returned state is not applied and another sync is queued.
+  Sign-out clears local account state only and signs out automatically on
+  "session expired"/"sign in again" errors; signed out, no request is made.
+- **Scope not yet ported.** Tray, close-to-tray, single instance, global
+  shortcuts, native notifications and the installer remain in the Tauri app
+  for now.
 
 ## Build and check
 

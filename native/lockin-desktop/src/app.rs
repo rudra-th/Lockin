@@ -181,6 +181,8 @@ pub struct App {
     pub confirm_reset: bool,
     // BYOK AI (Plan with AI + setup dialog)
     pub ai_state: crate::ai_ui::AiUiState,
+    // Google account + two-layer cloud sync
+    pub account: crate::account::AccountRuntime,
     // Onboarding
     pub onboard_open: bool,
     pub onboard_error: String,
@@ -278,6 +280,7 @@ impl App {
             settings_msg: String::new(),
             confirm_reset: false,
             ai_state: crate::ai_ui::AiUiState::new(),
+            account: crate::account::AccountRuntime::new(demo),
             onboard_open,
             onboard_error: String::new(),
             guard,
@@ -288,6 +291,31 @@ impl App {
             quit_at,
             shot,
         };
+        if demo && std::env::var("LOCKIN_ACCOUNT_DEMO").is_ok() {
+            app.account.user = Some(crate::auth::User {
+                uid: "demo".into(),
+                email: "you@example.com".into(),
+                display_name: "You".into(),
+                photo_url: String::new(),
+            });
+            app.account.last_sync_at = now - 120_000;
+            app.account.devices = vec![
+                crate::sync::Device {
+                    id: "desk_demo".into(),
+                    kind: "desktop".into(),
+                    name: "Desktop".into(),
+                    app_version: "4.0.0".into(),
+                    last_seen: now,
+                },
+                crate::sync::Device {
+                    id: "phone_demo".into(),
+                    kind: "phone".into(),
+                    name: "Phone".into(),
+                    app_version: "4.0.0".into(),
+                    last_seen: now - 600_000,
+                },
+            ];
+        }
         match std::env::var("LOCKIN_DIALOG").unwrap_or_default().as_str() {
             "activity" => app.show_activity = true,
             "edit" => {
@@ -317,6 +345,8 @@ impl App {
         if self.demo {
             return;
         }
+        self.account.edit_seq += 1;
+        self.account.last_edit = Some(Instant::now());
         if let Err(e) = store::save(&self.st) {
             self.toast_text = format!("Could not save: {e}");
             self.toast_until = Some(Instant::now() + Duration::from_millis(2600));
@@ -744,14 +774,20 @@ impl eframe::App for App {
         }
 
         self.sync_guard(now);
-        if self.st.session.is_some() {
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
+        let account_wait = self.tick_account(ui.ctx());
+        let base_wait = if self.st.session.is_some() {
+            Duration::from_millis(250)
         } else if self.st.settings.guard_on && self.guard.is_some() {
             // Keep plan/schedule guard transitions and usage meters current.
-            ui.ctx().request_repaint_after(Duration::from_secs(1));
+            Duration::from_secs(1)
         } else {
-            ui.ctx().request_repaint_after(Duration::from_secs(20));
-        }
+            Duration::from_secs(20)
+        };
+        let wait = match account_wait {
+            Some(w) => w.min(base_wait),
+            None => base_wait,
+        };
+        ui.ctx().request_repaint_after(wait);
 
         egui::Panel::top("titlebar")
             .exact_size(46.0)

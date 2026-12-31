@@ -27,8 +27,20 @@ the Android shell follows once it ships.
   page and app watchdog. The Blocking page shows live proxy state and usage;
   Settings gains a **Start with Windows** toggle. Headless QA
   (`LOCKIN_SHOT`) and `LOCKIN_GUARD_DRY` keep the proxy in-memory only.
+- **Native desktop BYOK AI.** "Plan with AI" drafts blocks from a described day
+  around existing commitments, with provider setup (Gemini, OpenRouter, Groq,
+  Ollama or any OpenAI-compatible endpoint), model fetch, preview and fitting
+  into free gaps. The key stays in `%APPDATA%\Lockin\ai.json` and requests run
+  on worker threads, never touching the UI thread.
+- **Native desktop Google account and sync.** Optional loopback Google
+  sign-in (`%APPDATA%\Lockin\auth.json`), the same private-archive plus live
+  space two-layer sync with tombstones, shadow, last-writer-wins merge and
+  add-only focus-day totals, and an Account card in Settings (identity, sync
+  status, devices, Sync now, Sign out). All network work runs on worker
+  threads; signed out, the app makes no network calls. Docs and unit tests
+  cover the Firestore codec, canonical sessions, day merge and projections.
 - The Tauri desktop app and v4.0.0 release remain the shipped build until the
-  native shell reaches parity (sync, AI, tray, shortcuts, notifications).
+  native shell reaches parity (tray, shortcuts, notifications, installer).
 
 ## 4.0.0 - 2026-12-30
 

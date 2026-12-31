@@ -1,8 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod ai;
 mod ai_ui;
 mod app;
+mod auth;
+mod cloud;
+mod sync;
 mod guard;
 mod store;
 mod theme;
