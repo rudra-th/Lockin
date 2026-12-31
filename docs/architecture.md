@@ -339,9 +339,11 @@ the shipped desktop app until the native shell reaches parity.
 - **`lockin-core`.** Pure Rust with no UI or OS dependencies: the data model
   and validation rules, day/session formatting, schedule and day math,
   activity palette and colours, focus-session state (timer, Pomodoro,
-  stopwatch), stats and the camelCase JSON state shape of `lockin.store.v1`
-  so exports and backups stay interchangeable. Unit tests live beside the
-  modules (`cargo test --manifest-path native/Cargo.toml -p lockin-core`).
+  stopwatch), stats, the guard rule engine (manual locks, schedules, focus
+  sessions, allowances, blackout/app policy) and the camelCase JSON state
+  shape of `lockin.store.v1` so exports and backups stay interchangeable. Unit
+  tests live beside the modules
+  (`cargo test --manifest-path native/Cargo.toml -p lockin-core`).
 - **`lockin-desktop`.** eframe/egui 0.38 (glow backend) with a frameless
   custom-painted window, dark/lime theme and the same six views: Today (ring,
   guard, next up, momentum, plan, tasks), Focus (hold-to-start ring, task
@@ -352,10 +354,13 @@ the shipped desktop app until the native shell reaches parity.
   atomic replace; unreadable files are copied aside before a fresh state
   starts. `--demo` seeds filled data and skips writes; `LOCKIN_SHOT=<png>`
   with `LOCKIN_VIEW`/`LOCKIN_DIALOG` captures headless QA screenshots and
-  exits.
-- **Scope not yet ported.** System guard (PAC/proxy, app blocking), Google
-  sign-in and sync, BYOK AI planning, tray, shortcuts, notifications and the
-  installer remain in the Tauri app for now.
+  exits. The native guard (`guard.rs`) runs the local PAC + HTTP proxy on
+  `127.0.0.1`, sets the per-user `AutoConfigURL` (restored on exit), meters
+  listed sites, enforces blackout and stops watched apps from the shared
+  policy; QA/dry runs keep the proxy in-memory. Settings includes Start with
+  Windows.
+- **Scope not yet ported.** Google sign-in and sync, BYOK AI planning, tray,
+  shortcuts, notifications and the installer remain in the Tauri app for now.
 
 ## Build and check
 

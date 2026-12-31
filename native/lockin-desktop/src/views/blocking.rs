@@ -15,10 +15,11 @@ impl App {
             widgets::page_header(
                 ui,
                 "Make the internet say no for you.",
-                "One guard, enforced below the browser. Lists and allowances live here; system-wide enforcement comes with the full release.",
+                "One guard, enforced below the browser. A local PAC and HTTP proxy close listed sites during focus and plan blocks, meter daily allowances and stop watched apps.",
             );
 
             // ----- Guard status board
+            let gs = self.guard_status.clone();
             let st = &self.st;
             let guard_on = st.settings.guard_on;
             let now_dt = chrono::DateTime::from_timestamp_millis(now)
@@ -33,7 +34,8 @@ impl App {
                 .filter(|s| s.phase == "focus" && s.paused_at == 0)
                 .cloned();
             let manual = st.manual_until > now && session_focus.is_none() && active_occ.is_none();
-            let active = guard_on && (session_focus.is_some() || manual || active_occ.is_some());
+            let state_active = guard_on && (session_focus.is_some() || manual || active_occ.is_some());
+            let active = gs.as_ref().map(|g| g.active).unwrap_or(state_active);
 
             let (title, copy): (String, String) = if !guard_on {
                 (
@@ -92,7 +94,17 @@ impl App {
 
             let listed = st.sites.len();
             let spent = st.sites.values().filter(|s| s.min > 0).count();
-            let blocked_now = if active {
+            let blocked_now = if let Some(g) = &gs {
+                if g.active && g.enabled {
+                    if g.blackout {
+                        listed.max(1)
+                    } else {
+                        g.blocked.len() + g.limit_spent.len()
+                    }
+                } else {
+                    0
+                }
+            } else if active {
                 if st.settings.blackout {
                     listed.max(1)
                 } else {
@@ -124,6 +136,18 @@ impl App {
                         });
                         ui.label(strong(&title, 22.0, if active { LIME } else { TEXT }));
                         ui.label(label(&copy, 13.0, MUTED));
+                        if let Some(g) = &gs {
+                            let line = if g.enabled {
+                                format!(
+                                    "Local proxy 127.0.0.1:{}  ·  system proxy {}",
+                                    g.port,
+                                    if g.proxy_set { "set" } else { "not set" }
+                                )
+                            } else {
+                                format!("Local proxy 127.0.0.1:{}  ·  guard off", g.port)
+                            };
+                            ui.label(label(&line, 11.0, DIM));
+                        }
                     });
                     widgets::right(ui, |ui| {
                         ui.vertical(|ui| {
@@ -317,7 +341,12 @@ impl App {
                                             site_limit_edits.push((host.clone(), mins));
                                         }
                                         if site.min > 0 {
-                                            ui.label(label("limit", 10.5, DIM));
+                                            let used_m = gs
+                                                .as_ref()
+                                                .and_then(|g| g.usage.get(host))
+                                                .map(|s| (s / 60.0).round() as i64)
+                                                .unwrap_or(0);
+                                            ui.label(label(&format!("{used_m}/{}m", site.min), 10.5, DIM));
                                         } else {
                                             ui.label(label("no limit", 10.5, DIM));
                                         }
@@ -401,6 +430,15 @@ impl App {
                             12.0,
                             MUTED,
                         ));
+                        if let Some(g) = &gs {
+                            if g.apps_blocked > 0 || g.killed > 0 {
+                                ui.label(label(
+                                    &format!("Watching {} app(s)  ·  {} closed this run", g.apps_blocked, g.killed),
+                                    11.0,
+                                    DIM,
+                                ));
+                            }
+                        }
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
                             let resp = widgets::text_input_sized(

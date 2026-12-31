@@ -1,6 +1,7 @@
 //! The native Lockin desktop shell: frameless window chrome, left rail, local
 //! persistence hooks and the view dispatcher. Screens live in `views/`.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::Datelike;
@@ -10,6 +11,7 @@ use eframe::egui::{
 };
 use lockin_core::*;
 
+use crate::guard::{Guard, GuardStatus};
 use crate::theme::{self, *};
 use crate::widgets::{self};
 use crate::{store, views};
@@ -180,7 +182,14 @@ pub struct App {
     // Onboarding
     pub onboard_open: bool,
     pub onboard_error: String,
-    // Headless QA capture (enabled by LOCKIN_SHOT env var)
+    // System guard (PAC + HTTP proxy, metering, app watchdog)
+    guard: Option<Arc<Guard>>,
+    pub guard_status: Option<GuardStatus>,
+    last_guard_key: String,
+    last_guard_enabled: Option<bool>,
+    last_guard_poll: Option<Instant>,
+    // Headless QA: close after N ms (`LOCKIN_QUIT_MS`) and/or capture (`LOCKIN_SHOT`)
+    quit_at: Option<Instant>,
     shot: Option<Shot>,
 }
 
@@ -225,6 +234,20 @@ impl App {
         } else {
             "timer".into()
         };
+        // The background PAC/proxy starts with the app. Headless screenshot
+        // runs set LOCKIN_SHOT, which keeps the guard in-memory only (no
+        // system proxy changes) so QA never touches the user's network.
+        let guard = match Guard::start() {
+            Ok(g) => Some(g),
+            Err(e) => {
+                eprintln!("[lockin] guard failed to start: {e}");
+                None
+            }
+        };
+        let quit_at = std::env::var("LOCKIN_QUIT_MS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .map(|ms| Instant::now() + Duration::from_millis(ms));
         let mut app = Self {
             st,
             demo,
@@ -254,6 +277,12 @@ impl App {
             confirm_reset: false,
             onboard_open,
             onboard_error: String::new(),
+            guard,
+            guard_status: None,
+            last_guard_key: String::new(),
+            last_guard_enabled: None,
+            last_guard_poll: None,
+            quit_at,
             shot,
         };
         match std::env::var("LOCKIN_DIALOG").unwrap_or_default().as_str() {
@@ -285,6 +314,32 @@ impl App {
     pub fn toast(&mut self, text: impl Into<String>) {
         self.toast_text = text.into();
         self.toast_until = Some(Instant::now() + Duration::from_millis(2300));
+    }
+
+    /// Push the current guard settings and policy to the background proxy,
+    /// then refresh the status snapshot shown on the Blocking page.
+    fn sync_guard(&mut self, now: i64) {
+        let Some(g) = &self.guard else { return };
+        let enabled = self.st.settings.guard_on;
+        if self.last_guard_enabled != Some(enabled) {
+            g.set_enabled(enabled);
+            self.last_guard_enabled = Some(enabled);
+            self.last_guard_key.clear();
+        }
+        let policy = build_native_policy(&self.st, now);
+        let key = serde_json::to_string(&policy).unwrap_or_default();
+        if key != self.last_guard_key {
+            g.set_policy(policy);
+            self.last_guard_key = key;
+        }
+        let due = self
+            .last_guard_poll
+            .map(|t| t.elapsed() >= Duration::from_millis(250))
+            .unwrap_or(true);
+        if due {
+            self.guard_status = Some(g.status());
+            self.last_guard_poll = Some(Instant::now());
+        }
     }
 
     fn check_toast(&mut self, ctx: &egui::Context) {
@@ -621,6 +676,14 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if let Some(at) = self.quit_at {
+            let now = Instant::now();
+            if now >= at {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ui.ctx().request_repaint_after(at.saturating_duration_since(now));
+            }
+        }
         if let Some(shot) = &mut self.shot {
             shot.after = shot.after.saturating_sub(1);
             if shot.after == 0 && !shot.requested {
@@ -668,8 +731,12 @@ impl eframe::App for App {
             }
         }
 
+        self.sync_guard(now);
         if self.st.session.is_some() {
             ui.ctx().request_repaint_after(Duration::from_millis(250));
+        } else if self.st.settings.guard_on && self.guard.is_some() {
+            // Keep plan/schedule guard transitions and usage meters current.
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
         } else {
             ui.ctx().request_repaint_after(Duration::from_secs(20));
         }
@@ -711,6 +778,9 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(g) = &self.guard {
+            g.shutdown();
+        }
         if !self.demo {
             let _ = store::save(&self.st);
         }

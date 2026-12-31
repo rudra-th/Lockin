@@ -231,6 +231,21 @@ impl App {
                             self.st.settings.auto_fullscreen = !self.st.settings.auto_fullscreen;
                             self.save();
                         }
+                        let auto_start = crate::guard::autostart_enabled();
+                        if toggle_row(
+                            ui,
+                            "Start with Windows",
+                            "Open Lockin quietly when you sign in, so the guard is up from the first minute.",
+                            auto_start,
+                            LIME,
+                        ) {
+                            let ok = crate::guard::set_autostart(!auto_start);
+                            if ok {
+                                self.toast(if !auto_start { "Lockin starts with Windows." } else { "Start with Windows turned off." });
+                            } else {
+                                self.toast("Couldn't update the startup entry.");
+                            }
+                        }
                         if toggle_row(
                             ui,
                             "Chimes",

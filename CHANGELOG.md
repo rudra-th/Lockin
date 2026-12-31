@@ -18,8 +18,17 @@ the Android shell follows once it ships.
   State is saved atomically to `%APPDATA%\Lockin\state.json` in the existing
   camelCase shape. Build with `npm run native:build` →
   `dist/Lockin-Native-4.0.0.exe`.
+- **Native desktop guard.** The one rule engine now lives in
+  `lockin-core::enforce` (manual locks, schedule occurrences including
+  overnight blocks, focus/session blocks with paused/stopwatch behavior,
+  daily allowances, blackout and app-watchdog policy). `lockin-desktop`
+  enforces it with a local PAC + HTTP proxy (`127.0.0.1`), a per-user
+  `HKCU` `AutoConfigURL` that is restored on exit, site metering, a block
+  page and app watchdog. The Blocking page shows live proxy state and usage;
+  Settings gains a **Start with Windows** toggle. Headless QA
+  (`LOCKIN_SHOT`) and `LOCKIN_GUARD_DRY` keep the proxy in-memory only.
 - The Tauri desktop app and v4.0.0 release remain the shipped build until the
-  native shell reaches parity (system guard, sync, AI, tray).
+  native shell reaches parity (sync, AI, tray, shortcuts, notifications).
 
 ## 4.0.0 - 2026-12-30
 
