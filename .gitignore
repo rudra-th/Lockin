@@ -56,6 +56,10 @@ desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/ui/js/core/
 
+## Native desktop (Rust/egui) build output
+native/target/
+docs/store/shots/.draft/
+
 ## Android / Capacitor
 android/.gradle/
 android/build/

@@ -4,6 +4,23 @@ All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
 
+## Unreleased
+
+### Native desktop: shared Rust core and egui shell
+
+- **Shared Rust core (`native/lockin-core`).** Platform-independent model,
+  schedule math, palette, focus-session logic, stats and state JSON, with
+  unit tests. Intended as the one core behind the native Windows app and the
+  later Compose/JNI Android app.
+- **Native Windows shell (`native/lockin-desktop`).** A no-WebView
+  eframe/egui app with all six views (Today, Focus, Plan, Blocking, Progress,
+  Settings), onboarding, the Plan paint/erase/move/resize editor and dialogs.
+  State is saved atomically to `%APPDATA%\Lockin\state.json` in the existing
+  camelCase shape. Build with `npm run native:build` →
+  `dist/Lockin-Native-4.0.0.exe`.
+- The Tauri desktop app and v4.0.0 release remain the shipped build until the
+  native shell reaches parity (system guard, sync, AI, tray).
+
 ## 4.0.0 - 2026-12-30
 
 ### Desktop: walkthrough, redesign, Google account and cross-device sync

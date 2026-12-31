@@ -329,6 +329,34 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
   icons (PNG set, Square*Logo, StoreLogo, multi-size `icon.ico`) are generated
   from one SVG by `tools/gen-desktop-icons.ps1`.
 
+### Native desktop shell (`native/`)
+
+Alongside the Tauri app, `native/` is a Cargo workspace for a no-WebView
+Windows desktop app and the platform-independent core it shares with future
+native clients (Android Compose over JNI later). The Tauri build above stays
+the shipped desktop app until the native shell reaches parity.
+
+- **`lockin-core`.** Pure Rust with no UI or OS dependencies: the data model
+  and validation rules, day/session formatting, schedule and day math,
+  activity palette and colours, focus-session state (timer, Pomodoro,
+  stopwatch), stats and the camelCase JSON state shape of `lockin.store.v1`
+  so exports and backups stay interchangeable. Unit tests live beside the
+  modules (`cargo test --manifest-path native/Cargo.toml -p lockin-core`).
+- **`lockin-desktop`.** eframe/egui 0.38 (glow backend) with a frameless
+  custom-painted window, dark/lime theme and the same six views: Today (ring,
+  guard, next up, momentum, plan, tasks), Focus (hold-to-start ring, task
+  picker, Pomodoro, end-early), Plan (week grid with brush paint/erase,
+  move/resize drag, block editor, activity dialog with undo), Blocking,
+  Progress and Settings (targets, profile, appearance, data, reset), plus
+  onboarding and toast. State persists to `%APPDATA%\Lockin\state.json` with
+  atomic replace; unreadable files are copied aside before a fresh state
+  starts. `--demo` seeds filled data and skips writes; `LOCKIN_SHOT=<png>`
+  with `LOCKIN_VIEW`/`LOCKIN_DIALOG` captures headless QA screenshots and
+  exits.
+- **Scope not yet ported.** System guard (PAC/proxy, app blocking), Google
+  sign-in and sync, BYOK AI planning, tray, shortcuts, notifications and the
+  installer remain in the Tauri app for now.
+
 ## Build and check
 
 - Web: no build step. `python serve.py` serves `app/`.
@@ -340,6 +368,9 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
   Tauri CLI NSIS bundler and copy the per-user setup to
   `dist/Lockin-Setup-<version>.exe`; `tauri.conf.json` targets `nsis` with
   `installMode: currentUser`).
+- Native desktop: `npm run native:build` (`tools/native-build.mjs`: release
+  Cargo build of `lockin-desktop`, copied to
+  `dist/Lockin-Native-<version>.exe`).
 - `npm run check`: JS parse, JSON, CSS braces, SW precache, version agreement,
   stale Plan references and extension manifest.
 - `app/tests.html`: pure-logic asserts in a real browser.

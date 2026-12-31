@@ -102,7 +102,7 @@ One quiet daily notification (20:00 by default, adjustable) says how much is lef
 | Surface | What it is | Where |
 |---|---|---|
 | **Web app** | The whole study clock: tasks, Focus sessions, daily targets, Progress, the focus and week cards, and Phone's web explanation. Installable, offline. | `app/` → **[rudra-th.github.io/Lockin](https://rudra-th.github.io/Lockin/app/)** |
-| **Desktop app** | Lockin for Windows in Tauri 2 + Rust: an immersive six-page shell with a launch splash, click-and-drag week planning, BYOK AI planning, real system-wide site and app blocking, tray, global shortcuts and tactile taps. | `desktop/` → `npm run desktop:build` |
+| **Desktop app** | Lockin for Windows in Tauri 2 + Rust: an immersive six-page shell with a launch splash, click-and-drag week planning, BYOK AI planning, real system-wide site and app blocking, tray, global shortcuts and tactile taps. A native Rust + egui shell is taking shape in `native/` over a shared core. | `desktop/` → `npm run desktop:build` |
 | **Browser extension** | Blocking, per-site manual blocks, Quiet filters, daily limits and the same session from the side panel. No tasks, no streaks. | `extension/` → `npm run pack:extension` |
 | **Android app** | The same UI in a Capacitor shell: plan alarms (beta), exact alarms, lock-screen alerts, Start/Skip actions, usage access, screen time, app blocking, per-app limits and the kiosk in Phone, three Material You widgets, a Quick Settings tile, `lockin://` action links and optional Google sign-in. | `android/` → `npm run android:build` |
 
@@ -222,6 +222,14 @@ Windows 10/11 with WebView2, Node and a Rust toolchain. `desktop/` is a Tauri 2 
 - **First-run walkthrough** — a five-scene, skippable setup (name and goal, daily target, starter week, guard and sites, ready) that opens once on a fresh install and can be replayed from Settings. Existing installs are left untouched.
 - **Google account and sync** — optional “Continue with Google” opens the system browser for a loopback OAuth flow (`auth.rs`); the token never enters the webview. Signed in, the desktop mirrors its profile, schedules, sessions and desktop slice privately under `users/{uid}/…`, adds its focus minutes to the shared `spaces/{uid}/days/{date}` and heartbeats under `spaces/{uid}/devices/{deviceId}`. It never rewrites phone or extension data (tombs, last-writer-wins, add-only day merge). Signed out the app makes no network calls.
 
+### Build the native desktop app
+
+```bash
+npm run native:build       # release exe -> dist/Lockin-Native-4.0.0.exe
+```
+
+`native/` is a Cargo workspace with no WebView: `lockin-core` is a platform-independent Rust core (model, schedule math, palette, focus sessions, stats, state JSON) and `lockin-desktop` is an eframe/egui shell painted in the same dark/lime design. It covers onboarding, Today, Focus, Plan (brush paint, erase, move, resize, block editor), Blocking, Progress and Settings, and saves the same camelCase state shape to `%APPDATA%\Lockin\state.json` (atomic replace, corrupt files kept aside). `--demo` runs with seeded data without saving; `cargo test --manifest-path native/Cargo.toml -p lockin-core` runs the core tests. The Tauri app stays the shipped Windows build until the native shell reaches parity (system guard, sync, AI, tray). QA captures: set `LOCKIN_SHOT=<png>` with `LOCKIN_VIEW=today|plan|focus|blocking|progress|settings` and optional `LOCKIN_DIALOG=activity|edit|reset|onboard`.
+
 ---
 
 ## Project layout
@@ -238,6 +246,9 @@ extension/                Chrome MV3: the browser half of the same space
 desktop/                  Tauri 2 + Rust Windows app
   src-tauri/src/          main.rs (windows, tray, shortcuts, commands) and guard.rs (PAC + proxy, limits, app watchdog)
   ui/                     no-bundler ES-module UI: index.html, splash.html, css/, js/ (views, plan-ai-ui, ai, guard, native)
+native/                   native Rust desktop workspace (no WebView)
+  lockin-core/            platform-independent core: model, schedule, palette, sessions, stats, state JSON
+  lockin-desktop/         eframe/egui Windows shell: app.rs, theme, widgets, store, views/ (six views + dialogs)
 android/                  Capacitor 8 shell
   app/src/main/java/com/lockin/app/
     WidgetTheme.java      Material You tones and app-palette fallback
