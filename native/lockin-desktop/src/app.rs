@@ -671,24 +671,7 @@ impl App {
                                 widgets::font_id(13.5, hov),
                                 if hov { TEXT } else { MUTED },
                             );
-                            let kr = Rect::from_center_size(
-                                Pos2::new(rect.right() - 18.0, rect.center().y),
-                                Vec2::new(20.0, 20.0),
-                            );
-                            p.rect_filled(kr, CornerRadius::same(5), alpha(Color32::WHITE, 6));
-                            p.rect_stroke(
-                                kr,
-                                CornerRadius::same(5),
-                                Stroke::new(1.0, BORDER),
-                                egui::StrokeKind::Inside,
-                            );
-                            p.text(
-                                kr.center(),
-                                Align2::CENTER_CENTER,
-                                format!("{}", i + 1),
-                                egui::FontId::new(10.0, egui::FontFamily::Monospace),
-                                DIM,
-                            );
+                            let _ = i;
                             if resp.hovered() {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
@@ -996,9 +979,8 @@ impl App {
             ui.label(theme::kicker("Workspace"));
         });
         ui.add_space(4.0);
-        for (i, (view, label)) in NAV.iter().enumerate() {
-            let hint = (i + 1).to_string();
-            if widgets::nav_item_hint(ui, label, self.view == *view, Some(hint.as_str())).clicked() {
+        for (view, label) in NAV.iter() {
+            if widgets::nav_item(ui, label, self.view == *view).clicked() {
                 self.go(*view);
             }
         }

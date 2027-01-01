@@ -73,8 +73,8 @@ the Android shell follows once it ships.
   Tauri webview's design language: crisp 1 px-bordered ink cards with tinted
   accents and one soft shadow (no radial washes or heavy halos), mono kickers
   and numerals, 40+ named vector icons, a calmer command palette (`Ctrl K`)
-  with 1–6 view shortcuts, a 220 px rail with keycap hints, guard card and
-  profile card, and a subtler three-blob aurora over a faint 72 px grid. All
+  with 1–6 view shortcuts, a 220 px rail with a guard card and profile card,
+  and a subtler three-blob aurora over a faint 72 px grid. All
   six views were rebuilt around the webview layout: Today's giant minutes and
   ring hero with momentum and next-up cards, Focus segmented modes and hold
   ring, Plan stat cards and palette brushes with a sticky day header,
