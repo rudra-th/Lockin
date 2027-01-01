@@ -8,6 +8,7 @@ mod auth;
 mod cloud;
 mod sync;
 mod guard;
+mod shell;
 mod store;
 mod theme;
 mod views;
@@ -30,6 +31,12 @@ fn load_icon() -> Option<Arc<egui::IconData>> {
 
 fn main() -> eframe::Result {
     let demo = std::env::args().any(|a| a == "--demo");
+    let qa = demo
+        || std::env::var("LOCKIN_SHOT").map(|s| !s.is_empty()).unwrap_or(false)
+        || std::env::var("LOCKIN_QUIT_MS").is_ok();
+    if shell::claim_instance(qa).is_err() {
+        return Ok(());
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Lockin")
         .with_inner_size([1280.0, 820.0])

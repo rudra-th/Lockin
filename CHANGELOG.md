@@ -39,8 +39,16 @@ the Android shell follows once it ships.
   status, devices, Sync now, Sign out). All network work runs on worker
   threads; signed out, the app makes no network calls. Docs and unit tests
   cover the Firestore codec, canonical sessions, day merge and projections.
+- **Native desktop shell integration.** A tray icon with Open Lockin, Start
+  25-minute focus and Quit Lockin, close-to-tray, a single-instance guard that
+  surfaces the running window, and global shortcuts (`Ctrl+Shift+L` to show
+  Lockin, `Ctrl+Shift+F` to show and start a focus session with the last
+  setup). Native notifications cover focus-round/break/session transitions and
+  plan block starts and heads-up reminders, following the Desktop
+  notifications toggle; tray and shortcut callbacks wake egui over a channel
+  and the guard keeps running while hidden.
 - The Tauri desktop app and v4.0.0 release remain the shipped build until the
-  native shell reaches parity (tray, shortcuts, notifications, installer).
+  native shell reaches parity (installer and launch splash).
 
 ## 4.0.0 - 2026-12-30
 

@@ -381,9 +381,18 @@ the shipped desktop app until the native shell reaches parity.
   flight the returned state is not applied and another sync is queued.
   Sign-out clears local account state only and signs out automatically on
   "session expired"/"sign in again" errors; signed out, no request is made.
-- **Scope not yet ported.** Tray, close-to-tray, single instance, global
-  shortcuts, native notifications and the installer remain in the Tauri app
-  for now.
+- **Desktop shell integration (`shell.rs`).** A tray icon (Open Lockin,
+  Start 25-minute focus, Quit Lockin; left click opens), close-to-tray, a
+  single-instance guard (second launch forwards a show request to the running
+  window over a loopback socket), global shortcuts (`Ctrl+Shift+L` show,
+  `Ctrl+Shift+F` show and start a quick focus session with the last setup)
+  and native notifications for breaks, session completion and plan block
+  starts/heads-up reminders (gated by the Desktop notifications setting).
+  Tray and shortcut callbacks arrive on background threads and wake egui over
+  a channel; headless QA runs skip the tray, hotkeys and instance guard. The
+  guard and session timer keep running while the window is hidden.
+- **Scope not yet ported.** The installer and launch splash remain in the
+  Tauri app for now.
 
 ## Build and check
 

@@ -192,6 +192,9 @@ pub struct App {
     last_guard_key: String,
     last_guard_enabled: Option<bool>,
     last_guard_poll: Option<Instant>,
+    // Desktop shell: tray, global shortcuts, close-to-tray
+    shell: Option<crate::shell::Shell>,
+    allow_quit: bool,
     // Headless QA: close after N ms (`LOCKIN_QUIT_MS`) and/or capture (`LOCKIN_SHOT`)
     quit_at: Option<Instant>,
     shot: Option<Shot>,
@@ -288,6 +291,8 @@ impl App {
             last_guard_key: String::new(),
             last_guard_enabled: None,
             last_guard_poll: None,
+            shell: Some(crate::shell::Shell::start(&_cc.egui_ctx, demo || std::env::var("LOCKIN_SHOT").map(|s| !s.is_empty()).unwrap_or(false) || std::env::var("LOCKIN_QUIT_MS").is_ok())),
+            allow_quit: false,
             quit_at,
             shot,
         };
@@ -714,13 +719,140 @@ impl App {
             View::Settings => self.view_settings(ui),
         }
     }
+
+    fn notify(&self, title: &str, body: &str) {
+        if !self.st.settings.notify || self.demo || self.shot.is_some() {
+            return;
+        }
+        crate::shell::notify(title, body);
+    }
+
+    fn tick_shell(&mut self, ctx: &egui::Context) {
+        let events: Vec<crate::shell::ShellEvent> = match &self.shell {
+            Some(sh) => sh.rx.try_iter().collect(),
+            None => return,
+        };
+        for ev in events {
+            match ev {
+                crate::shell::ShellEvent::Show => crate::shell::show_window(ctx),
+                crate::shell::ShellEvent::Focus => {
+                    crate::shell::show_window(ctx);
+                    self.quick_focus(now_ms());
+                    self.view = View::Focus;
+                }
+                crate::shell::ShellEvent::Quit => {
+                    self.allow_quit = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    fn quick_focus(&mut self, now: i64) {
+        if self.st.session.is_some() {
+            return;
+        }
+        let mode = if matches!(self.st.ui.last_mode.as_str(), "timer" | "pomo" | "stop") {
+            self.st.ui.last_mode.clone()
+        } else {
+            "timer".to_string()
+        };
+        let min = if mode == "pomo" {
+            self.st.ui.last_pomo_min.max(1)
+        } else {
+            self.st.ui.last_min.max(1)
+        };
+        let break_min = self.st.ui.last_break_min.max(1);
+        let rounds = self.st.ui.last_rounds.max(1);
+        let tasks: Vec<String> = self
+            .st
+            .tasks
+            .iter()
+            .filter(|t| !t.done)
+            .take(3)
+            .map(|t| t.id.clone())
+            .collect();
+        if self.st.start_session(&mode, min, break_min, rounds, "", tasks, now) {
+            self.st.ui.last_mode = mode;
+            self.save();
+            self.toast("Focus started");
+        }
+    }
+
+    fn schedule_notify_tick(&mut self, now: i64) {
+        if !self.st.settings.notify || self.demo || self.shot.is_some() {
+            return;
+        }
+        if self.st.schedules.iter().all(|s| !s.enabled) {
+            return;
+        }
+        let now_local = chrono::Local::now().naive_local();
+        let from = now_local - chrono::Duration::milliseconds(3000);
+        let to = now_local + chrono::Duration::minutes(20);
+        let occs = occurrences_between(&self.st.schedules, from, to);
+        if occs.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        let mut pending: Vec<(String, String)> = Vec::new();
+        for occ in occs {
+            let start_ms = occ.start.and_local_timezone(chrono::Local).single().map(|d| d.timestamp_millis()).unwrap_or(0);
+            let base = format!("{}|{}", occ.schedule_id, start_ms);
+            if occ.alarm && now >= start_ms && now - start_ms < 2600 {
+                let key = format!("{base}|a");
+                if !self.st.fired.contains_key(&key) {
+                    self.st.fired.insert(key, serde_json::json!(now));
+                    changed = true;
+                    pending.push((
+                        occ.name.clone(),
+                        "Your plan block starts now - listed sites are closed.".into(),
+                    ));
+                }
+            }
+            let mins = occ.remind;
+            if mins > 0 {
+                let remind_ms = start_ms - mins * 60_000;
+                if now >= remind_ms && now - remind_ms < 2600 {
+                    let key = format!("{base}|r");
+                    if !self.st.fired.contains_key(&key) {
+                        self.st.fired.insert(key, serde_json::json!(now));
+                        changed = true;
+                        pending.push((
+                            format!("{} in {} min", occ.name, mins),
+                            "Wrap up what you are doing and get to the starting line.".into(),
+                        ));
+                    }
+                }
+            }
+        }
+        for (title, body) in pending {
+            crate::shell::notify(&title, &body);
+        }
+        if changed {
+            if self.st.fired.len() > 80 {
+                let cutoff = now - 3 * 86_400_000;
+                self.st.fired.retain(|k, _| {
+                    let ts = k.split('|').nth(1).and_then(|v| v.parse::<i64>().ok());
+                    ts.map(|t| t >= cutoff).unwrap_or(true)
+                });
+            }
+            self.save();
+        }
+    }
+
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.tick_shell(ui.ctx());
+        if ui.ctx().input(|i| i.viewport().close_requested()) && !self.allow_quit {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
         if let Some(at) = self.quit_at {
             let now = Instant::now();
             if now >= at {
+                self.allow_quit = true;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             } else {
                 ui.ctx().request_repaint_after(at.saturating_duration_since(now));
@@ -751,6 +883,7 @@ impl eframe::App for App {
             } else if shot.requested
                 && shot.done.load(std::sync::atomic::Ordering::Relaxed)
             {
+                self.allow_quit = true;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
@@ -762,23 +895,36 @@ impl eframe::App for App {
             Advance::BreakStart { record, .. } => {
                 self.save();
                 self.toast(format!("Focus logged ({}). Break time.", fmt_hm(record.sec / 60)));
+                let mins = if self.st.ui.last_break_min > 0 { self.st.ui.last_break_min } else { 5 };
+                self.notify(
+                    "Focus round done",
+                    &format!("Take a {mins}-minute break. Blocking is off while you rest."),
+                );
             }
             Advance::FocusStart { round } => {
                 self.save();
                 self.toast(format!("Round {round} — back to focus."));
+                self.notify("Break over", &format!("Round {round} - back to it."));
             }
             Advance::Ended { record } => {
                 self.save();
                 self.toast(format!("Session complete — {} logged.", fmt_hm(record.sec / 60)));
+                self.notify(
+                    "Session complete",
+                    &format!("{} focused today. Nice work.", fmt_hm(record.sec / 60)),
+                );
             }
         }
+        self.schedule_notify_tick(now);
 
         self.sync_guard(now);
         let account_wait = self.tick_account(ui.ctx());
         let base_wait = if self.st.session.is_some() {
             Duration::from_millis(250)
-        } else if self.st.settings.guard_on && self.guard.is_some() {
-            // Keep plan/schedule guard transitions and usage meters current.
+        } else if (self.st.settings.guard_on && self.guard.is_some())
+            || (self.st.settings.notify && self.st.schedules.iter().any(|s| s.enabled))
+        {
+            // Keep plan/schedule guard transitions, due notifications and usage meters current.
             Duration::from_secs(1)
         } else {
             Duration::from_secs(20)

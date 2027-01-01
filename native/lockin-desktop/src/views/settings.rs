@@ -411,7 +411,7 @@ impl App {
                         if toggle_row(
                             ui,
                             "Desktop notifications",
-                            "A system notification when a timed session or break ends.",
+                            "A system notification for session ends, breaks and plan blocks.",
                             self.st.settings.notify,
                             LIME,
                         ) {
@@ -470,6 +470,9 @@ impl App {
                     widgets::card(ui, |ui| {
                         section_head(ui, "Handy", "Shortcuts & tips");
                         for (keys, desc) in [
+                            ("Ctrl+Shift+L", "Bring Lockin back from the tray"),
+                            ("Ctrl+Shift+F", "Show Lockin and start focus"),
+                            ("Close window", "Hides Lockin to the tray; quit from the tray menu"),
                             ("Esc", "Close the open dialog"),
                             ("Enter", "Add the task, site or app in the field"),
                             ("Drag grid", "Paint a block with the active brush"),
