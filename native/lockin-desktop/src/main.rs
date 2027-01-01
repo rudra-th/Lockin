@@ -4,6 +4,7 @@ mod account;
 mod ai;
 mod ai_ui;
 mod app;
+mod audio;
 mod auth;
 mod cloud;
 mod sync;
@@ -13,6 +14,7 @@ mod splash;
 mod store;
 mod theme;
 mod views;
+mod walkthrough;
 mod widgets;
 
 use app::App;

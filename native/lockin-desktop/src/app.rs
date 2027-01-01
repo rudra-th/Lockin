@@ -11,6 +11,7 @@ use eframe::egui::{
 };
 use lockin_core::*;
 
+use crate::audio::{self, Chime, Session as Cue};
 use crate::guard::{Guard, GuardStatus};
 use crate::theme::{self, *};
 use crate::widgets::{self};
@@ -151,8 +152,11 @@ pub struct App {
     pub st: State,
     pub demo: bool,
     pub view: View,
+    /// When the current view was entered; drives the rise/fade transition.
+    pub view_started: Instant,
     pub toast_text: String,
     pub toast_until: Option<Instant>,
+    toast_started: Option<Instant>,
     // Today
     pub task_input: String,
     // Focus
@@ -186,6 +190,7 @@ pub struct App {
     // Onboarding
     pub onboard_open: bool,
     pub onboard_error: String,
+    pub walkthrough: crate::walkthrough::Walkthrough,
     // System guard (PAC + HTTP proxy, metering, app watchdog)
     guard: Option<Arc<Guard>>,
     pub guard_status: Option<GuardStatus>,
@@ -238,6 +243,10 @@ impl App {
                 done: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             });
         let onboard_open = !st.flags.onboarded && std::env::var("LOCKIN_ONBOARD").is_err();
+        let onboard_step = std::env::var("LOCKIN_ONBOARD_STEP")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(0);
         let focus_tab = if matches!(st.ui.last_mode.as_str(), "timer" | "pomo" | "stop") {
             st.ui.last_mode.clone()
         } else {
@@ -263,8 +272,10 @@ impl App {
             st,
             demo,
             view,
+            view_started: Instant::now() - Duration::from_secs(1),
             toast_text: String::new(),
             toast_until: None,
+            toast_started: None,
             task_input: String::new(),
             focus_tab,
             label_input: String::new(),
@@ -290,6 +301,7 @@ impl App {
             account: crate::account::AccountRuntime::new(demo),
             onboard_open,
             onboard_error: String::new(),
+            walkthrough: crate::walkthrough::Walkthrough::new(onboard_step),
             guard,
             guard_status: None,
             last_guard_key: String::new(),
@@ -361,6 +373,7 @@ impl App {
         self.account.edit_seq += 1;
         self.account.last_edit = Some(Instant::now());
         if let Err(e) = store::save(&self.st) {
+            self.toast_started = Some(Instant::now());
             self.toast_text = format!("Could not save: {e}");
             self.toast_until = Some(Instant::now() + Duration::from_millis(2600));
         }
@@ -368,7 +381,26 @@ impl App {
 
     pub fn toast(&mut self, text: impl Into<String>) {
         self.toast_text = text.into();
-        self.toast_until = Some(Instant::now() + Duration::from_millis(2300));
+        self.toast_until = Some(Instant::now() + Duration::from_millis(2500));
+        self.toast_started = Some(Instant::now());
+    }
+
+    /// Switch screens with a short rise/fade transition.
+    pub fn go(&mut self, view: View) {
+        if self.view != view {
+            self.view = view;
+            self.view_started = Instant::now();
+            self.plan_scroll_ready = false;
+        }
+    }
+
+    /// A quieter toast that only updates the message; the view adds its own.
+    pub fn toast_quiet(&mut self, text: impl Into<String>) {
+        self.toast_text = text.into();
+        self.toast_until = Some(Instant::now() + Duration::from_millis(2500));
+        if self.toast_started.is_none() {
+            self.toast_started = Some(Instant::now());
+        }
     }
 
     /// Push the current guard settings and policy to the background proxy,
@@ -428,9 +460,14 @@ impl App {
             let now = Instant::now();
             if now >= until {
                 self.toast_until = None;
+                self.toast_started = None;
                 self.toast_text.clear();
             } else {
-                ctx.request_repaint_after(until.saturating_duration_since(now));
+                let anim_left = self
+                    .toast_started
+                    .map(|s| Duration::from_millis(240).saturating_sub(s.elapsed()))
+                    .unwrap_or(Duration::ZERO);
+                ctx.request_repaint_after(until.saturating_duration_since(now).min(anim_left.max(Duration::from_millis(16))));
             }
         }
     }
@@ -440,45 +477,88 @@ impl App {
         if Instant::now() >= until {
             return;
         }
+        let t = self
+            .toast_started
+            .map(|s| widgets::ease_out(s.elapsed().as_secs_f32() / 0.2))
+            .unwrap_or(1.0);
         egui::Area::new(egui::Id::unique("lockin-toast"))
-            .anchor(Align2::CENTER_BOTTOM, [0.0, -26.0])
+            .anchor(Align2::CENTER_BOTTOM, [0.0, -30.0 + (1.0 - t) * 14.0])
             .order(egui::Order::Foreground)
             .interactable(false)
             .show(ctx, |ui| {
+                ui.multiply_opacity(0.25 + 0.75 * t);
                 Frame::new()
-                    .fill(Color32::from_rgb(28, 33, 44))
-                    .stroke(Stroke::new(1.0, BORDER_HI))
-                    .corner_radius(CornerRadius::same(12))
-                    .inner_margin(Margin::symmetric(16, 10))
+                    .fill(Color32::from_rgb(24, 28, 37))
+                    .stroke(Stroke::new(1.0, alpha(LIME, 80)))
+                    .corner_radius(CornerRadius::same(14))
+                    .inner_margin(Margin::symmetric(16, 11))
+                    .shadow(egui::Shadow {
+                        offset: [0, 10],
+                        blur: 30,
+                        spread: 0,
+                        color: Color32::from_black_alpha(120),
+                    })
                     .show(ui, |ui| {
-                        ui.label(theme::label(&self.toast_text, 13.0, TEXT));
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                            ui.painter().add(widgets::blurred_rect(
+                                r,
+                                5,
+                                alpha(LIME, 140),
+                                8.0,
+                            ));
+                            ui.painter().circle_filled(r.center(), 3.0, LIME);
+                            ui.label(theme::label(&self.toast_text, 13.0, TEXT));
+                        });
                     });
             });
     }
 
     fn window_button(&self, ui: &mut Ui, kind: WinBtn) -> bool {
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(36.0, 28.0), Sense::click());
-        let hovered = resp.hovered();
+        let anim_id = ui.next_auto_id();
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(38.0, 30.0), Sense::click());
         let close = matches!(kind, WinBtn::Close);
-        if hovered {
-            let fill = if close {
-                Color32::from_rgb(196, 62, 62)
-            } else {
-                Color32::from_rgb(28, 33, 44)
-            };
-            ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
+        let hov = ui
+            .ctx()
+            .animate_value_with_time(anim_id, if resp.hovered() { 1.0 } else { 0.0 }, 0.14);
+        let press = ui
+            .ctx()
+            .animate_value_with_time(anim_id.with("p"), if resp.is_pointer_button_down_on() { 1.0 } else { 0.0 }, 0.08);
+        let r = Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.05 * press));
+        let hovered = resp.hovered();
+        let fill = if close {
+            alpha(Color32::from_rgb(210, 66, 66), (hov * 255.0) as u8)
+        } else {
+            alpha(Color32::from_rgb(34, 39, 51), (hov * 255.0) as u8)
+        };
+        if hov > 0.01 {
+            if close {
+                ui.painter().add(widgets::blurred_rect(
+                    r,
+                    7,
+                    alpha(Color32::from_rgb(220, 70, 70), (hov * 90.0) as u8),
+                    12.0,
+                ));
+            }
+            ui.painter().rect_filled(r, CornerRadius::same(8), fill);
         }
-        let color = if hovered && close { Color32::WHITE } else { MUTED };
+        let color = if close && hovered {
+            Color32::WHITE
+        } else if hovered {
+            TEXT
+        } else {
+            MUTED
+        };
         let p = ui.painter();
-        let c = rect.center();
-        let stroke = Stroke::new(1.4, color);
+        let c = r.center();
+        let stroke = Stroke::new(1.5, color);
         match kind {
             WinBtn::Minimize => {
                 p.line_segment([Pos2::new(c.x - 5.0, c.y), Pos2::new(c.x + 5.0, c.y)], stroke);
             }
             WinBtn::Maximize => {
-                let r = Rect::from_center_size(c, Vec2::new(10.0, 10.0));
-                p.rect_stroke(r, CornerRadius::same(1), stroke, egui::StrokeKind::Inside);
+                let rr = Rect::from_center_size(c, Vec2::new(10.0, 10.0));
+                p.rect_stroke(rr, CornerRadius::same(2), stroke, egui::StrokeKind::Inside);
             }
             WinBtn::Close => {
                 p.line_segment(
@@ -499,16 +579,38 @@ impl App {
 
     fn titlebar(&mut self, ui: &mut Ui) {
         let h = ui.available_height();
+        let full = ui.max_rect();
         ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let (brand_rect, _) = ui.allocate_exact_size(Vec2::new(24.0, h), Sense::hover());
-            let p = ui.painter();
-            let c = brand_rect.center();
-            widgets::ring(p, c, 8.5, 2.8, 0.72, LIME);
-            p.circle_filled(c, 2.2, LIME);
-            ui.label(theme::strong("Lockin", 14.0, TEXT));
-            ui.label(theme::label("native", 10.5, DIM));
-            let buttons_w = 36.0 * 3.0 + 16.0;
+            ui.spacing_mut().item_spacing.x = 9.0;
+            let (brand_rect, _) = ui.allocate_exact_size(Vec2::new(28.0, h), Sense::hover());
+            {
+                let p = ui.painter();
+                let c = brand_rect.center();
+                widgets::radial_glow(p, c, 20.0, 20.0, LIME, 0.22);
+                widgets::ring_glow(p, c, 8.5, 2.6, 0.72, LIME, 1.0);
+                p.circle_filled(c, 2.3, LIME);
+            }
+            ui.label(theme::strong("Lockin", 14.5, TEXT));
+            // Small version pill instead of the old flat "native" label.
+            let (pill_rect, _) = ui.allocate_exact_size(Vec2::new(46.0, 20.0), Sense::hover());
+            {
+                let p = ui.painter();
+                p.rect_filled(pill_rect, CornerRadius::same(99), alpha(LIME, 18));
+                p.rect_stroke(
+                    pill_rect,
+                    CornerRadius::same(99),
+                    Stroke::new(1.0, alpha(LIME, 55)),
+                    egui::StrokeKind::Inside,
+                );
+                p.text(
+                    pill_rect.center(),
+                    Align2::CENTER_CENTER,
+                    "4.0",
+                    egui::FontId::proportional(10.0),
+                    alpha(LIME, 190),
+                );
+            }
+            let buttons_w = 38.0 * 3.0 + 18.0;
             let drag_w = (ui.available_width() - buttons_w).max(0.0);
             let (_rect, drag) = ui.allocate_exact_size(Vec2::new(drag_w, h), Sense::click_and_drag());
             if drag.drag_started() {
@@ -530,37 +632,78 @@ impl App {
                 ui.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
+        // Faint gradient hairline along the bottom of the title bar.
+        let line = Rect::from_min_max(
+            Pos2::new(full.left(), full.bottom() - 1.0),
+            Pos2::new(full.right(), full.bottom()),
+        );
+        ui.painter().add(widgets::hairline_gradient(
+            line,
+            alpha(BORDER_HI, 150),
+        ));
     }
 
     fn rail(&mut self, ui: &mut Ui) {
+        let rail_rect = ui.max_rect();
+        // Ambient corner glows inside the rail.
+        let p = ui.painter().clone();
+        widgets::radial_glow(
+            &p,
+            Pos2::new(rail_rect.left() - 30.0, rail_rect.top() - 60.0),
+            200.0,
+            180.0,
+            LIME,
+            0.085,
+        );
+        widgets::radial_glow(
+            &p,
+            Pos2::new(rail_rect.right() + 20.0, rail_rect.bottom() + 30.0),
+            190.0,
+            150.0,
+            BLUE,
+            0.05,
+        );
+        // Right edge hairline.
+        let edge = Rect::from_min_max(
+            Pos2::new(rail_rect.right() - 1.0, rail_rect.top()),
+            Pos2::new(rail_rect.right(), rail_rect.bottom()),
+        );
+        p.rect_filled(edge, CornerRadius::ZERO, BORDER);
+
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.add_space(4.0);
-        ui.label(theme::kicker("Workspace"));
-        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 14.0), Sense::hover());
+            ui.painter()
+                .rect_filled(Rect::from_center_size(dot_rect.center(), Vec2::new(3.0, 10.0)), CornerRadius::same(2), alpha(LIME, 160));
+            ui.label(theme::kicker("Workspace"));
+        });
+        ui.add_space(3.0);
         for (view, label) in NAV {
             if widgets::nav_item(ui, label, self.view == view).clicked() {
-                self.view = view;
-                self.plan_scroll_ready = false;
+                self.go(view);
             }
         }
 
         // Bottom stack: pinned to the bottom, added bottom-up.
-        let bottom_h = 230.0_f32.min(ui.available_height());
+        let bottom_h = 248.0_f32.min(ui.available_height());
         let rect = Rect::from_min_size(
             Pos2::new(ui.max_rect().left(), ui.max_rect().bottom() - bottom_h),
             Vec2::new(ui.available_width(), bottom_h),
         );
         let mut bottom_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(Layout::bottom_up(Align::Min)));
         bottom_ui.spacing_mut().item_spacing.y = 8.0;
-        bottom_ui.label(theme::label("v4.0.0 · native rust", 10.5, DIM));
+        bottom_ui.horizontal(|ui| {
+            ui.label(theme::label("v4.0.0 · native rust", 10.5, DIM));
+        });
         bottom_ui.add_space(2.0);
         if let Some(sess) = self.st.session.clone() {
             let now = now_ms();
             let remaining = remaining_seconds(&sess, now);
             let live = live_seconds(&sess, now);
             let ongoing = sess.phase == "focus";
-            let title = if ongoing { "Focusing" } else { "On break" };
             let is_paused = sess.paused_at > 0;
+            let accent = if ongoing { LIME } else { VIOLET };
             let time = if ongoing {
                 if sess.mode == "stop" {
                     fmt_clock_secs(live)
@@ -570,29 +713,70 @@ impl App {
             } else {
                 fmt_clock_secs(remaining)
             };
-            let resp = Frame::new()
-                .fill(CARD)
-                .stroke(Stroke::new(1.0, if ongoing { alpha(LIME, 70) } else { alpha(VIOLET, 70) }))
-                .corner_radius(CornerRadius::same(12))
-                .inner_margin(Margin::same(12))
-                .show(&mut bottom_ui, |ui| {
-                    ui.set_width(ui.available_width());
+            let total = if ongoing {
+                (sess.min * 60).max(1) as f32
+            } else {
+                (sess.break_min * 60).max(1) as f32
+            };
+            let elapsed = if ongoing {
+                if sess.mode == "stop" {
+                    live as f32
+                } else {
+                    (total as i64 - remaining).max(0) as f32
+                }
+            } else {
+                (total as i64 - remaining).max(0) as f32
+            };
+            let frac = if ongoing && sess.mode == "stop" {
+                ((live % 3600) as f32) / 3600.0
+            } else {
+                (elapsed / total).clamp(0.0, 1.0)
+            };
+            let resp = widgets::panel(
+                &mut bottom_ui,
+                14,
+                Margin::same(12),
+                CARD,
+                |ui| {
                     ui.horizontal(|ui| {
-                        let accent = if ongoing { LIME } else { VIOLET };
-                        ui.label(theme::label(if is_paused { "Paused" } else { title }, 11.0, accent));
+                        if is_paused {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 3.2, alpha(accent, 140));
+                        } else {
+                            widgets::live_dot(ui, accent, true);
+                        }
+                        ui.label(theme::strong(
+                            if is_paused { "PAUSED" } else if ongoing { "FOCUSING" } else { "ON BREAK" },
+                            10.5,
+                            accent,
+                        ));
                         widgets::right(ui, |ui| {
-                            ui.label(theme::strong(&time, 13.0, TEXT));
+                            ui.label(theme::strong(&time, 14.0, TEXT));
                         });
                     });
+                    ui.add_space(2.0);
                     if !sess.label.is_empty() {
                         ui.label(theme::label(&sess.label, 11.5, MUTED));
                     } else {
-                        ui.label(theme::label(mode_label(&sess.mode), 11.5, MUTED));
+                        let round = if sess.mode == "pomo" {
+                            format!(" · {}/{}", sess.round, sess.rounds)
+                        } else {
+                            String::new()
+                        };
+                        ui.label(theme::label(&format!("{}{round}", mode_label(&sess.mode)), 11.5, MUTED));
                     }
-                })
-                .response;
-            if resp.interact(Sense::click()).clicked() {
-                self.view = View::Focus;
+                    ui.add_space(4.0);
+                    widgets::thin_bar(ui, frac, accent, 4.0);
+                },
+            )
+            .0;
+            let clicked = resp.interact(Sense::click());
+            if clicked.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if clicked.clicked() {
+                audio::tick(crate::audio::Tick::Tap);
+                self.go(View::Focus);
             }
         }
         // Profile card at the top of the bottom stack.
@@ -606,99 +790,51 @@ impl App {
         } else {
             self.st.profile.exam.clone()
         };
-        Frame::new()
-            .fill(CARD)
-            .stroke(Stroke::new(1.0, BORDER))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::same(10))
-            .show(&mut bottom_ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::new(32.0, 32.0), Sense::hover());
-                    let c = rect.center();
-                    ui.painter().circle_filled(c, 16.0, alpha(LIME, 34));
-                    let initial = name.chars().next().unwrap_or('L').to_uppercase().to_string();
-                    ui.painter().text(
-                        c,
-                        Align2::CENTER_CENTER,
-                        initial,
-                        egui::FontId::proportional(13.0),
-                        LIME,
-                    );
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.label(theme::strong(&name, 12.5, TEXT));
-                        ui.label(theme::label(&sub, 10.5, MUTED));
-                    });
+        widgets::panel(&mut bottom_ui, 14, Margin::same(10), CARD, |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 34.0), Sense::hover());
+                let c = rect.center();
+                ui.painter().add(widgets::blurred_rect(
+                    Rect::from_center_size(c, Vec2::splat(28.0)),
+                    15,
+                    alpha(LIME, 70),
+                    10.0,
+                ));
+                ui.painter().circle_filled(c, 16.0, mix(CARD_HI, LIME, 0.22));
+                ui.painter().circle_stroke(c, 16.0, Stroke::new(1.0, alpha(LIME, 120)));
+                let initial = name.chars().next().unwrap_or('L').to_uppercase().to_string();
+                ui.painter().text(
+                    c,
+                    Align2::CENTER_CENTER,
+                    initial,
+                    egui::FontId::new(14.0, bold_family()),
+                    LIME,
+                );
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.label(theme::strong(&name, 12.5, TEXT));
+                    ui.label(theme::label(&sub, 10.5, MUTED));
                 });
             });
+        });
     }
 
     fn onboarding(&mut self, ctx: &egui::Context) {
-        egui::Window::new("lockin-onboarding")
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(false)
-            .min_width(440.0)
-            .max_width(440.0)
-            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .frame(
-                Frame::new()
-                    .fill(CARD)
-                    .stroke(Stroke::new(1.0, BORDER_HI))
-                    .corner_radius(CornerRadius::same(20))
-                    .inner_margin(Margin::same(26))
-                    .shadow(egui::Shadow {
-                        offset: [0, 18],
-                        blur: 50,
-                        spread: 0,
-                        color: Color32::from_black_alpha(160),
-                    }),
-            )
-            .show(ctx, |ui| {
-                ui.set_width(388.0);
-                ui.label(theme::kicker("Welcome"));
-                ui.label(theme::strong("Set up Lockin", 24.0, TEXT));
-                ui.label(theme::label(
-                    "A quiet focus timer and a week you can paint.",
-                    13.0,
-                    MUTED,
-                ));
-                ui.add_space(8.0);
-                ui.label(theme::label("What should we call you?", 12.0, MUTED));
-                let _ = widgets::text_input(ui, &mut self.st.profile.name, "Your name");
-                ui.add_space(4.0);
-                ui.label(theme::label("Goal or exam (optional)", 12.0, MUTED));
-                let _ = widgets::text_input(ui, &mut self.st.profile.exam, "e.g. JEE Advanced");
-                ui.add_space(4.0);
-                ui.label(theme::label("Exam date (optional, YYYY-MM-DD)", 12.0, MUTED));
-                let _ = widgets::text_input(ui, &mut self.st.profile.exam_date, "2027-05-01");
-                ui.add_space(8.0);
-                ui.label(theme::label("Daily focus goal", 12.0, MUTED));
-                let mut goal = self.st.settings.goal_min;
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::Slider::new(&mut goal, 15..=720)
-                            .step_by(15.0)
-                            .show_value(false),
-                    );
-                    ui.label(theme::strong(&fmt_hm(goal), 14.0, LIME));
-                });
-                self.st.settings.goal_min = goal;
-                if !self.onboard_error.is_empty() {
-                    ui.add_space(4.0);
-                    ui.label(theme::label(&self.onboard_error, 12.0, RED));
-                }
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    if widgets::primary(ui, "Start using Lockin", true).clicked() {
-                        self.finish_onboarding(false);
-                    }
-                    if widgets::ghost(ui, "Skip for now").clicked() {
-                        self.finish_onboarding(true);
-                    }
-                });
-            });
+        if let Some(skip) = crate::walkthrough::show(
+            ctx,
+            &mut self.walkthrough,
+            &mut self.st,
+            &mut self.onboard_error,
+        ) {
+            self.finish_onboarding(skip);
+        }
+    }
+
+    /// Reopen the first-run walkthrough from Settings without touching data.
+    pub fn open_walkthrough(&mut self) {
+        self.walkthrough.reset(0);
+        self.onboard_error.clear();
+        self.onboard_open = true;
     }
 
     fn finish_onboarding(&mut self, skip: bool) {
@@ -740,6 +876,9 @@ impl App {
             }
         }
         self.save();
+        if !skip {
+            audio::session(Cue::Start);
+        }
         self.toast(if skip { "You can set your goal in Settings." } else { "Welcome to Lockin." });
     }
 
@@ -772,7 +911,7 @@ impl App {
                 crate::shell::ShellEvent::Focus => {
                     crate::shell::show_window(ctx);
                     self.quick_focus(now_ms());
-                    self.view = View::Focus;
+                    self.go(View::Focus);
                 }
                 crate::shell::ShellEvent::Quit => {
                     self.allow_quit = true;
@@ -828,7 +967,7 @@ impl App {
             return;
         }
         let mut changed = false;
-        let mut pending: Vec<(String, String)> = Vec::new();
+        let mut pending: Vec<(String, String, bool)> = Vec::new();
         for occ in occs {
             let start_ms = occ.start.and_local_timezone(chrono::Local).single().map(|d| d.timestamp_millis()).unwrap_or(0);
             let base = format!("{}|{}", occ.schedule_id, start_ms);
@@ -840,6 +979,7 @@ impl App {
                     pending.push((
                         occ.name.clone(),
                         "Your plan block starts now - listed sites are closed.".into(),
+                        true,
                     ));
                 }
             }
@@ -854,12 +994,15 @@ impl App {
                         pending.push((
                             format!("{} in {} min", occ.name, mins),
                             "Wrap up what you are doing and get to the starting line.".into(),
+                            false,
                         ));
                     }
                 }
             }
         }
-        for (title, body) in pending {
+        let voice = Chime::from_name(&self.st.settings.alarm_tone);
+        for (title, body, is_start) in pending {
+            audio::chime(voice, if is_start { 1.0 } else { 0.55 });
             crate::shell::notify(&title, &body);
         }
         if changed {
@@ -935,12 +1078,19 @@ impl eframe::App for App {
             return;
         }
         let now = now_ms();
+        // Sound gates follow the saved settings; headless runs stay silent.
+        audio::configure(
+            self.st.settings.tactile,
+            self.st.settings.sound,
+            self.demo || self.shot.is_some() || crate::shell::headless(),
+        );
         self.check_toast(ui.ctx());
 
         match self.st.advance_session(now) {
             Advance::None => {}
             Advance::BreakStart { record, .. } => {
                 self.save();
+                audio::session(Cue::Round);
                 self.toast(format!("Focus logged ({}). Break time.", fmt_hm(record.sec / 60)));
                 let mins = if self.st.ui.last_break_min > 0 { self.st.ui.last_break_min } else { 5 };
                 self.notify(
@@ -950,11 +1100,13 @@ impl eframe::App for App {
             }
             Advance::FocusStart { round } => {
                 self.save();
+                audio::session(Cue::Resume);
                 self.toast(format!("Round {round} — back to focus."));
                 self.notify("Break over", &format!("Round {round} - back to it."));
             }
             Advance::Ended { record } => {
                 self.save();
+                audio::session(Cue::End);
                 self.toast(format!("Session complete — {} logged.", fmt_hm(record.sec / 60)));
                 self.notify(
                     "Session complete",
@@ -983,21 +1135,48 @@ impl eframe::App for App {
         ui.ctx().request_repaint_after(wait);
 
         egui::Panel::top("titlebar")
-            .exact_size(46.0)
+            .exact_size(48.0)
             .show_separator_line(false)
-            .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(14, 0)))
+            .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(16, 0)))
             .show(ui, |ui| self.titlebar(ui));
 
         egui::Panel::left("rail")
-            .exact_size(208.0)
+            .exact_size(212.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(BG2).inner_margin(Margin::symmetric(12, 12)))
+            .frame(Frame::new().fill(BG2).inner_margin(Margin::symmetric(14, 14)))
             .show(ui, |ui| self.rail(ui));
 
         egui::CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(28, 18)))
             .show(ui, |ui| {
+                // Ambient aurora: lime top-left, cool blue bottom-right.
+                let rect = ui.max_rect();
+                let p = ui.painter().clone();
+                widgets::radial_glow(
+                    &p,
+                    Pos2::new(rect.left() - 60.0, rect.top() - 160.0),
+                    rect.width() * 0.72,
+                    rect.height() * 0.62,
+                    LIME,
+                    0.11,
+                );
+                widgets::radial_glow(
+                    &p,
+                    Pos2::new(rect.right() + 80.0, rect.bottom() + 40.0),
+                    rect.width() * 0.62,
+                    rect.height() * 0.55,
+                    BLUE,
+                    0.06,
+                );
+                // View transition: 220 ms fade + rise.
+                let elapsed = self.view_started.elapsed().as_secs_f32();
+                let t = widgets::ease_out((elapsed / 0.22).clamp(0.0, 1.0));
+                if t < 1.0 && !reduced_motion() {
+                    ui.ctx().request_repaint_after(Duration::from_millis(16));
+                }
+                ui.multiply_opacity(0.15 + 0.85 * t);
+                ui.add_space((1.0 - t) * 10.0);
                 self.dispatch(ui);
             });
 

@@ -24,7 +24,7 @@ notify-rust = { version = "4.19", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
-windows-sys = { version = "0.101", features = ["Win32_Networking_WinInet"] }
+windows-sys = { version = "0.101", features = ["Win32_Networking_WinInet", "Win32_Media_Audio", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 embed-resource = "3"

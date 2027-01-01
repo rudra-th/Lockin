@@ -6,9 +6,11 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, TryRecvError};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -104,6 +106,35 @@ pub fn auth_error_message(err: &str) -> String {
     }
 }
 
+/// Controls a running browser sign-in: cancel it, or reopen the tab if lost.
+#[derive(Clone, Default)]
+pub struct SignInControl {
+    cancel: Arc<AtomicBool>,
+    url: Arc<Mutex<Option<String>>>,
+}
+
+impl SignInControl {
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn url(&self) -> Option<String> {
+        self.url.lock().ok().and_then(|g| g.clone())
+    }
+
+    /// Open the loopback sign-in page again if the browser tab got lost.
+    pub fn reopen_browser(&self) -> Result<(), String> {
+        let url = self
+            .url()
+            .ok_or_else(|| "The sign-in page is still starting. Try again in a moment.".to_string())?;
+        open_in_browser(&url)
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+}
+
 const FIREBASE_CONFIG: &str = r#"{
   apiKey: 'AIzaSyCpgy7nEoqaHNgQeDsJXggzNeMDuMP91pY',
   authDomain: 'lockin-29758.firebaseapp.com',
@@ -124,40 +155,88 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial
 h1{font-size:26px;margin:0 0 10px}p{color:#9aa3ae;line-height:1.55;margin:0 0 22px;font-size:14.5px}
 .spin{width:30px;height:30px;border-radius:50%;border:3px solid rgba(198,242,78,.18);border-top-color:var(--lime);animation:spin .8s linear infinite;margin:6px 0 18px}
 @keyframes spin{to{transform:rotate(360deg)}}
-button{appearance:none;border:0;cursor:pointer;border-radius:12px;padding:12px 18px;font:inherit;font-weight:600;background:var(--lime);color:#0b0d11}
+button{appearance:none;border:0;cursor:pointer;border-radius:12px;padding:12px 18px;font:inherit;font-weight:600;background:var(--lime);color:#0b0d11;transition:transform .12s ease,filter .12s ease}
+button:hover:not(:disabled){filter:brightness(1.06)}button:active:not(:disabled){transform:scale(.98)}
+button:disabled{cursor:default;opacity:.55}
+button.link{background:none;color:#9aa3ae;padding:10px 0 0;font-weight:500;font-size:13px;text-align:left}
+button.link:hover{color:var(--lime)}
 .err{background:rgba(255,93,108,.12);border:1px solid rgba(255,93,108,.3);color:#ffb3bb;padding:12px 14px;border-radius:12px;font-size:13.5px;line-height:1.45;margin-bottom:18px}
-.ok{color:var(--lime);font-weight:600}
 </style></head><body><div class="card">
 <p class="eyebrow">Lockin account</p><h1 id="title">Sign in to Lockin</h1>
-<p id="lead">Choose your Google account in the secure popup. The result comes straight back to this tab.</p>
+<p id="lead">Choose your Google account. You will come straight back here.</p>
 <div id="err" class="err" hidden></div><div id="spin" class="spin" hidden></div>
-<button id="go" type="button" autofocus>Continue with Google</button>
-</div><script type="module">
+<button id="go" type="button" disabled>Loading Google sign-in…</button>
+<button id="reload" type="button" class="link" hidden>Reload page</button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  $('reload').addEventListener('click', function () { location.reload(); });
+  window.__lockin = {
+    ready: false,
+    fail: function (message) {
+      $('title').style.color = '';
+      $('title').textContent = 'Could not sign you in';
+      $('lead').hidden = true; $('spin').hidden = true;
+      $('err').hidden = false; $('err').textContent = message;
+      $('go').hidden = false; $('go').disabled = true; $('go').textContent = 'Continue with Google';
+      $('reload').hidden = false;
+    }
+  };
+  window.addEventListener('error', function () {
+    if (!window.__lockin.ready) window.__lockin.fail('Google sign-in could not load. Check your connection and reload this page.');
+  }, true);
+  window.addEventListener('unhandledrejection', function () {
+    if (!window.__lockin.ready) window.__lockin.fail('Google sign-in could not load. Check your connection and reload this page.');
+  });
+  setTimeout(function () {
+    if (!window.__lockin.ready) window.__lockin.fail('Google sign-in is taking too long to load. Check your connection and reload this page.');
+  }, 15000);
+})();
+</script>
+<script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 const CONFIG = __CONFIG__;
 const $ = (id) => document.getElementById(id);
-const title = $('title'), lead = $('lead'), err = $('err'), spin = $('spin'), go = $('go');
-let auth, provider, busy = false;
-function explain(e) {
-  const code = String(e && e.code || '');
-  if (code === 'auth/popup-blocked' || code === 'auth/popup-blocked-by-browser') return 'Your browser blocked the sign-in popup. Allow popups for this page, then try again.';
-  if (code === 'auth/web-storage-unsupported') return 'Your browser is blocking the site storage Google sign-in needs.';
-  if (code === 'auth/network-request-failed') return 'The network dropped. Check your connection and try again.';
-  if (code === 'auth/operation-not-allowed') return 'Google sign-in is not enabled for this Firebase project.';
-  if (code === 'auth/unauthorized-domain') return 'This address is not allowed in the Firebase project.';
-  return (e && e.message) || 'Sign-in could not finish.';
+const title = $('title'), lead = $('lead'), err = $('err'), spin = $('spin'), go = $('go'), reload = $('reload');
+let auth, provider, busy = false, ready = false;
+function idle(text) {
+  busy = false; spin.hidden = true; title.style.color = '';
+  title.textContent = 'Sign in to Lockin';
+  lead.hidden = false;
+  lead.textContent = text || 'Choose your Google account. You will come straight back here.';
+  err.hidden = true; reload.hidden = true;
+  go.hidden = false; go.disabled = !ready; go.textContent = 'Continue with Google';
+}
+function waiting(text) {
+  busy = true; err.hidden = true; reload.hidden = true;
+  go.hidden = true; go.disabled = true; spin.hidden = false;
+  title.style.color = ''; title.textContent = text || 'Waiting for Google…'; lead.hidden = true;
 }
 function showError(message) {
   busy = false; spin.hidden = true; title.style.color = '';
   title.textContent = 'Could not sign you in'; lead.hidden = true;
-  err.hidden = false; err.textContent = message; go.hidden = false; go.disabled = false; go.textContent = 'Try again';
+  err.hidden = false; err.textContent = message;
+  go.hidden = false; go.disabled = !ready; go.textContent = 'Try again';
+  reload.hidden = ready;
+}
+function explain(e) {
+  const code = String(e && e.code || '');
+  if (code === 'auth/popup-blocked' || code === 'auth/popup-blocked-by-browser') return 'Your browser blocked the sign-in window.';
+  if (code === 'auth/web-storage-unsupported') return 'Your browser is blocking the storage Google sign-in needs. Allow site data for this page and try again.';
+  if (code === 'auth/network-request-failed') return 'The network dropped. Check your connection and try again.';
+  if (code === 'auth/operation-not-allowed') return 'Google sign-in is not enabled for this Firebase project.';
+  if (code === 'auth/unauthorized-domain') return 'This address is not allowed in the Firebase project.';
+  if (code === 'auth/operation-not-supported-in-this-environment') return 'This browser cannot complete Google sign-in.';
+  return (e && e.message) || 'Sign-in could not finish.';
 }
 function expiresAt(token) {
   try { const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); const payload = JSON.parse(atob(part)); if (payload.exp) return payload.exp * 1000; } catch (_) {}
   return Date.now() + 3000 * 1000;
 }
 async function handoff(user) {
+  waiting('Finishing sign-in…');
   try {
     const idToken = await user.getIdToken(true);
     const res = await fetch('/done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
@@ -165,35 +244,61 @@ async function handoff(user) {
       user: { uid: user.uid, email: user.email || '', displayName: user.displayName || '', photoURL: user.photoURL || '' }
     })});
     if (!res.ok) throw new Error('Local handoff failed');
-    busy = false; spin.hidden = true; go.hidden = true; err.hidden = true;
+    busy = false; spin.hidden = true; go.hidden = true; go.disabled = true; reload.hidden = true; err.hidden = true;
     title.style.color = 'var(--lime)'; title.textContent = 'You are signed in';
     lead.hidden = false; lead.textContent = 'You can close this tab and return to Lockin.';
-  } catch (e) { showError(e && e.message ? e.message : 'Could not hand the account back to Lockin.'); }
+  } catch (e) {
+    showError('Lockin could not finish sign-in. Start it again from Settings and try once more.');
+  }
 }
-go.addEventListener('click', async () => {
-  if (busy || !auth) return;
-  busy = true; err.hidden = true; go.disabled = true; go.hidden = true; spin.hidden = false;
-  title.textContent = 'Waiting for Google…'; lead.hidden = true;
+async function startSignIn() {
+  if (busy) return;
+  if (!auth || !provider) {
+    showError(ready ? 'Google sign-in is unavailable in this browser.' : 'Google sign-in is still loading. Give it a moment and try again.');
+    return;
+  }
+  // Same-tab redirect: no popup to block and no opener channel to lose.
+  waiting('Opening Google…');
   try {
-    const result = await signInWithPopup(auth, provider);
-    if (!result || !result.user) throw new Error('Google returned without an account.');
-    await handoff(result.user);
+    await signInWithRedirect(auth, provider);
+  } catch (e) {
+    showError(explain(e));
+    return;
+  }
+  // Navigation normally replaces this page; if it did not start, let the user retry.
+  showError('Could not open Google sign-in. Try again.');
+}
+go.addEventListener('click', startSignIn);
+(async function boot() {
+  try {
+    const app = initializeApp(CONFIG);
+    auth = getAuth(app);
+    provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+  } catch (e) {
+    ready = true; window.__lockin.ready = true;
+    showError(explain(e));
+    return;
+  }
+  ready = true; window.__lockin.ready = true;
+  const returning = location.search.length > 1 || location.hash.length > 1;
+  if (returning) waiting('Finishing sign-in…'); else busy = true;
+  let result = null;
+  try {
+    result = await getRedirectResult(auth);
   } catch (e) {
     const code = String(e && e.code || '');
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/user-cancelled') {
-      busy = false; spin.hidden = true; title.textContent = 'Sign in to Lockin'; lead.hidden = false;
-      err.hidden = false; err.textContent = 'The Google window closed before you finished. Try again below.';
-      go.hidden = false; go.disabled = false; go.textContent = 'Continue with Google'; return;
+    if (code === 'auth/redirect-cancelled-by-user' || code === 'auth/popup-closed-by-user' || code === 'auth/user-cancelled') {
+      idle('Sign-in was cancelled before it finished. Try again below.');
+    } else {
+      showError(explain(e));
     }
-    const message = explain(e);
-    try { await fetch('/done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ok: false, error: message }) }); } catch (_) {}
-    showError(message);
+    return;
   }
-});
-try {
-  const app = initializeApp(CONFIG); auth = getAuth(app); provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' }); go.focus();
-} catch (e) { showError(explain(e)); }
+  if (result && result.user) { await handoff(result.user); return; }
+  idle();
+  go.focus();
+})();
 </script></body></html>
 "##;
 
@@ -206,120 +311,179 @@ fn send_http(stream: &mut std::net::TcpStream, status: &str, content_type: &str,
     let _ = stream.write_all(body.as_bytes());
 }
 
-fn open_in_browser(url: &str) {
+fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let op: Vec<u16> = "open\0".encode_utf16().collect();
+        let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+        let res = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if res as isize > 32 {
+            return Ok(());
+        }
         use std::os::windows::process::CommandExt;
         let mut cmd = Command::new("cmd");
         cmd.args(["/C", "start", "", url]);
         cmd.creation_flags(0x0800_0000);
-        let _ = cmd.spawn();
+        cmd.spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open your browser ({e}). Open {url} manually."))
     }
     #[cfg(not(windows))]
     {
-        let _ = Command::new("xdg-open").arg(url).spawn();
+        Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open your browser ({e}). Open {url} manually."))
     }
 }
 
-fn oauth_flow() -> Result<Session, String> {
-    let listener = TcpListener::bind(("localhost", 0)).map_err(|e| format!("loopback bind failed: {e}"))?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let page = SIGN_IN_PAGE.replace("__CONFIG__", FIREBASE_CONFIG);
-    open_in_browser(&format!("http://localhost:{port}/"));
-    let deadline = Instant::now() + Duration::from_secs(240);
-    while Instant::now() < deadline {
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                let _ = stream.set_nonblocking(false);
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-                let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 4096];
-                let mut header_end = None;
-                let mut content_len = 0usize;
-                loop {
-                    match stream.read(&mut chunk) {
-                        Ok(0) => break,
-                        Ok(n) => {
-                            buf.extend_from_slice(&chunk[..n]);
-                            if header_end.is_none() {
-                                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                                    header_end = Some(pos + 4);
-                                    let head = String::from_utf8_lossy(&buf[..pos]).to_ascii_lowercase();
-                                    for line in head.lines() {
-                                        if let Some(v) = line.strip_prefix("content-length:") {
-                                            content_len = v.trim().parse().unwrap_or(0);
-                                        }
-                                    }
-                                }
-                            }
-                            if let Some(end) = header_end {
-                                if buf.len() >= end + content_len {
-                                    break;
-                                }
-                            }
-                            if buf.len() > 256 * 1024 {
-                                break;
+enum SignInEvent {
+    Success(Session),
+}
+
+fn handle_connection(mut stream: TcpStream, page: Arc<String>, tx: mpsc::Sender<SignInEvent>) {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut header_end = None;
+    let mut content_len = 0usize;
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if header_end.is_none() {
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = Some(pos + 4);
+                        let head = String::from_utf8_lossy(&buf[..pos]).to_ascii_lowercase();
+                        for line in head.lines() {
+                            if let Some(v) = line.strip_prefix("content-length:") {
+                                content_len = v.trim().parse().unwrap_or(0);
                             }
                         }
-                        Err(_) => break,
                     }
                 }
-                let (head, body) = match header_end {
-                    Some(end) if buf.len() >= end => (
-                        String::from_utf8_lossy(&buf[..end]).to_string(),
-                        buf[end..].to_vec(),
-                    ),
-                    _ => (String::from_utf8_lossy(&buf).to_string(), Vec::new()),
-                };
-                let first = head.lines().next().unwrap_or("").to_string();
-                let mut parts = first.split_whitespace();
-                let method = parts.next().unwrap_or("");
-                let path = parts.next().unwrap_or("/");
-                if method == "POST" && path.starts_with("/done") {
-                    let parsed: Value = serde_json::from_slice(&body)
-                        .map_err(|e| format!("bad sign-in payload: {e}"))?;
-                    if parsed.get("ok").and_then(Value::as_bool) == Some(true) {
-                        send_http(&mut stream, "200 OK", "application/json", r#"{"ok":true}"#);
-                        let id_token = parsed.get("idToken").and_then(Value::as_str).unwrap_or("").to_string();
-                        let refresh_token = parsed.get("refreshToken").and_then(Value::as_str).unwrap_or("").to_string();
-                        let expires_at = parsed.get("expiresAt").and_then(Value::as_i64).unwrap_or(0);
-                        let u = parsed.get("user").cloned().unwrap_or(Value::Null);
-                        let user = User {
-                            uid: u.get("uid").and_then(Value::as_str).unwrap_or("").to_string(),
-                            email: u.get("email").and_then(Value::as_str).unwrap_or("").to_string(),
-                            display_name: u.get("displayName").and_then(Value::as_str).unwrap_or("").to_string(),
-                            photo_url: u.get("photoURL").and_then(Value::as_str).unwrap_or("").to_string(),
-                        };
-                        if user.uid.is_empty() {
-                            return Err("Google returned no account id.".into());
-                        }
-                        let now = now_ms();
-                        let expires_at = if expires_at > 0 { expires_at } else { now + 3_000_000 };
-                        return Ok(Session { id_token, refresh_token, expires_at, user });
+                if let Some(end) = header_end {
+                    if buf.len() >= end + content_len {
+                        break;
                     }
-                    let message = parsed
-                        .get("error")
-                        .and_then(Value::as_str)
-                        .unwrap_or("Sign-in was cancelled")
-                        .to_string();
-                    send_http(&mut stream, "200 OK", "application/json", r#"{"ok":false}"#);
-                    return Err(message);
                 }
-                if path.starts_with("/favicon") {
-                    send_http(&mut stream, "204 No Content", "text/plain", "");
-                } else {
-                    send_http(&mut stream, "200 OK", "text/html; charset=utf-8", &page);
+                if buf.len() > 256 * 1024 {
+                    break;
                 }
             }
+            Err(_) => break,
+        }
+    }
+    // Idle preconnect or aborted socket: nothing to answer.
+    let Some(end) = header_end else { return };
+    if end > buf.len() {
+        return;
+    }
+    let head = String::from_utf8_lossy(&buf[..end]).to_string();
+    let body = &buf[end..buf.len().min(end + content_len)];
+    let first = head.lines().next().unwrap_or("");
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("/");
+    if method == "POST" && path.starts_with("/done") {
+        let parsed: Value = match serde_json::from_slice(body) {
+            Ok(v) => v,
+            Err(_) => {
+                send_http(&mut stream, "400 Bad Request", "application/json", r#"{"ok":false,"error":"bad payload"}"#);
+                return;
+            }
+        };
+        if parsed.get("ok").and_then(Value::as_bool) != Some(true) {
+            // The page reports errors inline and keeps listening, so a failed
+            // attempt never tears down the loopback flow.
+            send_http(&mut stream, "200 OK", "application/json", r#"{"ok":false}"#);
+            return;
+        }
+        let id_token = parsed.get("idToken").and_then(Value::as_str).unwrap_or("").to_string();
+        let refresh_token = parsed.get("refreshToken").and_then(Value::as_str).unwrap_or("").to_string();
+        let expires_at = parsed.get("expiresAt").and_then(Value::as_i64).unwrap_or(0);
+        let u = parsed.get("user").cloned().unwrap_or(Value::Null);
+        let user = User {
+            uid: u.get("uid").and_then(Value::as_str).unwrap_or("").to_string(),
+            email: u.get("email").and_then(Value::as_str).unwrap_or("").to_string(),
+            display_name: u.get("displayName").and_then(Value::as_str).unwrap_or("").to_string(),
+            photo_url: u.get("photoURL").and_then(Value::as_str).unwrap_or("").to_string(),
+        };
+        if user.uid.is_empty() || id_token.is_empty() {
+            send_http(&mut stream, "400 Bad Request", "application/json", r#"{"ok":false,"error":"missing account"}"#);
+            return;
+        }
+        let now = now_ms();
+        let expires_at = if expires_at > 0 { expires_at } else { now + 3_000_000 };
+        send_http(&mut stream, "200 OK", "application/json", r#"{"ok":true}"#);
+        let _ = tx.send(SignInEvent::Success(Session { id_token, refresh_token, expires_at, user }));
+        return;
+    }
+    if method == "GET" || method == "HEAD" {
+        if path.starts_with("/favicon") || path.starts_with("/apple-touch-icon") {
+            send_http(&mut stream, "204 No Content", "text/plain", "");
+        } else {
+            send_http(&mut stream, "200 OK", "text/html; charset=utf-8", &page);
+        }
+        return;
+    }
+    send_http(&mut stream, "405 Method Not Allowed", "text/plain", "Method not allowed");
+}
+
+fn oauth_flow(ctrl: &SignInControl) -> Result<Session, String> {
+    // Bind IPv4 loopback explicitly and keep the browser URL on `localhost`:
+    // browsers resolve localhost to 127.0.0.1 even when ::1 is preferred, and
+    // Firebase authorizes the `localhost` domain.
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("loopback bind failed: {e}"))?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let url = format!("http://localhost:{port}/");
+    if let Ok(mut slot) = ctrl.url.lock() {
+        *slot = Some(url.clone());
+    }
+    open_in_browser(&url)?;
+    let page = Arc::new(SIGN_IN_PAGE.replace("__CONFIG__", FIREBASE_CONFIG));
+    let (tx, rx) = mpsc::channel();
+    let deadline = Instant::now() + Duration::from_secs(300);
+    loop {
+        if ctrl.cancelled() {
+            return Err("Sign-in was cancelled.".into());
+        }
+        if Instant::now() >= deadline {
+            return Err("The sign-in page expired. Start it again from Settings.".into());
+        }
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let page = page.clone();
+                let tx = tx.clone();
+                std::thread::spawn(move || handle_connection(stream, page, tx));
+            }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(25));
+                std::thread::sleep(Duration::from_millis(15));
             }
             Err(e) => return Err(format!("loopback accept failed: {e}")),
         }
+        match rx.try_recv() {
+            Ok(SignInEvent::Success(session)) => return Ok(session),
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => return Err("Sign-in could not finish.".into()),
+        }
     }
-    Err("Sign-in timed out - start it again from Settings.".to_string())
 }
 
 pub fn now_ms() -> i64 {
@@ -330,8 +494,8 @@ pub fn now_ms() -> i64 {
 }
 
 /// Blocking Google sign-in via the system browser. Saves the session locally.
-pub fn sign_in() -> Result<User, String> {
-    match oauth_flow() {
+pub fn sign_in_with(ctrl: &SignInControl) -> Result<User, String> {
+    match oauth_flow(ctrl) {
         Ok(session) => {
             let user = session.user.clone();
             save_session(&Some(session.clone()));
@@ -342,6 +506,11 @@ pub fn sign_in() -> Result<User, String> {
         }
         Err(e) => Err(auth_error_message(&e)),
     }
+}
+
+#[allow(dead_code)]
+pub fn sign_in() -> Result<User, String> {
+    sign_in_with(&SignInControl::default())
 }
 
 fn refresh_session() -> Result<String, String> {
@@ -477,4 +646,88 @@ pub fn cloud_http(method: &str, url: &str, token: Option<&str>, body: Option<&st
 #[allow(dead_code)]
 pub fn debug_value() -> Value {
     json!({ "uid": account().map(|u| u.uid).unwrap_or_default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn serve_once(page: &str) -> (u16, mpsc::Receiver<SignInEvent>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let page = Arc::new(page.to_string());
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            if let Ok((stream, _)) = listener.accept() {
+                handle_connection(stream, page, tx);
+            }
+        });
+        (port, rx)
+    }
+
+    fn request(port: u16, raw: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(raw.as_bytes()).unwrap();
+        let mut out = String::new();
+        stream.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn sign_in_page_has_redirect_fallback_and_no_silent_click() {
+        assert!(SIGN_IN_PAGE.contains("signInWithRedirect"));
+        assert!(SIGN_IN_PAGE.contains("getRedirectResult"));
+        assert!(SIGN_IN_PAGE.contains("Google sign-in could not load"));
+        assert!(!SIGN_IN_PAGE.contains("if (busy || !auth) return;"));
+    }
+
+    #[test]
+    fn sign_in_page_is_served_on_any_path() {
+        let (port, _rx) = serve_once("<!doctype html><title>Sign in</title>");
+        let out = request(
+            port,
+            "GET /?state=abc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        );
+        assert!(out.starts_with("HTTP/1.1 200 OK"));
+        assert!(out.contains("<title>Sign in</title>"));
+        let (port, _rx) = serve_once("ok");
+        let out = request(
+            port,
+            "GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        );
+        assert!(out.starts_with("HTTP/1.1 204"));
+    }
+
+    #[test]
+    fn done_post_returns_session_and_ignores_page_errors() {
+        let (port, rx) = serve_once("ok");
+        let body = r#"{"ok":false,"error":"popup blocked"}"#;
+        let raw = format!(
+            "POST /done HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let out = request(port, &raw);
+        assert!(out.starts_with("HTTP/1.1 200 OK"));
+        assert!(out.contains(r#"{"ok":false}"#));
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err());
+
+        let body = r#"{"ok":true,"idToken":"id-token","refreshToken":"refresh","expiresAt":123456789,"user":{"uid":"u1","email":"a@b.c","displayName":"Asus","photoURL":""}}"#;
+        let (port, rx) = serve_once("ok");
+        let raw = format!(
+            "POST /done HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let out = request(port, &raw);
+        assert!(out.starts_with("HTTP/1.1 200 OK"));
+        match rx.recv_timeout(Duration::from_secs(2)).unwrap() {
+            SignInEvent::Success(session) => {
+                assert_eq!(session.id_token, "id-token");
+                assert_eq!(session.refresh_token, "refresh");
+                assert_eq!(session.user.uid, "u1");
+                assert_eq!(session.user.display_name, "Asus");
+            }
+        }
+    }
 }

@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Margin, Pos2, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Margin, Pos2, Sense, Ui, Vec2};
 use lockin_core::*;
 
 use crate::app::{mode_label, App, View};
@@ -16,32 +16,12 @@ fn stepper_row(ui: &mut Ui, label_txt: &str, value: i64, unit: &str, minus: bool
     ui.horizontal(|ui| {
         ui.label(label(label_txt, 12.0, MUTED));
         widgets::right(ui, |ui| {
-            if ui
-                .add(
-                    egui::Button::new(egui::RichText::new("−").size(15.0).color(TEXT))
-                        .fill(CARD_HI)
-                        .stroke(Stroke::new(1.0, BORDER))
-                        .corner_radius(8)
-                        .min_size(Vec2::splat(28.0)),
-                )
-                .clicked()
-                && minus
-            {
+            if widgets::step_button(ui, "−", minus).clicked() && minus {
                 m = true;
             }
             ui.label(strong(&format!("{value}"), 17.0, LIME));
             ui.label(label(unit, 11.5, MUTED));
-            if ui
-                .add(
-                    egui::Button::new(egui::RichText::new("+").size(15.0).color(TEXT))
-                        .fill(CARD_HI)
-                        .stroke(Stroke::new(1.0, BORDER))
-                        .corner_radius(8)
-                        .min_size(Vec2::splat(28.0)),
-                )
-                .clicked()
-                && plus
-            {
+            if widgets::step_button(ui, "+", plus).clicked() && plus {
                 p = true;
             }
         });
@@ -129,18 +109,14 @@ impl App {
                                 }
                             }
                             "stop" => {
-                                widgets::card_frame()
-                                    .fill(CARD_HI)
-                                    .inner_margin(Margin::same(14))
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.label(strong("No timer.", 14.0, TEXT));
-                                        ui.label(label(
-                                            "The stopwatch counts up and keeps blocking up until you end it. Great for open-ended deep work.",
-                                            12.5,
-                                            MUTED,
-                                        ));
-                                    });
+                                widgets::panel(ui, R_MD, Margin::same(14), CARD_HI, |ui| {
+                                    ui.label(strong("No timer.", 14.0, TEXT));
+                                    ui.label(label(
+                                        "The stopwatch counts up and keeps blocking up until you end it. Great for open-ended deep work.",
+                                        12.5,
+                                        MUTED,
+                                    ));
+                                });
                             }
                             _ => {
                                 ui.label(kicker("Length"));
@@ -182,13 +158,13 @@ impl App {
                                         }
                                     });
                                     ui.add_space(8.0);
-                                    let mut slider = self.st.ui.last_min;
-                                    if ui
-                                        .add(egui::Slider::new(&mut slider, 5..=240).step_by(5.0).show_value(false))
-                                        .changed()
-                                    {
-                                        self.st.ui.last_min = slider;
-                                        self.save();
+                                    let mut slider = self.st.ui.last_min as f32;
+                                    if widgets::slider(ui, &mut slider, 5.0, 240.0, 5.0).changed() {
+                                        let v = slider.round() as i64;
+                                        if v != self.st.ui.last_min {
+                                            self.st.ui.last_min = v;
+                                            self.save();
+                                        }
                                     }
                                 });
                             }
@@ -214,7 +190,7 @@ impl App {
                                     .add(egui::Button::new(egui::RichText::new("Add one on Today").size(12.0).color(LIME)).frame(false))
                                     .clicked()
                                 {
-                                    self.view = View::Today;
+                                    self.go(View::Today);
                                 }
                             });
                         } else {
@@ -254,25 +230,40 @@ impl App {
                         } else {
                             self.hold_start = None;
                         }
+                        let hov = widgets::anim_to(ui, resp.id.with("h"), if resp.hovered() { 1.0 } else { 0.0 }, 0.14);
+                        let press = widgets::anim_to(ui, resp.id.with("p"), if down { 1.0 } else { 0.0 }, 0.09);
+                        let breath = widgets::pulse(ui, 0.35);
+                        let r = egui::Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.022 * press));
                         let p = ui.painter_at(rect);
-                        p.rect(
-                            rect,
-                            CornerRadius::same(14),
-                            if down { alpha(LIME, 55) } else { LIME },
-                            Stroke::NONE,
-                            egui::StrokeKind::Inside,
+                        // Soft lime halo under the pill, blooming on hover and hold.
+                        widgets::radial_glow(
+                            &p,
+                            r.center(),
+                            r.width() * 0.55,
+                            r.height() * 1.15,
+                            LIME,
+                            0.13 + 0.12 * hov + 0.20 * progress + 0.04 * breath,
                         );
+                        p.add(widgets::blurred_rect(
+                            r.expand(1.0).translate(Vec2::new(0.0, 4.0)),
+                            14,
+                            alpha(LIME, (72.0 + 50.0 * hov + 60.0 * progress) as u8),
+                            18.0,
+                        ));
                         if progress > 0.0 {
-                            let mut fill = rect;
-                            fill.set_width(rect.width() * progress);
-                            p.rect_filled(fill, CornerRadius::same(14), alpha(LIME, 130));
+                            p.rect_filled(r, CornerRadius::same(14), alpha(LIME, 60));
+                            let mut fill = r;
+                            fill.set_width(r.width() * progress);
+                            p.rect_filled(fill, CornerRadius::same(14), alpha(LIME, 150));
+                        } else {
+                            p.rect_filled(r, CornerRadius::same(14), mix(LIME, LIME2, hov));
                         }
-                        let text_col = if down { TEXT } else { BG };
+                        let text_col = if down { LIME2 } else { INK };
                         p.text(
-                            rect.center(),
+                            r.center(),
                             Align2::CENTER_CENTER,
                             if progress > 0.02 { "Keep holding…" } else { "Hold to start" },
-                            FontId::proportional(14.5),
+                            widgets::font_id(14.5, true),
                             text_col,
                         );
                         if resp.hovered() {
@@ -307,6 +298,7 @@ impl App {
                                 self.st.ui.last_mode = mode;
                                 self.hold_start = None;
                                 self.save();
+                                crate::audio::session(crate::audio::Session::Start);
                                 self.toast("Focus started. The guard is up.");
                             }
                         }
@@ -345,7 +337,7 @@ impl App {
                         }
                         ui.add_space(4.0);
                         ui.label(label(
-                            "This native build keeps your record on this machine; guard and sync hooks arrive with the full release.",
+                            "Your record stays on this machine. The guard, tray and shortcuts are all live in this build.",
                             11.5,
                             DIM,
                         ));
@@ -456,16 +448,34 @@ impl App {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width().min(620.0));
                     ui.vertical_centered(|ui| {
-                        let (area, _) = ui.allocate_exact_size(Vec2::splat(290.0), Sense::hover());
+                        let (area, area_resp) = ui.allocate_exact_size(Vec2::splat(290.0), Sense::hover());
                         let painter = ui.painter_at(area);
                         let c = area.center();
-                        widgets::ring(&painter, c, 122.0, 14.0, frac, accent);
-                        painter.circle_filled(c, 88.0, Color32::from_rgb(13, 16, 22));
+                        let breath = widgets::pulse(ui, 0.18);
+                        let shown = widgets::anim_to(ui, area_resp.id.with("frac"), frac, 0.6);
+                        let halo = if paused { 0.25 } else { 0.55 + 0.35 * breath };
+                        widgets::radial_glow(
+                            &painter,
+                            c,
+                            165.0 + 8.0 * breath,
+                            165.0 + 8.0 * breath,
+                            accent,
+                            0.10 + 0.05 * breath + if phase_break { 0.0 } else { 0.06 },
+                        );
+                        widgets::ring_glow(&painter, c, 122.0, 14.0, shown, accent, halo);
+                        // Inner disc with a soft top sheen.
+                        painter.circle_filled(c, 86.0, Color32::from_rgb(12, 14, 19));
+                        painter.add(widgets::blurred_rect(
+                            area,
+                            128,
+                            alpha(accent, (0.06 * (0.6 + 0.4 * breath) * 255.0) as u8),
+                            60.0,
+                        ));
                         painter.text(
                             Pos2::new(c.x, c.y - 16.0),
                             Align2::CENTER_CENTER,
                             &headline,
-                            FontId::proportional(if sess.mode == "stop" || phase_break || paused { 44.0 } else { 50.0 }),
+                            widgets::font_id(if sess.mode == "stop" || phase_break || paused { 44.0 } else { 50.0 }, true),
                             TEXT,
                         );
                         let sub_txt = if phase_break {

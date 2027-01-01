@@ -1,6 +1,6 @@
 //! Today: the focus ring, what's on the plan, tasks and momentum.
 
-use eframe::egui::{self, Color32, CornerRadius, Pos2, Sense, Stroke, Ui, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Sense, Ui, Vec2};
 use chrono::{Datelike, Timelike};
 use lockin_core::*;
 
@@ -59,6 +59,8 @@ impl App {
             let left_w = ((avail - gap) * 0.52).max(360.0);
             let right_w = (avail - gap - left_w).max(280.0);
 
+            let mut hero_focus = false;
+            let mut hero_plan = false;
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 // ----- Hero: focus ring
@@ -75,6 +77,7 @@ impl App {
                             ui.label(kicker("Focus today"));
                             if session.is_some() {
                                 widgets::right(ui, |ui| {
+                                    widgets::live_dot(ui, LIME, true);
                                     pill(ui, "SESSION LIVE", LIME);
                                 });
                             }
@@ -82,16 +85,34 @@ impl App {
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 22.0;
-                            let (area, _) = ui.allocate_exact_size(Vec2::splat(168.0), Sense::hover());
+                            let (area, area_resp) = ui.allocate_exact_size(Vec2::splat(168.0), Sense::hover());
                             let painter = ui.painter_at(area);
                             let center = area.center();
-                            widgets::ring(&painter, center, 68.0, 12.0, frac, LIME);
+                            let shown = widgets::anim_to(ui, area_resp.id.with("fill"), frac, 0.7);
+                            let breath = widgets::pulse(ui, 0.22);
+                            widgets::radial_glow(
+                                &painter,
+                                center,
+                                96.0,
+                                96.0,
+                                LIME,
+                                0.10 + 0.05 * breath + 0.10 * shown,
+                            );
+                            widgets::ring_glow(
+                                &painter,
+                                center,
+                                68.0,
+                                12.0,
+                                shown,
+                                LIME,
+                                0.55 + 0.35 * breath,
+                            );
                             let pct = (frac * 100.0).round() as i64;
                             painter.text(
                                 Pos2::new(center.x, center.y - 8.0),
                                 egui::Align2::CENTER_CENTER,
                                 format!("{pct}%"),
-                                egui::FontId::proportional(30.0),
+                                widgets::font_id(32.0, true),
                                 TEXT,
                             );
                             painter.text(
@@ -113,10 +134,10 @@ impl App {
                                 ui.add_space(10.0);
                                 ui.horizontal(|ui| {
                                     if widgets::primary(ui, "Start focus", true).clicked() {
-                                        self.view = View::Focus;
+                                        hero_focus = true;
                                     }
                                     if widgets::ghost(ui, "Open plan").clicked() {
-                                        self.view = View::Plan;
+                                        hero_plan = true;
                                     }
                                 });
                             });
@@ -248,12 +269,19 @@ impl App {
                             });
                         });
                         ui.add_space(4.0);
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), Sense::hover());
+                        let (rect, bars_resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), Sense::hover());
                         let painter = ui.painter_at(rect);
                         let n = days.len().max(1) as f32;
                         let slot = rect.width() / n;
+                        let hover_pos = ui.ctx().pointer_hover_pos().filter(|p| rect.contains(*p));
                         for (i, (key, sec)) in days.iter().enumerate() {
-                            let h = ((*sec as f32 / max_sec as f32) * 38.0).max(3.0);
+                            let grow = widgets::anim_to(
+                                ui,
+                                bars_resp.id.with(i),
+                                (*sec as f32 / max_sec as f32).clamp(0.0, 1.0),
+                                0.55,
+                            );
+                            let h = (grow * 38.0).max(3.0);
                             let x = rect.left() + slot * i as f32 + slot * 0.5;
                             let met = *sec >= goal_sec;
                             let is_today = *key == today_key;
@@ -264,11 +292,24 @@ impl App {
                             } else {
                                 Color32::from_rgb(52, 60, 78)
                             };
+                            let hot = hover_pos
+                                .map(|p| (p.x - x).abs() < slot * 0.4)
+                                .unwrap_or(false);
+                            if met || hot {
+                                widgets::radial_glow(
+                                    &painter,
+                                    Pos2::new(x, rect.bottom() - 16.0 - h / 2.0),
+                                    18.0,
+                                    h.max(10.0),
+                                    color,
+                                    if met { 0.20 } else { 0.12 },
+                                );
+                            }
                             let bar = egui::Rect::from_center_size(
                                 Pos2::new(x, rect.bottom() - 16.0 - h / 2.0),
                                 Vec2::new((slot * 0.46).min(18.0), h),
                             );
-                            painter.rect_filled(bar, CornerRadius::same(4), color);
+                            painter.rect_filled(bar, CornerRadius::same(4), if hot && !met { mix(color, TEXT, 0.25) } else { color });
                             let d = parse_date(key).map(|d| d.weekday().num_days_from_sunday() as u8).unwrap_or(0);
                             painter.text(
                                 Pos2::new(x, rect.bottom() - 4.0),
@@ -281,6 +322,13 @@ impl App {
                     });
                 });
             });
+
+            if hero_focus {
+                self.go(View::Focus);
+            }
+            if hero_plan {
+                self.go(View::Plan);
+            }
 
             ui.add_space(16.0);
 
@@ -345,7 +393,7 @@ impl App {
                 }
             });
             if go_plan {
-                self.view = View::Plan;
+                self.go(View::Plan);
             }
 
             ui.add_space(16.0);
@@ -402,20 +450,7 @@ impl App {
                 } else {
                     for task in &tasks {
                         ui.horizontal(|ui| {
-                            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
-                            let stroke = if task.done {
-                                Stroke::new(1.0, LIME)
-                            } else {
-                                Stroke::new(1.4, BORDER_HI)
-                            };
-                            ui.painter().circle(rect.center(), 8.0, Color32::TRANSPARENT, stroke);
-                            if task.done {
-                                ui.painter().circle_filled(rect.center(), 4.5, LIME);
-                            }
-                            if resp.hovered() {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                            }
-                            if resp.clicked() {
+                            if widgets::check_circle(ui, task.done).clicked() {
                                 toggle_id = Some(task.id.clone());
                             }
                             let mut txt = egui::RichText::new(&task.text).size(13.5);

@@ -27,6 +27,7 @@ pub struct AccountRuntime {
     pub last_attempt: Option<Instant>,
     pub queued_at: Option<Instant>,
     sign_rx: Option<Receiver<Result<auth::User, String>>>,
+    sign_ctrl: Option<auth::SignInControl>,
     sync_job: Option<SyncJob>,
 }
 
@@ -61,6 +62,7 @@ impl AccountRuntime {
             last_attempt: None,
             queued_at: None,
             sign_rx: None,
+            sign_ctrl: None,
             sync_job: None,
         }
     }
@@ -86,17 +88,40 @@ impl App {
             return;
         }
         let (tx, rx) = mpsc::channel();
+        let ctrl = auth::SignInControl::default();
+        let worker_ctrl = ctrl.clone();
+        self.account.sign_ctrl = Some(ctrl);
         self.account.sign_rx = Some(rx);
         self.account.signing_in = true;
         self.account.error.clear();
         std::thread::spawn(move || {
-            let _ = tx.send(auth::sign_in());
+            let _ = tx.send(auth::sign_in_with(&worker_ctrl));
         });
+    }
+
+    pub fn account_cancel_sign_in(&mut self) {
+        if let Some(ctrl) = self.account.sign_ctrl.take() {
+            ctrl.cancel();
+        }
+        self.account.sign_rx = None;
+        self.account.signing_in = false;
+        self.account.error.clear();
+    }
+
+    pub fn account_reopen_browser(&mut self) {
+        if let Some(ctrl) = &self.account.sign_ctrl {
+            if let Err(e) = ctrl.reopen_browser() {
+                self.account.error = e;
+            }
+        }
     }
 
     pub fn account_sign_out(&mut self) {
         auth::sign_out();
         let acc = &mut self.account;
+        if let Some(ctrl) = acc.sign_ctrl.take() {
+            ctrl.cancel();
+        }
         acc.user = None;
         acc.signing_in = false;
         acc.sign_rx = None;
@@ -156,6 +181,7 @@ impl App {
         match sign_res {
             Some(Polled::Value(Ok(user))) => {
                 self.account.sign_rx = None;
+                self.account.sign_ctrl = None;
                 self.account.signing_in = false;
                 self.account.error.clear();
                 self.account.last_sync_at = sync::last_sync_at(&user.uid);
@@ -169,11 +195,13 @@ impl App {
             }
             Some(Polled::Value(Err(msg))) => {
                 self.account.sign_rx = None;
+                self.account.sign_ctrl = None;
                 self.account.signing_in = false;
                 self.account.error = msg;
             }
             Some(Polled::Gone) => {
                 self.account.sign_rx = None;
+                self.account.sign_ctrl = None;
                 self.account.signing_in = false;
                 self.account.error = "Sign-in could not finish.".into();
             }

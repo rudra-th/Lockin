@@ -21,12 +21,12 @@ fn toggle_row(ui: &mut Ui, title: &str, sub: &str, on: bool, accent: Color32) ->
     let mut clicked = false;
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 74.0).max(80.0));
+            ui.set_width((ui.available_width() - 64.0).max(80.0));
             ui.label(strong(title, 13.0, TEXT));
             ui.label(label(sub, 11.5, MUTED));
         });
         widgets::right(ui, |ui| {
-            if widgets::toggle_chip(ui, if on { "On" } else { "Off" }, on, accent).clicked() {
+            if widgets::switch(ui, on, accent).clicked() {
                 clicked = true;
             }
         });
@@ -66,15 +66,9 @@ fn device_label(d: &crate::sync::Device) -> String {
 }
 
 fn note_box(ui: &mut Ui, text: &str) {
-    Frame::new()
-        .fill(CARD_HI)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(12, 9))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(label(text, 11.5, MUTED));
-        });
+    widgets::panel(ui, R_MD, Margin::symmetric(12, 9), CARD_HI, |ui| {
+        ui.label(label(text, 11.5, MUTED));
+    });
 }
 
 impl App {
@@ -86,8 +80,11 @@ impl App {
         let mut go_blocking = false;
         let mut do_ai_setup = false;
         let mut do_sign_in = false;
+        let mut do_cancel_sign_in = false;
+        let mut do_reopen_browser = false;
         let mut do_sign_out = false;
         let mut do_sync_now = false;
+        let mut do_walkthrough = false;
 
         widgets::scroll(ui, |ui| {
             widgets::page_header(
@@ -197,14 +194,21 @@ impl App {
                                 ui.label(label(&self.account.error, 11.5, RED));
                             }
                             ui.add_space(6.0);
-                            let btn_text = if self.account.signing_in { "Waiting for Google…" } else { "Sign in with Google" };
-                            if widgets::ghost(ui, btn_text).clicked() && !self.account.signing_in {
-                                do_sign_in = true;
-                            }
                             if self.account.signing_in {
+                                ui.horizontal_wrapped(|ui| {
+                                    if widgets::ghost(ui, "Open browser again").clicked() {
+                                        do_reopen_browser = true;
+                                    }
+                                    if widgets::ghost(ui, "Cancel").clicked() {
+                                        do_cancel_sign_in = true;
+                                    }
+                                });
                                 ui.add_space(4.0);
-                                ui.label(label("Finish signing in in the browser window that just opened.", 11.0, DIM));
+                                ui.label(label("Finish signing in in the browser tab that opened. It comes back here on its own.", 11.0, DIM));
                             } else {
+                                if widgets::ghost(ui, "Sign in with Google").clicked() {
+                                    do_sign_in = true;
+                                }
                                 ui.add_space(4.0);
                                 ui.label(label("Everything stays on this machine unless you sign in.", 11.0, DIM));
                             }
@@ -259,11 +263,9 @@ impl App {
                                 }
                             });
                         });
-                        let slider = ui.add(
-                            egui::Slider::new(&mut goal, 15..=720)
-                                .step_by(15.0)
-                                .show_value(false),
-                        );
+                        let mut goal_f = goal as f32;
+                        let slider = widgets::slider(ui, &mut goal_f, 15.0, 720.0, 15.0);
+                        goal = goal_f.round() as i64;
                         if slider.changed() {
                             self.st.settings.goal_min = goal.clamp(15, 720);
                             self.save();
@@ -393,6 +395,7 @@ impl App {
                                     if widgets::small_chip(ui, l, self.st.settings.alarm_tone == v).clicked() {
                                         self.st.settings.alarm_tone = v.to_string();
                                         self.save();
+                                        crate::audio::preview(crate::audio::Chime::from_name(v));
                                     }
                                 }
                             });
@@ -446,12 +449,9 @@ impl App {
                                 ));
                             });
                         });
-                        let mut rem = self.st.settings.remind_before;
-                        let rresp = ui.add(
-                            egui::Slider::new(&mut rem, 0..=30)
-                                .step_by(5.0)
-                                .show_value(false),
-                        );
+                        let mut rem_f = self.st.settings.remind_before as f32;
+                        let rresp = widgets::slider(ui, &mut rem_f, 0.0, 30.0, 5.0);
+                        let rem = rem_f.round() as i64;
                         if rresp.changed() {
                             self.st.settings.remind_before = rem.clamp(0, 30);
                             self.save();
@@ -480,19 +480,29 @@ impl App {
                             ("Click block", "Open the block editor"),
                         ] {
                             ui.horizontal(|ui| {
-                                Frame::new()
-                                    .fill(CARD_HI)
-                                    .stroke(Stroke::new(1.0, BORDER))
-                                    .corner_radius(CornerRadius::same(6))
-                                    .inner_margin(Margin::symmetric(8, 3))
-                                    .show(ui, |ui| {
-                                        ui.label(strong(keys, 11.0, TEXT));
-                                    });
+                                widgets::keycap(ui, keys);
                                 ui.add_space(4.0);
                                 ui.label(label(desc, 12.0, MUTED));
                             });
                             ui.add_space(2.0);
                         }
+                        widgets::hline(ui);
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(strong("Setup walkthrough", 13.0, TEXT));
+                                ui.label(label(
+                                    "Name, aim, daily bar and a starter week — replay it anytime.",
+                                    11.5,
+                                    MUTED,
+                                ));
+                            });
+                            widgets::right(ui, |ui| {
+                                if widgets::ghost(ui, "Replay").clicked() {
+                                    do_walkthrough = true;
+                                }
+                            });
+                        });
                     });
 
                     ui.add_space(12.0);
@@ -599,16 +609,25 @@ impl App {
         });
 
         if go_blocking {
-            self.view = View::Blocking;
+            self.go(View::Blocking);
         }
         if do_sign_in {
             self.account_sign_in();
+        }
+        if do_reopen_browser {
+            self.account_reopen_browser();
+        }
+        if do_cancel_sign_in {
+            self.account_cancel_sign_in();
         }
         if do_sign_out {
             self.account_sign_out();
         }
         if do_sync_now {
             self.account_sync_now();
+        }
+        if do_walkthrough {
+            self.open_walkthrough();
         }
         if do_ai_setup {
             self.ai_state.open_setup();
