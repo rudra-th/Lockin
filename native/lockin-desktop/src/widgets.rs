@@ -128,7 +128,7 @@ pub fn hairline_gradient(rect: Rect, color: Color32) -> Shape {
     Shape::mesh(mesh)
 }
 
-fn card_shapes(rect: Rect, radius: u8, fill: Color32) -> Shape {
+fn card_shapes(rect: Rect, radius: u8, fill: Color32, accent: Color32, glow_strength: f32) -> Shape {
     let rr = CornerRadius::same(radius);
     let shadow = blurred_rect(
         rect.translate(Vec2::new(0.0, 10.0)),
@@ -140,7 +140,7 @@ fn card_shapes(rect: Rect, radius: u8, fill: Color32) -> Shape {
     let border = Shape::Rect(egui::epaint::RectShape::stroke(
         rect,
         rr,
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, if glow_strength > 0.07 { mix(BORDER, accent, 0.35) } else { BORDER }),
         egui::StrokeKind::Inside,
     ));
     let inset = radius as f32 + 4.0;
@@ -152,14 +152,24 @@ fn card_shapes(rect: Rect, radius: u8, fill: Color32) -> Shape {
         );
         shape.push(hairline_gradient(hi, Color32::from_white_alpha(26)));
     }
-    // A whisper of lime in the top-left corner, like the mobile aurora.
-    shape.push(radial_shape(
-        Pos2::new(rect.left() + 40.0, rect.top()),
-        220.0,
-        120.0,
-        LIME,
-        0.045,
-    ));
+    // A whisper of accent in the top-left corner, like the mobile aurora.
+    if glow_strength > 0.001 {
+        shape.push(radial_shape(
+            Pos2::new(rect.left() + 40.0, rect.top()),
+            220.0,
+            120.0,
+            accent,
+            glow_strength,
+        ));
+    }
+    if glow_strength > 0.065 {
+        // A faint accent seam along the top edge for live/active cards.
+        let seam = Rect::from_min_max(
+            Pos2::new(rect.left() + inset + 8.0, rect.top() + 1.0),
+            Pos2::new(rect.right() - inset - 8.0, rect.top() + 2.0),
+        );
+        shape.push(hairline_gradient(seam, alpha(accent, ((glow_strength - 0.045) * 2200.0).min(90.0) as u8)));
+    }
     Shape::Vec(shape)
 }
 
@@ -169,6 +179,19 @@ pub fn panel<R>(
     radius: u8,
     margin: Margin,
     fill: Color32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> (Response, R) {
+    panel_accent(ui, radius, margin, fill, LIME, 0.045, add)
+}
+
+/// A panel whose corner glow and top seam carry `accent` at `strength`.
+pub fn panel_accent<R>(
+    ui: &mut Ui,
+    radius: u8,
+    margin: Margin,
+    fill: Color32,
+    accent: Color32,
+    glow_strength: f32,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> (Response, R) {
     let bg_idx = ui.painter().add(Shape::Noop);
@@ -181,8 +204,14 @@ pub fn panel<R>(
         add(ui)
     });
     let rect = inner.response.rect;
-    ui.painter().set(bg_idx, card_shapes(rect, radius, fill));
+    ui.painter().set(bg_idx, card_shapes(rect, radius, fill, accent, glow_strength));
     (inner.response, inner.inner)
+}
+
+/// A card that lights up in `accent` while `intensity` is above zero.
+pub fn glow_card(ui: &mut Ui, accent: Color32, intensity: f32, add: impl FnOnce(&mut Ui)) {
+    let glow_strength = 0.05 + 0.085 * intensity.clamp(0.0, 1.0);
+    panel_accent(ui, R_LG, Margin::same(18), CARD, accent, glow_strength, add);
 }
 
 // ---------------------------------------------------------------------------
@@ -365,11 +394,40 @@ pub fn step_button(ui: &mut Ui, glyph: &str, enabled: bool) -> Response {
     resp
 }
 
+/// A small borderless icon button (remove, close) with a soft red hover halo.
+pub fn icon_button(ui: &mut Ui, glyph: &str) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+    let id = resp.id.with("icon");
+    let hov = anim_to(ui, id.with("h"), if resp.hovered() { 1.0 } else { 0.0 }, 0.13);
+    let press = anim_to(ui, id.with("p"), if resp.is_pointer_button_down_on() { 1.0 } else { 0.0 }, 0.08);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked() {
+        audio::tick(Tick::Tap);
+    }
+    let r = Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.08 * press));
+    let p = ui.painter();
+    if hov > 0.01 {
+        p.add(blurred_rect(r, 8, alpha(RED, (60.0 * hov) as u8), 10.0));
+        p.rect_filled(r, CornerRadius::same(8), alpha(RED, (30.0 * hov) as u8));
+    }
+    p.text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        glyph,
+        font_id(15.0, true),
+        mix(DIM, RED, hov),
+    );
+    resp
+}
+
 pub fn ghost(ui: &mut Ui, text: &str) -> Response {
-    draw_button(
-        ui,
-        text,
-        true,
+    ghost_enabled(ui, text, true)
+}
+
+pub fn ghost_enabled(ui: &mut Ui, text: &str, enabled: bool) -> Response {
+    let look = if enabled {
         BtnLook {
             fg: TEXT,
             fill: CARD_HI,
@@ -383,8 +441,24 @@ pub fn ghost(ui: &mut Ui, text: &str) -> Response {
             size: 13.0,
             bold: false,
             radius: 12,
-        },
-    )
+        }
+    } else {
+        BtnLook {
+            fg: alpha(MUTED, 150),
+            fill: CARD_HI,
+            fill_hover: CARD_HI,
+            stroke: BORDER,
+            stroke_hover: BORDER,
+            glow: Color32::TRANSPARENT,
+            glow_alpha: 0.0,
+            pad: 15.0,
+            height: 38.0,
+            size: 13.0,
+            bold: false,
+            radius: 12,
+        }
+    };
+    draw_button(ui, text, enabled, look)
 }
 
 pub fn danger(ui: &mut Ui, text: &str) -> Response {

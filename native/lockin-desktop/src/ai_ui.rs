@@ -180,9 +180,7 @@ fn open_url(url: &str) {
     if url.is_empty() {
         return;
     }
-    let _ = std::process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .spawn();
+    let _ = crate::auth::open_in_browser(&url);
 }
 
 /// Config block shared by the setup dialog and the Plan modal. Returns true
@@ -231,12 +229,7 @@ fn config_ui(
         ui.allocate_ui(Vec2::new(bw, 60.0), |ui| {
             ui.set_width(bw);
             ui.add_space(19.0);
-            let btn = egui::Button::new(RichText::new(if busy { "..." } else { "Fetch" }).color(TEXT).size(12.0))
-                .fill(CARD_HI)
-                .stroke(Stroke::new(1.0, BORDER))
-                .corner_radius(CornerRadius::same(10))
-                .min_size(Vec2::new(bw, 35.0));
-            if ui.add_enabled(!busy, btn).clicked() {
+            if widgets::ghost_enabled(ui, if busy { "…" } else { "Fetch" }, !busy).clicked() {
                 *fetch = true;
             }
         });
@@ -249,7 +242,7 @@ fn config_ui(
     ui.horizontal(|ui| {
         ui.label(label("API key", 11.5, MUTED));
         if !p.key_url.is_empty() {
-            if ui.link(RichText::new("Get a key ->").color(LIME).size(11.5)).clicked() {
+            if widgets::small_chip(ui, "Get a key →", false).clicked() {
                 *open_link = p.key_url.to_string();
             }
         }
@@ -687,12 +680,12 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
                 }
             });
             ui.add_space(8.0);
-            if ui
-                .selectable_label(
-                    app.ai_state.show_config,
-                    RichText::new(if app.ai_state.show_config { "- Provider & key" } else { "+ Provider & key" }).color(MUTED).size(12.0),
-                )
-                .clicked()
+            if widgets::small_chip(
+                ui,
+                if app.ai_state.show_config { "− Provider & key" } else { "+ Provider & key" },
+                app.ai_state.show_config,
+            )
+            .clicked()
             {
                 app.ai_state.show_config = !app.ai_state.show_config;
             }

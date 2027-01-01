@@ -311,7 +311,7 @@ fn send_http(stream: &mut std::net::TcpStream, status: &str, content_type: &str,
     let _ = stream.write_all(body.as_bytes());
 }
 
-fn open_in_browser(url: &str) -> Result<(), String> {
+pub(crate) fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;

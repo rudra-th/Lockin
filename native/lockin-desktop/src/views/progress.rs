@@ -129,25 +129,32 @@ impl App {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 column(ui, left_w, |ui| {
-                    widgets::card(ui, |ui| {
+                    let met_today = today_sec >= goal_sec;
+                    let glow = if met_today {
+                        0.55 + 0.25 * widgets::pulse(ui, 0.35)
+                    } else {
+                        0.28
+                    };
+                    widgets::glow_card(ui, LIME, glow, |ui| {
                         ui.label(kicker("Today"));
                         let headline = if today_sec >= goal_sec {
                             "Target cleared.".to_string()
                         } else {
                             format!("{} left to clear the target.", fmt_hm(((goal_sec - today_sec) / 60).max(0)))
                         };
-                        ui.label(strong(&headline, 18.0, TEXT));
+                        ui.label(strong(&headline, 18.0, if met_today { LIME } else { TEXT }));
                         ui.add_space(8.0);
                         let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 128.0), Sense::hover());
                         let painter = ui.painter_at(rect);
                         let c = Pos2::new(rect.left() + 64.0, rect.center().y);
-                        widgets::ring(
+                        widgets::ring_glow(
                             &painter,
                             c,
                             50.0,
                             10.0,
                             (today_sec as f32 / goal_sec as f32).clamp(0.0, 1.0),
                             LIME,
+                            0.75 + 0.25 * widgets::pulse(ui, 0.4),
                         );
                         painter.text(
                             c,
@@ -232,9 +239,20 @@ impl App {
                         );
                         for (i, (key, d, sec)) in week_days.iter().enumerate() {
                             let cx = rect.left() + slot * (i as f32 + 0.5);
-                            let bh = ((*sec as f32 / max_v as f32) * usable).max(if *sec > 0 { 3.0 } else { 0.0 });
                             let is_today = *key == today_key;
                             let met = *sec >= goal_sec;
+                            let target = if *sec > 0 {
+                                (*sec as f32 / max_v as f32).clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                            let grown = widgets::ease_out(widgets::anim_to(
+                                ui,
+                                egui::Id::unique(("lockin-wkbar", i)),
+                                target,
+                                0.5,
+                            ));
+                            let bh = ((grown * usable).max(if *sec > 0 { 3.0 } else { 0.0 })).min(usable);
                             let color = if met {
                                 LIME
                             } else if is_today {
@@ -247,7 +265,25 @@ impl App {
                                     Pos2::new(cx - 14.0, baseline - bh),
                                     Pos2::new(cx + 14.0, baseline),
                                 );
+                                if met || is_today {
+                                    painter.add(widgets::blurred_rect(
+                                        bar.translate(Vec2::new(0.0, 2.0)),
+                                        5,
+                                        alpha(color, if met { 90 } else { 50 }),
+                                        12.0,
+                                    ));
+                                }
                                 painter.rect_filled(bar, CornerRadius::same(5), color);
+                                if met {
+                                    widgets::radial_glow(
+                                        &painter,
+                                        Pos2::new(cx, baseline - bh),
+                                        26.0,
+                                        20.0,
+                                        LIME,
+                                        0.22,
+                                    );
+                                }
                             }
                             if *sec > 0 {
                                 painter.text(

@@ -61,6 +61,19 @@ the Android shell follows once it ships.
   removes the install directory while leaving user data in
   `%APPDATA%\Lockin`. The exe embeds the Lockin icon and Windows version
   metadata (`lockin.rc` via `build.rs`).
+- **Native desktop glow redesign, walkthrough and sound.** The native windows
+  now follow the mobile visual language: layered ink cards with glass hairlines
+  and corner glows, a pulsing live-guard card, glowing rings and week bars,
+  press-scale buttons, animated switches/chips and view transitions. A new
+  four-scene full-window walkthrough (Welcome, Aim, Daily bar, Ready) replaces
+  the old modal and can be replayed from Settings. Synthesized 48 kHz audio
+  adds tactile ticks and Bell/Soft/Pulse chimes honoring the Tactile, Chimes
+  and Chime voice settings (silent in headless/demo captures).
+- **Native desktop Google sign-in fix.** The loopback page now uses a same-tab
+  redirect with a live retry state instead of a popup that could be blocked;
+  the local server binds `127.0.0.1` and handles concurrent connections, the
+  browser launches through `ShellExecuteW`, and Settings shows **Open browser
+  again** and **Cancel** while sign-in is pending.
 - The v4.0.0 release and the Tauri desktop build it shipped remain in place;
   the native shell now matches the Tauri feature set and is ready to replace
   it in the next desktop release.

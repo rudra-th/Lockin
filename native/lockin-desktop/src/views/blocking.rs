@@ -120,11 +120,18 @@ impl App {
             let mut toggle_block_apps = false;
             let mut lift_manual = false;
 
-            widgets::card(ui, |ui| {
+            let guard_glow = if active {
+                0.72 + 0.28 * widgets::pulse(ui, 0.35)
+            } else if guard_on {
+                0.12
+            } else {
+                0.0
+            };
+            widgets::glow_card(ui, if active { LIME } else { MUTED }, guard_glow, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            dot(ui, if active { LIME } else { DIM }, 12.0);
+                            widgets::live_dot(ui, if active { LIME } else { DIM }, active);
                             ui.label(kicker("Guard"));
                             if !guard_on {
                                 pill(ui, "OFF", DIM);
@@ -237,7 +244,7 @@ impl App {
                         .copied()
                         .filter(|p| !sites.iter().any(|(k, _)| k == p))
                         .collect();
-                    widgets::card(ui, |ui| {
+                    widgets::glow_card(ui, LIME, if active && !sites.is_empty() { 0.42 } else { 0.0 }, |ui| {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(kicker("The list"));
@@ -311,14 +318,7 @@ impl App {
                                         pill(ui, "PAUSED", DIM);
                                     }
                                     widgets::right(ui, |ui| {
-                                        if ui
-                                            .add(
-                                                egui::Button::new(egui::RichText::new("×").size(16.0).color(DIM))
-                                                    .frame(false)
-                                                    .min_size(Vec2::splat(22.0)),
-                                            )
-                                            .clicked()
-                                        {
+                                        if widgets::icon_button(ui, "×").clicked() {
                                             site_remove = Some(host.clone());
                                         }
                                         let blocked_by_you = site.until > now;
@@ -413,7 +413,7 @@ impl App {
                         .filter(|p| !apps.iter().any(|a| a.eq_ignore_ascii_case(p)))
                         .collect();
                     let block_apps = self.st.settings.block_apps;
-                    widgets::card(ui, |ui| {
+                    widgets::glow_card(ui, VIOLET, if block_apps && active && !apps.is_empty() { 0.5 } else { 0.0 }, |ui| {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(kicker("Watchdog"));
@@ -470,14 +470,7 @@ impl App {
                                     dot(ui, VIOLET, 12.0);
                                     ui.label(strong(name, 13.0, TEXT));
                                     widgets::right(ui, |ui| {
-                                        if ui
-                                            .add(
-                                                egui::Button::new(egui::RichText::new("×").size(16.0).color(DIM))
-                                                    .frame(false)
-                                                    .min_size(Vec2::splat(22.0)),
-                                            )
-                                            .clicked()
-                                        {
+                                        if widgets::icon_button(ui, "×").clicked() {
                                             remove_app = Some(name.clone());
                                         }
                                     });

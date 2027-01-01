@@ -92,25 +92,14 @@ impl App {
                 if widgets::primary(ui, "+ New block", true).clicked() {
                     do_new = true;
                 }
-                if widgets::ghost(ui, "›").on_hover_text("Next week").clicked() {
+                if widgets::step_button(ui, "›", true).on_hover_text("Next week").clicked() {
                     self.plan_week += 1;
                 }
                 let this_week = self.plan_week == 0;
-                let btn = ui.add(
-                    egui::Button::new(if this_week {
-                        strong("This week", 12.5, LIME)
-                    } else {
-                        label("This week", 12.5, TEXT)
-                    })
-                    .fill(if this_week { alpha(LIME, 30) } else { CARD_HI })
-                    .stroke(Stroke::new(1.0, if this_week { LIME } else { BORDER }))
-                    .corner_radius(10)
-                    .min_size(Vec2::new(0.0, 36.0)),
-                );
-                if btn.clicked() {
+                if widgets::toggle_chip(ui, "This week", this_week, LIME).clicked() {
                     self.plan_week = 0;
                 }
-                if widgets::ghost(ui, "‹").on_hover_text("Previous week").clicked() {
+                if widgets::step_button(ui, "‹", true).on_hover_text("Previous week").clicked() {
                     self.plan_week -= 1;
                 }
             });
@@ -180,24 +169,19 @@ impl App {
                 );
             });
             crate::views::column(ui, stat_w, |ui| {
-                Frame::new()
-                    .fill(CARD)
-                    .stroke(Stroke::new(1.0, BORDER))
-                    .corner_radius(CornerRadius::same(14))
-                    .inner_margin(Margin::same(14))
-                    .show(ui, |ui| {
-                        ui.set_width(stat_w - 28.0);
-                        ui.label(kicker("Kinds"));
-                        ui.add_space(4.0);
-                        ui.horizontal_wrapped(|ui| {
-                            for (k, lbl, _) in kind_list() {
-                                ui.horizontal(|ui| {
-                                    crate::views::dot(ui, crate::theme::kind_color(k), 10.0);
-                                    ui.label(label(lbl, 11.0, MUTED));
-                                });
-                            }
-                        });
+                widgets::panel(ui, R_MD, Margin::same(14), CARD, |ui| {
+                    ui.set_min_width(128.0);
+                    ui.label(kicker("Kinds"));
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        for (k, lbl, _) in kind_list() {
+                            ui.horizontal(|ui| {
+                                crate::views::dot(ui, crate::theme::kind_color(k), 10.0);
+                                ui.label(label(lbl, 11.0, MUTED));
+                            });
+                        }
                     });
+                });
             });
         });
         ui.add_space(12.0);
@@ -220,14 +204,7 @@ impl App {
                     }
                 }
                 let erase_on = self.erase;
-                let resp = ui.add(
-                    egui::Button::new(egui::RichText::new("Erase").size(12.5).color(if erase_on { RED } else { MUTED }))
-                        .fill(if erase_on { alpha(RED, 30) } else { CARD_HI })
-                        .stroke(Stroke::new(1.0, if erase_on { RED } else { BORDER }))
-                        .corner_radius(CornerRadius::same(99))
-                        .min_size(Vec2::new(0.0, 30.0)),
-                );
-                if resp.clicked() {
+                if widgets::chip(ui, "Erase", erase_on, RED).clicked() {
                     toggle_erase = true;
                 }
                 if widgets::chip(ui, "+ New activity", false, LIME).clicked() {
@@ -703,6 +680,7 @@ fn board(
         );
         if is_today {
             let pill = Rect::from_center_size(Pos2::new(cx, y0 - 11.0), Vec2::new(24.0, 19.0));
+            painter.add(widgets::blurred_rect(pill.expand(2.0), 99, alpha(LIME, 80), 12.0));
             painter.rect_filled(pill, CornerRadius::same(99), LIME);
             painter.text(
                 pill.center(),
@@ -828,10 +806,13 @@ fn board(
         let ny = y0 + mins * mh;
         if ny >= y0 && ny <= body_bottom {
             let cx0 = x0 + ti as f32 * col_w;
+            let span = Rect::from_min_max(Pos2::new(cx0 + 1.0, ny - 4.0), Pos2::new(cx0 + col_w - 1.0, ny + 4.0));
+            gp.add(widgets::blurred_rect(span, 4, alpha(LIME, 90), 10.0));
             gp.line_segment(
                 [Pos2::new(cx0 + 1.0, ny), Pos2::new(cx0 + col_w - 1.0, ny)],
                 Stroke::new(1.5, LIME),
             );
+            widgets::radial_glow(&gp, Pos2::new(cx0 + 4.0, ny), 14.0, 14.0, LIME, 0.5);
             gp.circle_filled(Pos2::new(cx0 + 4.0, ny), 3.5, LIME);
             let tag = format!("{:02}:{:02}", now_dt.hour(), now_dt.minute());
             let tag_rect = Rect::from_min_size(Pos2::new(cx0 + col_w - 46.0, ny - 17.0), Vec2::new(42.0, 15.0));
@@ -914,7 +895,17 @@ fn paint_block(
         Stroke::new(1.0, alpha(color, if enabled { 92 } else { 45 }))
     };
     let radius = CornerRadius::same(8);
+    if live {
+        painter.add(widgets::blurred_rect(r.expand(1.5), 8, alpha(color, 85), 14.0));
+    }
     painter.rect(*r, radius, fill, stroke, StrokeKind::Inside);
+    if r.width() > 20.0 {
+        let hi = Rect::from_min_max(
+            Pos2::new(r.left() + 7.0, r.top() + 1.0),
+            Pos2::new(r.right() - 7.0, r.top() + 2.0),
+        );
+        painter.add(widgets::hairline_gradient(hi, Color32::from_white_alpha(if live { 46 } else { 20 })));
+    }
     // Left accent bar.
     let bar = Rect::from_min_max(r.min, Pos2::new(r.left() + 3.5, r.bottom()));
     painter.rect_filled(bar, CornerRadius::same(2), alpha(color, if enabled { 230 } else { 110 }));
@@ -1282,10 +1273,7 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
             if let Some(a) = &app.last_removed_activity {
                 ui.horizontal(|ui| {
                     ui.label(label(&format!("Removed \"{}\"", a.name), 12.0, MUTED));
-                    if ui
-                        .add(egui::Button::new(egui::RichText::new("Undo").size(12.0).color(LIME)).frame(false))
-                        .clicked()
-                    {
+                    if widgets::small_chip(ui, "Undo", false).clicked() {
                         undo = true;
                     }
                 });
