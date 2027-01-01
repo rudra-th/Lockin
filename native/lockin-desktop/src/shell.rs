@@ -21,6 +21,22 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 
 const INSTANCE_ADDR: &str = "127.0.0.1:48732";
 
+/// Headless QA modes (`LOCKIN_SHOT` or `LOCKIN_QUIT_MS`) skip the tray,
+/// shortcuts and single-instance listener so parallel captures never collide.
+pub fn headless() -> bool {
+    std::env::var("LOCKIN_SHOT").map(|s| !s.is_empty()).unwrap_or(false)
+        || std::env::var("LOCKIN_QUIT_MS").is_ok()
+}
+
+/// Whether to show the launch splash. `LOCKIN_SPLASH` forces it (for QA
+/// captures), `LOCKIN_NO_SPLASH` and headless/demo modes skip it.
+pub fn splash_enabled(demo: bool) -> bool {
+    if std::env::var("LOCKIN_SPLASH").map(|s| !s.is_empty()).unwrap_or(false) {
+        return true;
+    }
+    !demo && !headless() && std::env::var("LOCKIN_NO_SPLASH").is_err()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum ShellEvent {
     Show,

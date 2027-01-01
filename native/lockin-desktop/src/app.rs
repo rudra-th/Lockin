@@ -195,6 +195,8 @@ pub struct App {
     // Desktop shell: tray, global shortcuts, close-to-tray
     shell: Option<crate::shell::Shell>,
     allow_quit: bool,
+    // Launch splash (shown until state is ready / timed out)
+    splash: Option<crate::splash::Splash>,
     // Headless QA: close after N ms (`LOCKIN_QUIT_MS`) and/or capture (`LOCKIN_SHOT`)
     quit_at: Option<Instant>,
     shot: Option<Shot>,
@@ -255,6 +257,8 @@ impl App {
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map(|ms| Instant::now() + Duration::from_millis(ms));
+        let splash = crate::shell::splash_enabled(demo)
+            .then(|| crate::splash::Splash::new(&_cc.egui_ctx));
         let mut app = Self {
             st,
             demo,
@@ -291,8 +295,12 @@ impl App {
             last_guard_key: String::new(),
             last_guard_enabled: None,
             last_guard_poll: None,
-            shell: Some(crate::shell::Shell::start(&_cc.egui_ctx, demo || std::env::var("LOCKIN_SHOT").map(|s| !s.is_empty()).unwrap_or(false) || std::env::var("LOCKIN_QUIT_MS").is_ok())),
+            shell: Some(crate::shell::Shell::start(
+                &_cc.egui_ctx,
+                demo || crate::shell::headless(),
+            )),
             allow_quit: false,
+            splash,
             quit_at,
             shot,
         };
@@ -387,6 +395,32 @@ impl App {
             self.guard_status = Some(g.status());
             self.last_guard_poll = Some(Instant::now());
         }
+    }
+
+    /// Hand the splash viewport over to the main shell: normal window size,
+    /// resizable, taskbar level (not always-on-top), centered, focused.
+    fn enter_main(&mut self, ctx: &egui::Context) {
+        let size = egui::vec2(1280.0, 820.0);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(
+            1040.0, 680.0,
+        )));
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+        let pos = ctx.input(|i| {
+            let m = i.viewport().monitor_size?;
+            (m.x > 1.0 && m.y > 1.0).then(|| {
+                egui::pos2(
+                    ((m.x - size.x) * 0.5).max(0.0),
+                    ((m.y - size.y) * 0.5).max(0.0),
+                )
+            })
+        });
+        if let Some(p) = pos {
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(p));
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ctx.request_repaint();
     }
 
     fn check_toast(&mut self, ctx: &egui::Context) {
@@ -886,6 +920,19 @@ impl eframe::App for App {
                 self.allow_quit = true;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
+        }
+        if self.splash.is_some() {
+            let finished = self.splash.as_mut().map(|s| s.show(ui)).unwrap_or(true);
+            if finished {
+                self.splash = None;
+                self.enter_main(ui.ctx());
+            }
+            if let Some(shot) = &self.shot {
+                if !shot.done.load(std::sync::atomic::Ordering::Relaxed) {
+                    ui.ctx().request_repaint();
+                }
+            }
+            return;
         }
         let now = now_ms();
         self.check_toast(ui.ctx());

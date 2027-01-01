@@ -9,6 +9,7 @@ mod cloud;
 mod sync;
 mod guard;
 mod shell;
+mod splash;
 mod store;
 mod theme;
 mod views;
@@ -31,25 +32,26 @@ fn load_icon() -> Option<Arc<egui::IconData>> {
 
 fn main() -> eframe::Result {
     let demo = std::env::args().any(|a| a == "--demo");
-    let qa = demo
-        || std::env::var("LOCKIN_SHOT").map(|s| !s.is_empty()).unwrap_or(false)
-        || std::env::var("LOCKIN_QUIT_MS").is_ok();
+    let qa = demo || shell::headless();
     if shell::claim_instance(qa).is_err() {
         return Ok(());
     }
+    let splash = shell::splash_enabled(demo);
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Lockin")
-        .with_inner_size([1280.0, 820.0])
-        .with_min_inner_size([1040.0, 680.0])
+        .with_inner_size(if splash { [splash::WINDOW_W, splash::WINDOW_H] } else { [1280.0, 820.0] })
+        .with_min_inner_size(if splash { [splash::WINDOW_W, splash::WINDOW_H] } else { [1040.0, 680.0] })
         .with_decorations(false)
         .with_transparent(false)
-        .with_resizable(true)
+        .with_resizable(!splash)
+        .with_window_level(if splash { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal })
         .with_app_id("com.lockin.desktop");
     if let Some(icon) = load_icon() {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions {
         viewport,
+        centered: splash,
         ..Default::default()
     };
     eframe::run_native(

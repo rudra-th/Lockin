@@ -17,7 +17,7 @@ the Android shell follows once it ships.
   Settings), onboarding, the Plan paint/erase/move/resize editor and dialogs.
   State is saved atomically to `%APPDATA%\Lockin\state.json` in the existing
   camelCase shape. Build with `npm run native:build` →
-  `dist/Lockin-Native-4.0.0.exe`.
+  `dist/Lockin-Native-4.0.0.exe` and `dist/Lockin-Setup-4.0.0.exe`.
 - **Native desktop guard.** The one rule engine now lives in
   `lockin-core::enforce` (manual locks, schedule occurrences including
   overnight blocks, focus/session blocks with paused/stopwatch behavior,
@@ -47,8 +47,23 @@ the Android shell follows once it ships.
   plan block starts and heads-up reminders, following the Desktop
   notifications toggle; tray and shortcut callbacks wake egui over a channel
   and the guard keeps running while hidden.
-- The Tauri desktop app and v4.0.0 release remain the shipped build until the
-  native shell reaches parity (installer and launch splash).
+- **Native desktop launch splash and installer.** The launch splash mirrors
+  `splash.html` natively: a frameless 520×320 centered always-on-top window
+  with the lime glow, ring mark, LOCKIN wordmark, tagline, gradient loading
+  bar and `V4.0.0 · WINDOWS` label, fading in and animating with the same
+  cubic-bezier curves before resizing into the main shell. Any key or click
+  skips it after 180 ms, it finishes automatically at 1.25 s, and
+  `LOCKIN_SPLASH`, `LOCKIN_NO_SPLASH` and `LOCKIN_REDUCED_MOTION` control QA
+  and accessibility. `npm run native:build` also compiles a per-user NSIS
+  installer (`dist/Lockin-Setup-4.0.0.exe`): `%LOCALAPPDATA%\Lockin` install,
+  Start Menu entry, optional Desktop shortcut, Apps & Features uninstall
+  entry and uninstaller, closes a running Lockin before install/uninstall, and
+  removes the install directory while leaving user data in
+  `%APPDATA%\Lockin`. The exe embeds the Lockin icon and Windows version
+  metadata (`lockin.rc` via `build.rs`).
+- The v4.0.0 release and the Tauri desktop build it shipped remain in place;
+  the native shell now matches the Tauri feature set and is ready to replace
+  it in the next desktop release.
 
 ## 4.0.0 - 2026-12-30
 

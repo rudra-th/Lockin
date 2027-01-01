@@ -333,8 +333,11 @@ and a single local store (`localStorage` key `lockin.desktop.v1`).
 
 Alongside the Tauri app, `native/` is a Cargo workspace for a no-WebView
 Windows desktop app and the platform-independent core it shares with future
-native clients (Android Compose over JNI later). The Tauri build above stays
-the shipped desktop app until the native shell reaches parity.
+native clients (Android Compose over JNI later). The native shell now matches
+the Tauri desktop feature set, including the launch splash and NSIS installer;
+the Tauri build remains the desktop app shipped in the v4.0.0 release until the
+next desktop release switches over, while the Android Compose client is still
+to be ported.
 
 - **`lockin-core`.** Pure Rust with no UI or OS dependencies: the data model
   and validation rules, day/session formatting, schedule and day math,
@@ -391,8 +394,29 @@ the shipped desktop app until the native shell reaches parity.
   Tray and shortcut callbacks arrive on background threads and wake egui over
   a channel; headless QA runs skip the tray, hotkeys and instance guard. The
   guard and session timer keep running while the window is hidden.
-- **Scope not yet ported.** The installer and launch splash remain in the
-  Tauri app for now.
+- **Launch splash (`splash.rs`).** The native rendering of `splash.html`:
+  a frameless 520x320 centered always-on-top window with the dark top gradient,
+  radial lime glow, ring mark, tracked LOCKIN wordmark, tagline, 148x3
+  gradient loading bar and `v4.0.0 · windows` label. It uses the same
+  cubic-bezier easing curves (fade-in 0.24s, bar 1.12s), loads Segoe UI and
+  Consolas from `%WINDIR%\Fonts` with egui fallbacks, finishes automatically at
+  1.25s or on any key/click after 180ms, and then resizes the viewport
+  (`enter_main`) to the 1280x820 resizable shell centered on the monitor.
+  `LOCKIN_SPLASH` forces it for captures, `LOCKIN_NO_SPLASH` skips it,
+  `LOCKIN_REDUCED_MOTION=1` disables the animation.
+- **Installer and exe resources (`native/installer.nsi`, `build.rs`,
+  `lockin.rc`).** `npm run native:build` passes the release exe, version, icon
+  and estimated size to `makensis` and writes `dist/Lockin-Setup-<version>.exe`:
+  a per-user install to `%LOCALAPPDATA%\Lockin` with an optional desktop
+  shortcut, Start Menu entry, Apps & Features entry under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Lockin`, and an
+  uninstaller that closes a running Lockin, removes installed files and
+  shortcuts and registry keys, and leaves `%APPDATA%\Lockin` user data intact.
+  The installer also closes a running Lockin before overwriting files.
+  `lockin.rc` embeds the Lockin icon and `4.0.0.0` version metadata into
+  `lockin-desktop.exe` via `embed-resource` in `build.rs`.
+- **Scope not yet ported.** The Android Compose client over JNI (and the
+  desktop release-pipeline switch from Tauri to native) is next.
 
 ## Build and check
 
@@ -407,7 +431,8 @@ the shipped desktop app until the native shell reaches parity.
   `installMode: currentUser`).
 - Native desktop: `npm run native:build` (`tools/native-build.mjs`: release
   Cargo build of `lockin-desktop`, copied to
-  `dist/Lockin-Native-<version>.exe`).
+  `dist/Lockin-Native-<version>.exe`, then NSIS `makensis` builds the per-user
+  installer to `dist/Lockin-Setup-<version>.exe`).
 - `npm run check`: JS parse, JSON, CSS braces, SW precache, version agreement,
   stale Plan references and extension manifest.
 - `app/tests.html`: pure-logic asserts in a real browser.
