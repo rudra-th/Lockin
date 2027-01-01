@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use chrono::Datelike;
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Pos2, Rect, Sense, Stroke,
-    Ui, Vec2,
+    self, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Pos2, Rect, RichText, Sense,
+    Stroke, Ui, Vec2,
 };
 use lockin_core::*;
 
@@ -183,6 +183,10 @@ pub struct App {
     // Settings
     pub settings_msg: String,
     pub confirm_reset: bool,
+    // Shell command palette (Ctrl K) and view switching
+    pub palette_open: bool,
+    pub palette_query: String,
+    palette_just_opened: bool,
     // BYOK AI (Plan with AI + setup dialog)
     pub ai_state: crate::ai_ui::AiUiState,
     // Google account + two-layer cloud sync
@@ -297,6 +301,9 @@ impl App {
             app_input: String::new(),
             settings_msg: String::new(),
             confirm_reset: false,
+            palette_open: false,
+            palette_query: String::new(),
+            palette_just_opened: false,
             ai_state: crate::ai_ui::AiUiState::new(),
             account: crate::account::AccountRuntime::new(demo),
             onboard_open,
@@ -488,30 +495,233 @@ impl App {
             .show(ctx, |ui| {
                 ui.multiply_opacity(0.25 + 0.75 * t);
                 Frame::new()
-                    .fill(Color32::from_rgb(24, 28, 37))
-                    .stroke(Stroke::new(1.0, alpha(LIME, 80)))
-                    .corner_radius(CornerRadius::same(14))
-                    .inner_margin(Margin::symmetric(16, 11))
+                    .fill(PANEL2)
+                    .stroke(Stroke::new(1.0, BORDER_HI))
+                    .corner_radius(CornerRadius::same(12))
+                    .inner_margin(Margin::symmetric(15, 10))
                     .shadow(egui::Shadow {
                         offset: [0, 10],
-                        blur: 30,
+                        blur: 26,
                         spread: 0,
-                        color: Color32::from_black_alpha(120),
+                        color: Color32::from_black_alpha(110),
                     })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                            ui.painter().add(widgets::blurred_rect(
-                                r,
-                                5,
-                                alpha(LIME, 140),
-                                8.0,
-                            ));
                             ui.painter().circle_filled(r.center(), 3.0, LIME);
                             ui.label(theme::label(&self.toast_text, 13.0, TEXT));
                         });
                     });
             });
+    }
+
+    fn guard_pill(&self) -> (&'static str, Color32) {
+        let now = now_ms();
+        if !self.st.settings.guard_on {
+            ("Guard off", DIM)
+        } else if crate::views::guard_active(&self.st, now) {
+            ("Guard active", LIME)
+        } else {
+            ("Guard on", TEAL)
+        }
+    }
+
+    /// Ctrl K command palette, Escape close, and plain 1–6 view shortcuts.
+    fn handle_keys(&mut self, ctx: &egui::Context) {
+        // Read focus first: `ctx.memory` takes a lock that must not be nested
+        // inside the `ctx.input` closure.
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let (toggle, esc, digit, enter) = ctx.input(|i| {
+            let mut digit = None;
+            if !typing && !i.modifiers.ctrl && !i.modifiers.alt && !i.modifiers.command {
+                for (idx, key) in [
+                    egui::Key::Num1,
+                    egui::Key::Num2,
+                    egui::Key::Num3,
+                    egui::Key::Num4,
+                    egui::Key::Num5,
+                    egui::Key::Num6,
+                ]
+                .iter()
+                .enumerate()
+                {
+                    if i.key_pressed(*key) {
+                        digit = Some(idx);
+                    }
+                }
+            }
+            (
+                i.modifiers.ctrl && i.key_pressed(egui::Key::K),
+                i.key_pressed(egui::Key::Escape),
+                digit,
+                i.key_pressed(egui::Key::Enter),
+            )
+        });
+        if toggle {
+            self.palette_open = !self.palette_open;
+            self.palette_query.clear();
+        }
+        if esc && self.palette_open {
+            self.palette_open = false;
+            self.palette_query.clear();
+        }
+        if let Some(idx) = digit {
+            if !self.palette_open {
+                if let Some((view, _)) = NAV.get(idx) {
+                    self.go(*view);
+                }
+            }
+        }
+        if enter && self.palette_open {
+            let q = self.palette_query.trim().to_lowercase();
+            if let Some((view, _)) = NAV.iter().find(|(_, name)| {
+                q.is_empty() || name.to_lowercase().contains(&q)
+            }) {
+                self.palette_query.clear();
+                self.palette_open = false;
+                self.go(*view);
+            }
+        }
+    }
+
+    fn palette_overlay(&mut self, ctx: &egui::Context) {
+        if !self.palette_open {
+            return;
+        }
+        let mut go_to: Option<View> = None;
+        let mut close = false;
+        let area = egui::Area::new(egui::Id::unique("lockin-palette"))
+            .anchor(Align2::CENTER_TOP, [0.0, 64.0])
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                Frame::new()
+                    .fill(PANEL2)
+                    .stroke(Stroke::new(1.0, BORDER_HI))
+                    .corner_radius(CornerRadius::same(R_LG))
+                    .inner_margin(Margin::same(14))
+                    .shadow(egui::Shadow {
+                        offset: [0, 24],
+                        blur: 50,
+                        spread: 0,
+                        color: Color32::from_black_alpha(170),
+                    })
+                    .show(ui, |ui| {
+                        ui.set_width(430.0);
+                        ui.horizontal(|ui| {
+                            let (ir, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                            widgets::paint_icon(
+                                ui.painter(),
+                                "search",
+                                ir.center(),
+                                15.0,
+                                MUTED,
+                            );
+                            let resp = ui.add(
+                                egui::TextEdit::singleline(&mut self.palette_query)
+                                    .hint_text(RichText::new("Jump to a view…").color(DIM))
+                                    .frame(Frame::NONE)
+                                    .desired_width(f32::INFINITY)
+                                    .text_color(TEXT)
+                                    .font(widgets::font_id(14.0, false)),
+                            );
+                            if !resp.has_focus() {
+                                resp.request_focus();
+                            }
+                            widgets::mini_keycap(ui, "Esc");
+                        });
+                        ui.add_space(8.0);
+                        let q = self.palette_query.trim().to_lowercase();
+                        let mut any = false;
+                        for (i, (view, name)) in NAV.iter().enumerate() {
+                            if !q.is_empty() && !name.to_lowercase().contains(&q) {
+                                continue;
+                            }
+                            any = true;
+                            let (rect, resp) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), 40.0),
+                                Sense::click(),
+                            );
+                            let hov = resp.hovered();
+                            let p = ui.painter();
+                            let r = CornerRadius::same(10);
+                            p.rect_filled(
+                                rect,
+                                r,
+                                alpha(Color32::WHITE, if hov { 12 } else { 0 }),
+                            );
+                            if hov {
+                                p.rect_stroke(
+                                    rect,
+                                    r,
+                                    Stroke::new(1.0, BORDER_HI),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
+                            widgets::paint_icon(
+                                p,
+                                name,
+                                Pos2::new(rect.left() + 22.0, rect.center().y),
+                                16.0,
+                                if hov { LIME } else { MUTED },
+                            );
+                            p.text(
+                                Pos2::new(rect.left() + 42.0, rect.center().y),
+                                Align2::LEFT_CENTER,
+                                *name,
+                                widgets::font_id(13.5, hov),
+                                if hov { TEXT } else { MUTED },
+                            );
+                            let kr = Rect::from_center_size(
+                                Pos2::new(rect.right() - 18.0, rect.center().y),
+                                Vec2::new(20.0, 20.0),
+                            );
+                            p.rect_filled(kr, CornerRadius::same(5), alpha(Color32::WHITE, 6));
+                            p.rect_stroke(
+                                kr,
+                                CornerRadius::same(5),
+                                Stroke::new(1.0, BORDER),
+                                egui::StrokeKind::Inside,
+                            );
+                            p.text(
+                                kr.center(),
+                                Align2::CENTER_CENTER,
+                                format!("{}", i + 1),
+                                egui::FontId::new(10.0, egui::FontFamily::Monospace),
+                                DIM,
+                            );
+                            if resp.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                            if resp.clicked() {
+                                go_to = Some(*view);
+                            }
+                        }
+                        if !any {
+                            ui.add_space(6.0);
+                            ui.label(theme::label("No view matches that.", 12.0, MUTED));
+                            ui.add_space(6.0);
+                        }
+                    });
+            });
+        let skip_click = std::mem::take(&mut self.palette_just_opened);
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape))
+            || (!skip_click
+                && ctx.input(|i| i.pointer.any_click())
+                && !area
+                    .response
+                    .rect
+                    .contains(ctx.pointer_interact_pos().unwrap_or(Pos2::ZERO)))
+        {
+            close = true;
+        }
+        if let Some(v) = go_to {
+            self.palette_open = false;
+            self.palette_query.clear();
+            self.go(v);
+        } else if close {
+            self.palette_open = false;
+            self.palette_query.clear();
+        }
     }
 
     fn window_button(&self, ui: &mut Ui, kind: WinBtn) -> bool {
@@ -532,14 +742,6 @@ impl App {
             alpha(Color32::from_rgb(34, 39, 51), (hov * 255.0) as u8)
         };
         if hov > 0.01 {
-            if close {
-                ui.painter().add(widgets::blurred_rect(
-                    r,
-                    7,
-                    alpha(Color32::from_rgb(220, 70, 70), (hov * 90.0) as u8),
-                    12.0,
-                ));
-            }
             ui.painter().rect_filled(r, CornerRadius::same(8), fill);
         }
         let color = if close && hovered {
@@ -580,38 +782,86 @@ impl App {
     fn titlebar(&mut self, ui: &mut Ui) {
         let h = ui.available_height();
         let full = ui.max_rect();
+        let (status_text, status_col) = self.guard_pill();
+        let mut open_palette = false;
+        let mut go_blocking = false;
         ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 9.0;
-            let (brand_rect, _) = ui.allocate_exact_size(Vec2::new(28.0, h), Sense::hover());
+            ui.spacing_mut().item_spacing.x = 8.0;
+            // Brand mark: ring + core, no bloom.
+            let (brand_rect, _) = ui.allocate_exact_size(Vec2::new(26.0, h), Sense::hover());
             {
                 let p = ui.painter();
                 let c = brand_rect.center();
-                widgets::radial_glow(p, c, 20.0, 20.0, LIME, 0.22);
-                widgets::ring_glow(p, c, 8.5, 2.6, 0.72, LIME, 1.0);
-                p.circle_filled(c, 2.3, LIME);
+                widgets::ring_glow(p, c, 7.6, 2.4, 0.72, LIME, 0.0);
+                p.circle_filled(c, 2.2, LIME);
             }
             ui.label(theme::strong("Lockin", 14.5, TEXT));
-            // Small version pill instead of the old flat "native" label.
-            let (pill_rect, _) = ui.allocate_exact_size(Vec2::new(46.0, 20.0), Sense::hover());
+            // DESKTOP badge
+            let (drect, _) = ui.allocate_exact_size(Vec2::new(58.0, 19.0), Sense::hover());
             {
                 let p = ui.painter();
-                p.rect_filled(pill_rect, CornerRadius::same(99), alpha(LIME, 18));
+                p.rect_filled(drect, CornerRadius::same(5), alpha(Color32::WHITE, 7));
                 p.rect_stroke(
-                    pill_rect,
-                    CornerRadius::same(99),
-                    Stroke::new(1.0, alpha(LIME, 55)),
+                    drect,
+                    CornerRadius::same(5),
+                    Stroke::new(1.0, BORDER),
                     egui::StrokeKind::Inside,
                 );
                 p.text(
-                    pill_rect.center(),
+                    drect.center(),
                     Align2::CENTER_CENTER,
-                    "4.0",
-                    egui::FontId::proportional(10.0),
-                    alpha(LIME, 190),
+                    "DESKTOP",
+                    egui::FontId::new(8.8, egui::FontFamily::Monospace),
+                    MUTED,
                 );
             }
-            let buttons_w = 38.0 * 3.0 + 18.0;
-            let drag_w = (ui.available_width() - buttons_w).max(0.0);
+            ui.add_space(2.0);
+            // Guard status pill (click jumps to Blocking)
+            let status_galley = ui.painter().layout_no_wrap(
+                status_text.to_owned(),
+                widgets::font_id(11.5, true),
+                status_col,
+            );
+            let status_w = (status_galley.size().x + 34.0).max(80.0);
+            let (srect, sresp) = ui.allocate_exact_size(Vec2::new(status_w, 26.0), Sense::click());
+            {
+                let hov = sresp.hovered();
+                let p = ui.painter();
+                p.rect_filled(
+                    srect,
+                    CornerRadius::same(99),
+                    alpha(Color32::WHITE, if hov { 9 } else { 4 }),
+                );
+                p.rect_stroke(
+                    srect,
+                    CornerRadius::same(99),
+                    Stroke::new(1.0, if hov { BORDER_HI } else { BORDER }),
+                    egui::StrokeKind::Inside,
+                );
+                p.circle_filled(
+                    Pos2::new(srect.left() + 14.0, srect.center().y),
+                    3.2,
+                    status_col,
+                );
+                p.galley(
+                    Pos2::new(
+                        srect.left() + 24.0,
+                        srect.center().y - status_galley.size().y * 0.5,
+                    ),
+                    status_galley,
+                    status_col,
+                );
+                if sresp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if sresp.clicked() {
+                    go_blocking = true;
+                }
+            }
+
+            let buttons_w = 38.0 * 3.0 + 16.0;
+            let cmd_w = 224.0 + 8.0;
+            let drag_w = (ui.available_width() - cmd_w - buttons_w).max(0.0);
             let (_rect, drag) = ui.allocate_exact_size(Vec2::new(drag_w, h), Sense::click_and_drag());
             if drag.drag_started() {
                 ui.send_viewport_cmd(egui::ViewportCommand::StartDrag);
@@ -620,6 +870,70 @@ impl App {
                 let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
                 ui.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
             }
+
+            // Command palette trigger
+            let (crect, cresp) = ui.allocate_exact_size(Vec2::new(224.0, 28.0), Sense::click());
+            {
+                let hov = cresp.hovered();
+                let p = ui.painter();
+                p.rect_filled(
+                    crect,
+                    CornerRadius::same(9),
+                    alpha(Color32::WHITE, if hov { 9 } else { 5 }),
+                );
+                p.rect_stroke(
+                    crect,
+                    CornerRadius::same(9),
+                    Stroke::new(1.0, if hov { BORDER_HI } else { BORDER }),
+                    egui::StrokeKind::Inside,
+                );
+                widgets::paint_icon(
+                    p,
+                    "search",
+                    Pos2::new(crect.left() + 17.0, crect.center().y),
+                    13.0,
+                    if hov { TEXT } else { MUTED },
+                );
+                p.text(
+                    Pos2::new(crect.left() + 29.0, crect.center().y),
+                    Align2::LEFT_CENTER,
+                    "Jump to anything",
+                    widgets::font_id(12.0, false),
+                    if hov { TEXT } else { MUTED },
+                );
+                let kg = p.layout_no_wrap(
+                    "Ctrl K".to_owned(),
+                    egui::FontId::new(9.5, egui::FontFamily::Monospace),
+                    MUTED,
+                );
+                let kw = kg.size().x + 12.0;
+                let kr = Rect::from_center_size(
+                    Pos2::new(crect.right() - 10.0 - kw * 0.5, crect.center().y),
+                    Vec2::new(kw, 20.0),
+                );
+                p.rect_filled(kr, CornerRadius::same(5), alpha(Color32::WHITE, 6));
+                p.rect_stroke(
+                    kr,
+                    CornerRadius::same(5),
+                    Stroke::new(1.0, BORDER_HI),
+                    egui::StrokeKind::Inside,
+                );
+                p.galley(
+                    Pos2::new(
+                        kr.center().x - kg.size().x * 0.5,
+                        kr.center().y - kg.size().y * 0.5,
+                    ),
+                    kg,
+                    MUTED,
+                );
+                if cresp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if cresp.clicked() {
+                    open_palette = true;
+                }
+            }
+            ui.add_space(2.0);
             if self.window_button(ui, WinBtn::Minimize) {
                 ui.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
@@ -639,29 +953,29 @@ impl App {
         );
         ui.painter().add(widgets::hairline_gradient(
             line,
-            alpha(BORDER_HI, 150),
+            alpha(BORDER_HI, 120),
         ));
+        if open_palette {
+            self.palette_open = true;
+            self.palette_just_opened = true;
+            self.palette_query.clear();
+        }
+        if go_blocking {
+            self.go(View::Blocking);
+        }
     }
 
     fn rail(&mut self, ui: &mut Ui) {
         let rail_rect = ui.max_rect();
-        // Ambient corner glows inside the rail.
+        // One restrained corner wash; the rail stays mostly flat ink.
         let p = ui.painter().clone();
         widgets::radial_glow(
             &p,
             Pos2::new(rail_rect.left() - 30.0, rail_rect.top() - 60.0),
-            200.0,
             180.0,
+            160.0,
             LIME,
-            0.085,
-        );
-        widgets::radial_glow(
-            &p,
-            Pos2::new(rail_rect.right() + 20.0, rail_rect.bottom() + 30.0),
-            190.0,
-            150.0,
-            BLUE,
-            0.05,
+            0.032,
         );
         // Right edge hairline.
         let edge = Rect::from_min_max(
@@ -670,153 +984,221 @@ impl App {
         );
         p.rect_filled(edge, CornerRadius::ZERO, BORDER);
 
-        ui.spacing_mut().item_spacing.y = 6.0;
-        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 5.0;
+        ui.add_space(2.0);
         ui.horizontal(|ui| {
-            let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 14.0), Sense::hover());
-            ui.painter()
-                .rect_filled(Rect::from_center_size(dot_rect.center(), Vec2::new(3.0, 10.0)), CornerRadius::same(2), alpha(LIME, 160));
+            let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(7.0, 14.0), Sense::hover());
+            ui.painter().rect_filled(
+                Rect::from_center_size(dot_rect.center(), Vec2::new(3.0, 10.0)),
+                CornerRadius::same(2),
+                LIME,
+            );
             ui.label(theme::kicker("Workspace"));
         });
-        ui.add_space(3.0);
-        for (view, label) in NAV {
-            if widgets::nav_item(ui, label, self.view == view).clicked() {
-                self.go(view);
+        ui.add_space(4.0);
+        for (i, (view, label)) in NAV.iter().enumerate() {
+            let hint = (i + 1).to_string();
+            if widgets::nav_item_hint(ui, label, self.view == *view, Some(hint.as_str())).clicked() {
+                self.go(*view);
             }
         }
 
-        // Bottom stack: pinned to the bottom, added bottom-up.
-        let bottom_h = 248.0_f32.min(ui.available_height());
-        let rect = Rect::from_min_size(
-            Pos2::new(ui.max_rect().left(), ui.max_rect().bottom() - bottom_h),
-            Vec2::new(ui.available_width(), bottom_h),
-        );
-        let mut bottom_ui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(Layout::bottom_up(Align::Min)));
-        bottom_ui.spacing_mut().item_spacing.y = 8.0;
-        bottom_ui.horizontal(|ui| {
-            ui.label(theme::label("v4.0.0 · native rust", 10.5, DIM));
-        });
-        bottom_ui.add_space(2.0);
-        if let Some(sess) = self.st.session.clone() {
-            let now = now_ms();
-            let remaining = remaining_seconds(&sess, now);
-            let live = live_seconds(&sess, now);
-            let ongoing = sess.phase == "focus";
-            let is_paused = sess.paused_at > 0;
-            let accent = if ongoing { LIME } else { VIOLET };
-            let time = if ongoing {
-                if sess.mode == "stop" {
-                    fmt_clock_secs(live)
-                } else {
-                    fmt_clock_secs(remaining)
-                }
+        // Bottom stack: guard status, live session, profile, version.
+        let has_session = self.st.session.is_some();
+        let bottom_h = (if has_session { 320.0_f32 } else { 238.0_f32 })
+            .min(ui.available_height().max(0.0));
+        if bottom_h > 100.0 {
+            let rect = Rect::from_min_size(
+                Pos2::new(ui.max_rect().left(), ui.max_rect().bottom() - bottom_h),
+                Vec2::new(ui.available_width(), bottom_h),
+            );
+            let mut bottom_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(Layout::bottom_up(Align::Min)),
+            );
+            bottom_ui.spacing_mut().item_spacing.y = 8.0;
+            bottom_ui.horizontal(|ui| {
+                ui.label(theme::label("v4.0.0 · runs in your tray", 10.2, DIM));
+            });
+
+            // Profile card
+            let name = if self.st.profile.name.trim().is_empty() {
+                "Your name".to_string()
             } else {
-                fmt_clock_secs(remaining)
+                self.st.profile.name.clone()
             };
-            let total = if ongoing {
-                (sess.min * 60).max(1) as f32
+            let sub = if self.st.profile.exam.trim().is_empty() {
+                "Lockin".to_string()
             } else {
-                (sess.break_min * 60).max(1) as f32
+                self.st.profile.exam.clone()
             };
-            let elapsed = if ongoing {
-                if sess.mode == "stop" {
-                    live as f32
-                } else {
-                    (total as i64 - remaining).max(0) as f32
-                }
-            } else {
-                (total as i64 - remaining).max(0) as f32
-            };
-            let frac = if ongoing && sess.mode == "stop" {
-                ((live % 3600) as f32) / 3600.0
-            } else {
-                (elapsed / total).clamp(0.0, 1.0)
-            };
-            let resp = widgets::panel(
-                &mut bottom_ui,
-                14,
-                Margin::same(12),
-                CARD,
-                |ui| {
-                    ui.horizontal(|ui| {
-                        if is_paused {
-                            let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-                            ui.painter().circle_filled(r.center(), 3.2, alpha(accent, 140));
-                        } else {
-                            widgets::live_dot(ui, accent, true);
-                        }
-                        ui.label(theme::strong(
-                            if is_paused { "PAUSED" } else if ongoing { "FOCUSING" } else { "ON BREAK" },
-                            10.5,
-                            accent,
-                        ));
-                        widgets::right(ui, |ui| {
-                            ui.label(theme::strong(&time, 14.0, TEXT));
-                        });
+            widgets::panel(&mut bottom_ui, R_MD, Margin::same(10), PANEL, |ui| {
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(Vec2::new(32.0, 32.0), Sense::hover());
+                    let c = rect.center();
+                    let p = ui.painter();
+                    p.circle_filled(c, 15.0, alpha(LIME, 22));
+                    p.circle_stroke(c, 15.0, Stroke::new(1.0, alpha(LIME, 85)));
+                    let initial = name.chars().next().unwrap_or('L').to_uppercase().to_string();
+                    p.text(
+                        c,
+                        Align2::CENTER_CENTER,
+                        initial,
+                        egui::FontId::new(13.5, bold_family()),
+                        LIME,
+                    );
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(theme::strong(&name, 12.5, TEXT));
+                        ui.label(theme::label(&sub, 10.5, MUTED));
                     });
-                    ui.add_space(2.0);
-                    if !sess.label.is_empty() {
-                        ui.label(theme::label(&sess.label, 11.5, MUTED));
-                    } else {
-                        let round = if sess.mode == "pomo" {
-                            format!(" · {}/{}", sess.round, sess.rounds)
-                        } else {
-                            String::new()
-                        };
-                        ui.label(theme::label(&format!("{}{round}", mode_label(&sess.mode)), 11.5, MUTED));
-                    }
-                    ui.add_space(4.0);
-                    widgets::thin_bar(ui, frac, accent, 4.0);
-                },
-            )
-            .0;
-            let clicked = resp.interact(Sense::click());
-            if clicked.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            if clicked.clicked() {
-                audio::tick(crate::audio::Tick::Tap);
-                self.go(View::Focus);
-            }
-        }
-        // Profile card at the top of the bottom stack.
-        let name = if self.st.profile.name.trim().is_empty() {
-            "Your name".to_string()
-        } else {
-            self.st.profile.name.clone()
-        };
-        let sub = if self.st.profile.exam.trim().is_empty() {
-            "Lockin".to_string()
-        } else {
-            self.st.profile.exam.clone()
-        };
-        widgets::panel(&mut bottom_ui, 14, Margin::same(10), CARD, |ui| {
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 34.0), Sense::hover());
-                let c = rect.center();
-                ui.painter().add(widgets::blurred_rect(
-                    Rect::from_center_size(c, Vec2::splat(28.0)),
-                    15,
-                    alpha(LIME, 70),
-                    10.0,
-                ));
-                ui.painter().circle_filled(c, 16.0, mix(CARD_HI, LIME, 0.22));
-                ui.painter().circle_stroke(c, 16.0, Stroke::new(1.0, alpha(LIME, 120)));
-                let initial = name.chars().next().unwrap_or('L').to_uppercase().to_string();
-                ui.painter().text(
-                    c,
-                    Align2::CENTER_CENTER,
-                    initial,
-                    egui::FontId::new(14.0, bold_family()),
-                    LIME,
-                );
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(theme::strong(&name, 12.5, TEXT));
-                    ui.label(theme::label(&sub, 10.5, MUTED));
                 });
             });
-        });
+
+            // Guard status card
+            let now = now_ms();
+            let guard_on = self.st.settings.guard_on;
+            let active = crate::views::guard_active(&self.st, now);
+            let (g_title, g_col) = if !guard_on {
+                ("Guard off", DIM)
+            } else if active {
+                ("Guard active", LIME)
+            } else {
+                ("Guard on", TEAL)
+            };
+            let mut go_guard = false;
+            {
+                let (resp, _) = widgets::panel(&mut bottom_ui, R_MD, Margin::same(10), PANEL, |ui| {
+                    ui.horizontal(|ui| {
+                        widgets::tile(
+                            ui,
+                            if guard_on { "shield-check" } else { "shield" },
+                            g_col,
+                            28.0,
+                        );
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.label(theme::strong(g_title, 12.0, if guard_on { TEXT } else { MUTED }));
+                            ui.label(theme::label(
+                                &format!(
+                                    "{} sites · {} apps watched",
+                                    self.st.sites.len(),
+                                    self.st.apps.len()
+                                ),
+                                10.0,
+                                MUTED,
+                            ));
+                        });
+                    });
+                });
+                let clicked = resp.interact(Sense::click());
+                if clicked.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if clicked.clicked() {
+                    audio::tick(crate::audio::Tick::Tap);
+                    go_guard = true;
+                }
+            }
+            if go_guard {
+                self.go(View::Blocking);
+            }
+
+            // Live session card
+            if let Some(sess) = self.st.session.clone() {
+                let now = now_ms();
+                let remaining = remaining_seconds(&sess, now);
+                let live = live_seconds(&sess, now);
+                let ongoing = sess.phase == "focus";
+                let is_paused = sess.paused_at > 0;
+                let accent = if ongoing { LIME } else { VIOLET };
+                let time = if ongoing {
+                    if sess.mode == "stop" {
+                        fmt_clock_secs(live)
+                    } else {
+                        fmt_clock_secs(remaining)
+                    }
+                } else {
+                    fmt_clock_secs(remaining)
+                };
+                let total = if ongoing {
+                    (sess.min * 60).max(1) as f32
+                } else {
+                    (sess.break_min * 60).max(1) as f32
+                };
+                let elapsed = if ongoing {
+                    if sess.mode == "stop" {
+                        live as f32
+                    } else {
+                        (total as i64 - remaining).max(0) as f32
+                    }
+                } else {
+                    (total as i64 - remaining).max(0) as f32
+                };
+                let frac = if ongoing && sess.mode == "stop" {
+                    ((live % 3600) as f32) / 3600.0
+                } else {
+                    (elapsed / total).clamp(0.0, 1.0)
+                };
+                let resp = widgets::panel(
+                    &mut bottom_ui,
+                    R_MD,
+                    Margin::same(11),
+                    PANEL,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            if is_paused {
+                                let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+                                ui.painter().circle_filled(r.center(), 3.2, alpha(accent, 140));
+                            } else {
+                                widgets::live_dot(ui, accent, true);
+                            }
+                            ui.label(theme::strong(
+                                if is_paused {
+                                    "PAUSED"
+                                } else if ongoing {
+                                    "FOCUSING"
+                                } else {
+                                    "ON BREAK"
+                                },
+                                10.0,
+                                accent,
+                            ));
+                            widgets::right(ui, |ui| {
+                                ui.label(theme::num(&time, 13.0, TEXT));
+                            });
+                        });
+                        ui.add_space(1.0);
+                        if !sess.label.is_empty() {
+                            ui.label(theme::label(&sess.label, 11.0, MUTED));
+                        } else {
+                            let round = if sess.mode == "pomo" {
+                                format!(" · {}/{}", sess.round, sess.rounds)
+                            } else {
+                                String::new()
+                            };
+                            ui.label(theme::label(
+                                &format!("{}{round}", mode_label(&sess.mode)),
+                                11.0,
+                                MUTED,
+                            ));
+                        }
+                        ui.add_space(3.0);
+                        widgets::thin_bar(ui, frac, accent, 4.0);
+                    },
+                )
+                .0;
+                let clicked = resp.interact(Sense::click());
+                if clicked.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if clicked.clicked() {
+                    audio::tick(crate::audio::Tick::Tap);
+                    self.go(View::Focus);
+                }
+            }
+        }
     }
 
     fn onboarding(&mut self, ctx: &egui::Context) {
@@ -1085,6 +1467,7 @@ impl eframe::App for App {
             self.demo || self.shot.is_some() || crate::shell::headless(),
         );
         self.check_toast(ui.ctx());
+        self.handle_keys(ui.ctx());
 
         match self.st.advance_session(now) {
             Advance::None => {}
@@ -1141,7 +1524,7 @@ impl eframe::App for App {
             .show(ui, |ui| self.titlebar(ui));
 
         egui::Panel::left("rail")
-            .exact_size(212.0)
+            .exact_size(220.0)
             .resizable(false)
             .show_separator_line(false)
             .frame(Frame::new().fill(BG2).inner_margin(Margin::symmetric(14, 14)))
@@ -1150,25 +1533,51 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(28, 18)))
             .show(ui, |ui| {
-                // Ambient aurora: lime top-left, cool blue bottom-right.
+                // Ambient aurora: three quiet blobs + faint 72px grid, as in
+                // the webview. Much lower saturation than the old neon pass.
                 let rect = ui.max_rect();
                 let p = ui.painter().clone();
                 widgets::radial_glow(
                     &p,
-                    Pos2::new(rect.left() - 60.0, rect.top() - 160.0),
-                    rect.width() * 0.72,
-                    rect.height() * 0.62,
+                    Pos2::new(rect.left() - 80.0, rect.top() - 150.0),
+                    rect.width() * 0.62,
+                    rect.height() * 0.56,
                     LIME,
-                    0.11,
+                    0.055,
                 );
                 widgets::radial_glow(
                     &p,
-                    Pos2::new(rect.right() + 80.0, rect.bottom() + 40.0),
-                    rect.width() * 0.62,
-                    rect.height() * 0.55,
+                    Pos2::new(rect.right() + 90.0, rect.top() + rect.height() * 0.18),
+                    rect.width() * 0.52,
+                    rect.height() * 0.50,
                     BLUE,
-                    0.06,
+                    0.028,
                 );
+                widgets::radial_glow(
+                    &p,
+                    Pos2::new(rect.left() + rect.width() * 0.52, rect.bottom() + 110.0),
+                    rect.width() * 0.58,
+                    rect.height() * 0.46,
+                    VIOLET,
+                    0.022,
+                );
+                let grid_col = Color32::from_white_alpha(5);
+                let mut gx = rect.left() + 24.0;
+                while gx < rect.right() {
+                    p.line_segment(
+                        [Pos2::new(gx, rect.top()), Pos2::new(gx, rect.bottom())],
+                        Stroke::new(1.0, grid_col),
+                    );
+                    gx += 72.0;
+                }
+                let mut gy = rect.top() + 24.0;
+                while gy < rect.bottom() {
+                    p.line_segment(
+                        [Pos2::new(rect.left(), gy), Pos2::new(rect.right(), gy)],
+                        Stroke::new(1.0, grid_col),
+                    );
+                    gy += 72.0;
+                }
                 // View transition: 220 ms fade + rise.
                 let elapsed = self.view_started.elapsed().as_secs_f32();
                 let t = widgets::ease_out((elapsed / 0.22).clamp(0.0, 1.0));
@@ -1191,6 +1600,7 @@ impl eframe::App for App {
             self.onboarding(ui.ctx());
         }
         self.toast_overlay(ui.ctx());
+        self.palette_overlay(ui.ctx());
         if let Some(shot) = &self.shot {
             if !shot.done.load(std::sync::atomic::Ordering::Relaxed) {
                 ui.ctx().request_repaint();

@@ -7,7 +7,7 @@ pub mod progress;
 pub mod settings;
 pub mod today;
 
-use eframe::egui::{self, Layout, Pos2, Rect, Ui, Vec2};
+use eframe::egui::{self, Layout, Rect, Ui, Vec2};
 
 /// Lay out a fixed-width column inside a horizontal row.
 ///
@@ -40,27 +40,7 @@ pub fn dot(ui: &mut Ui, color: egui::Color32, size: f32) -> egui::Response {
 
 /// A small rounded status pill drawn as a label.
 pub fn pill(ui: &mut Ui, text: &str, color: egui::Color32) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_string(),
-        egui::FontId::proportional(11.0),
-        color,
-    );
-    let size = Vec2::new(galley.size().x + 16.0, galley.size().y + 8.0);
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(99), crate::theme::alpha(color, 30));
-    ui.painter().rect_stroke(
-        rect,
-        egui::CornerRadius::same(99),
-        egui::Stroke::new(1.0, crate::theme::alpha(color, 110)),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().galley(
-        Pos2::new(rect.left() + 8.0, rect.top() + 4.0),
-        galley,
-        color,
-    );
-    resp
+    crate::widgets::badge(ui, text, color)
 }
 
 /// Empty state block inside a card.

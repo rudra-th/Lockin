@@ -13,10 +13,13 @@ use eframe::egui::{
 
 pub const BG: Color32 = Color32::from_rgb(7, 8, 10);
 pub const BG2: Color32 = Color32::from_rgb(10, 12, 15);
-pub const CARD: Color32 = Color32::from_rgb(15, 17, 22);
-pub const CARD_HI: Color32 = Color32::from_rgb(23, 27, 34);
-pub const BORDER: Color32 = Color32::from_rgb(30, 34, 43);
-pub const BORDER_HI: Color32 = Color32::from_rgb(50, 57, 71);
+pub const PANEL: Color32 = Color32::from_rgb(14, 16, 21);
+pub const PANEL2: Color32 = Color32::from_rgb(18, 21, 28);
+pub const PANEL3: Color32 = Color32::from_rgb(23, 27, 36);
+pub const CARD: Color32 = Color32::from_rgb(16, 19, 25);
+pub const CARD_HI: Color32 = Color32::from_rgb(24, 28, 37);
+pub const BORDER: Color32 = Color32::from_rgb(32, 36, 46);
+pub const BORDER_HI: Color32 = Color32::from_rgb(52, 59, 74);
 pub const TEXT: Color32 = Color32::from_rgb(244, 246, 248);
 pub const MUTED: Color32 = Color32::from_rgb(154, 163, 174);
 pub const DIM: Color32 = Color32::from_rgb(110, 119, 132);
@@ -31,9 +34,9 @@ pub const WARM: Color32 = Color32::from_rgb(255, 122, 77);
 pub const RED: Color32 = Color32::from_rgb(255, 107, 107);
 pub const GOOD: Color32 = Color32::from_rgb(124, 227, 139);
 
-/// Corner radii, mirroring the mobile tokens (xl 28 / lg 18 / md 14 / sm 12).
+/// Corner radii, mirroring the web view tokens (xl 28 / lg 20 / md 14 / sm 12).
 pub const R_XL: u8 = 28;
-pub const R_LG: u8 = 18;
+pub const R_LG: u8 = 20;
 pub const R_MD: u8 = 14;
 pub const R_SM: u8 = 12;
 
@@ -215,7 +218,23 @@ pub fn strong(text: &str, size: f32, color: Color32) -> RichText {
 
 pub fn kicker(text: &str) -> RichText {
     RichText::new(text.to_uppercase())
-        .size(10.5)
+        .size(10.0)
         .color(MUTED)
-        .family(bold_family())
+        .family(FontFamily::Monospace)
+}
+
+/// Muted uppercase label with an explicit colour.
+pub fn kicker_col(text: &str, color: Color32) -> RichText {
+    RichText::new(text.to_uppercase())
+        .size(10.0)
+        .color(color)
+        .family(FontFamily::Monospace)
+}
+
+/// Monospace tabular number, used for big hero counts and clocks.
+pub fn num(text: &str, size: f32, color: Color32) -> RichText {
+    RichText::new(text)
+        .size(size)
+        .color(color)
+        .family(FontFamily::Monospace)
 }

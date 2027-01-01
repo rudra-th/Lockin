@@ -69,6 +69,19 @@ the Android shell follows once it ships.
   the old modal and can be replayed from Settings. Synthesized 48 kHz audio
   adds tactile ticks and Bell/Soft/Pulse chimes honoring the Tactile, Chimes
   and Chime voice settings (silent in headless/demo captures).
+- **Native desktop webview-parity redesign.** The egui shell now mirrors the
+  Tauri webview's design language: crisp 1 px-bordered ink cards with tinted
+  accents and one soft shadow (no radial washes or heavy halos), mono kickers
+  and numerals, 40+ named vector icons, a calmer command palette (`Ctrl K`)
+  with 1–6 view shortcuts, a 220 px rail with keycap hints, guard card and
+  profile card, and a subtler three-blob aurora over a faint 72 px grid. All
+  six views were rebuilt around the webview layout: Today's giant minutes and
+  ring hero with momentum and next-up cards, Focus segmented modes and hold
+  ring, Plan stat cards and palette brushes with a sticky day header,
+  Blocking's radar hero with letter-mark site/app rows, Progress stat cards,
+  goal ring, week bars and heatmap, and Settings' grouped icon rows, shortcuts
+  grid and account card. Buttons, switches, rings and the walkthrough drop
+  their bloom, keeping motion and sound intact.
 - **Native desktop Google sign-in fix.** The loopback page now uses a same-tab
   redirect with a live retry state instead of a popup that could be blocked;
   the local server binds `127.0.0.1` and handles concurrent connections, the

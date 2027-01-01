@@ -165,9 +165,6 @@ pub fn show(
                 } else {
                     Color32::from_rgb(32, 37, 47)
                 };
-                if i == step && active > 0.02 {
-                    p.add(widgets::blurred_rect(r, 3, alpha(LIME, 90), 10.0));
-                }
                 p.rect_filled(r, CornerRadius::same(3), fill);
             }
 
@@ -289,7 +286,7 @@ fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced
         rect.width() * 0.62,
         rect.height() * 0.85,
         LIME,
-        0.125 + 0.02 * breath,
+        0.055 + 0.012 * breath,
     );
     widgets::radial_glow(
         p,
@@ -297,7 +294,7 @@ fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced
         rect.width() * 0.55,
         rect.height() * 0.72,
         if step == 1 { LIME } else { BLUE },
-        0.075 + 0.015 * breath,
+        0.035 + 0.008 * breath,
     );
     widgets::radial_glow(
         p,
@@ -309,7 +306,7 @@ fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced
             2 => AMBER,
             _ => LIME,
         },
-        0.055,
+        0.03,
     );
     // Faint dot grid for texture.
     let mut y = rect.top() + 40.0;
@@ -353,8 +350,8 @@ fn paint_brand_mark(p: &egui::Painter, c: Pos2, time: f32, reduced: bool) {
     } else {
         (time * 1.1).sin() * 0.5 + 0.5
     };
-    widgets::radial_glow(p, c, 20.0, 20.0, LIME, 0.22 + 0.06 * wave);
-    widgets::ring_glow(p, c, 10.0, 2.8, 0.72, LIME, 0.9);
+    let _ = wave;
+    widgets::ring_glow(p, c, 10.0, 2.8, 0.72, LIME, 0.0);
     p.circle_filled(c, 2.6, LIME);
 }
 
@@ -393,13 +390,11 @@ fn paint_emblem_row(ui: &mut Ui, step: usize, accent: Color32, time: f32, reduce
         } else {
             (time * 1.35).sin() * 0.5 + 0.5
         };
-        widgets::radial_glow(p, c, 34.0, 34.0, accent, 0.20 + 0.07 * breath);
+        let _ = breath;
         // Quiet orbit track + rotating bright arc with a bead.
         p.circle_stroke(c, 25.0, Stroke::new(1.2, alpha(accent, 42)));
         let start = spin;
         let end = arc_stroke(p, c, 25.0, start, 2.0, alpha(accent, 230), 2.6);
-        arc_stroke(p, c, 25.0, start, 2.0, alpha(accent, 40), 7.0);
-        widgets::radial_glow(p, end, 12.0, 12.0, accent, 0.55);
         p.circle_filled(end, 3.1, mix(accent, Color32::WHITE, 0.35));
         // Rotating tiny satellite opposite the arc.
         let sat = start + 3.7;
@@ -411,7 +406,7 @@ fn paint_emblem_row(ui: &mut Ui, step: usize, accent: Color32, time: f32, reduce
         // Center icon per scene.
         match step {
             0 => {
-                widgets::ring_glow(p, c, 11.5, 3.4, 0.72, accent, 0.8);
+                widgets::ring_glow(p, c, 11.5, 3.4, 0.72, accent, 0.0);
                 p.circle_filled(c, 3.1, accent);
             }
             1 => {
@@ -614,14 +609,6 @@ fn paint_week_preview(ui: &mut Ui, rect: Rect, goal_min: i64) {
         Stroke::new(1.0, BORDER),
         egui::StrokeKind::Inside,
     );
-    widgets::radial_glow(
-        p,
-        Pos2::new(rect.center().x, rect.top() + 8.0),
-        rect.width() * 0.6,
-        rect.height() * 0.5,
-        LIME,
-        0.07,
-    );
     let fill = widgets::smooth((goal_min as f32 / 360.0).clamp(0.0, 1.0));
     let base_y = rect.bottom() - 24.0;
     let top_y = rect.top() + 12.0;
@@ -636,9 +623,6 @@ fn paint_week_preview(ui: &mut Ui, rect: Rect, goal_min: i64) {
         p.rect_filled(track, CornerRadius::same(5), Color32::from_white_alpha(10));
         let bar = Rect::from_min_max(Pos2::new(x - 5.0, base_y - h), Pos2::new(x + 5.0, base_y));
         let accent = if i == 3 { LIME2 } else { alpha(LIME, 205) };
-        if i == 3 {
-            p.add(widgets::blurred_rect(bar, 5, alpha(LIME, 90), 10.0));
-        }
         p.rect_filled(bar, CornerRadius::same(5), accent);
         p.text(
             Pos2::new(x, base_y + 13.0),
@@ -733,10 +717,9 @@ fn feature_tile(ui: &mut Ui, w: f32, kind: usize, accent: Color32, title: &str, 
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::hover());
                 let p = ui.painter();
                 let c = rect.center();
-                widgets::radial_glow(p, c, 15.0, 15.0, accent, 0.25);
                 match kind {
                     0 => {
-                        widgets::ring_glow(p, c, 8.0, 2.4, 0.72, accent, 0.7);
+                        widgets::ring_glow(p, c, 8.0, 2.4, 0.72, accent, 0.0);
                         p.circle_filled(c, 2.0, accent);
                     }
                     1 => {

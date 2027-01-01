@@ -130,50 +130,50 @@ pub fn hairline_gradient(rect: Rect, color: Color32) -> Shape {
 
 fn card_shapes(rect: Rect, radius: u8, fill: Color32, accent: Color32, glow_strength: f32) -> Shape {
     let rr = CornerRadius::same(radius);
+    // Crisp, low-spread shadow matching the webview --shadow token.
     let shadow = blurred_rect(
-        rect.translate(Vec2::new(0.0, 10.0)),
+        rect.translate(Vec2::new(0.0, 12.0)),
         radius,
-        Color32::from_black_alpha(80),
-        30.0,
+        Color32::from_black_alpha(105),
+        34.0,
     );
-    let body = Shape::Rect(egui::epaint::RectShape::filled(rect, rr, fill));
+    let body_fill = if fill == CARD { PANEL } else { fill };
+    let body = Shape::Rect(egui::epaint::RectShape::filled(rect, rr, body_fill));
+    let active = glow_strength > 0.06;
+    let border_col = if active {
+        mix(BORDER, accent, 0.26)
+    } else {
+        BORDER
+    };
     let border = Shape::Rect(egui::epaint::RectShape::stroke(
         rect,
         rr,
-        Stroke::new(1.0, if glow_strength > 0.07 { mix(BORDER, accent, 0.35) } else { BORDER }),
+        Stroke::new(1.0, border_col),
         egui::StrokeKind::Inside,
     ));
-    let inset = radius as f32 + 4.0;
+    let inset = radius as f32 * 0.55 + 2.0;
     let mut shape = vec![shadow, body, border];
     if rect.width() > inset * 2.0 {
+        // Inset top highlight: rgba(255,255,255,.04).
         let hi = Rect::from_min_max(
             Pos2::new(rect.left() + inset, rect.top() + 1.0),
-            Pos2::new(rect.right() - inset, rect.top() + 2.2),
+            Pos2::new(rect.right() - inset, rect.top() + 2.0),
         );
-        shape.push(hairline_gradient(hi, Color32::from_white_alpha(26)));
+        shape.push(hairline_gradient(hi, Color32::from_white_alpha(22)));
     }
-    // A whisper of accent in the top-left corner, like the mobile aurora.
-    if glow_strength > 0.001 {
-        shape.push(radial_shape(
-            Pos2::new(rect.left() + 40.0, rect.top()),
-            220.0,
-            120.0,
-            accent,
-            glow_strength,
-        ));
-    }
-    if glow_strength > 0.065 {
-        // A faint accent seam along the top edge for live/active cards.
+    if active {
+        // A calm accent seam replaces the old corner wash. No blurred halo.
         let seam = Rect::from_min_max(
-            Pos2::new(rect.left() + inset + 8.0, rect.top() + 1.0),
-            Pos2::new(rect.right() - inset - 8.0, rect.top() + 2.0),
+            Pos2::new(rect.left() + inset + 6.0, rect.top() + 1.0),
+            Pos2::new(rect.right() - inset - 6.0, rect.top() + 2.2),
         );
-        shape.push(hairline_gradient(seam, alpha(accent, ((glow_strength - 0.045) * 2200.0).min(90.0) as u8)));
+        let strength = (0.05 + glow_strength * 1.4).clamp(0.0, 0.45);
+        shape.push(hairline_gradient(seam, alpha(accent, (strength * 255.0) as u8)));
     }
     Shape::Vec(shape)
 }
 
-/// A rounded panel with shadow, border, top glass highlight and corner glow.
+/// A rounded panel with a crisp hairline border, soft shadow and top highlight.
 pub fn panel<R>(
     ui: &mut Ui,
     radius: u8,
@@ -181,10 +181,11 @@ pub fn panel<R>(
     fill: Color32,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> (Response, R) {
-    panel_accent(ui, radius, margin, fill, LIME, 0.045, add)
+    panel_accent(ui, radius, margin, fill, LIME, 0.0, add)
 }
 
-/// A panel whose corner glow and top seam carry `accent` at `strength`.
+/// Kept for call sites that pass an accent: now only tints the border and
+/// adds a restrained top seam — no radial halo.
 pub fn panel_accent<R>(
     ui: &mut Ui,
     radius: u8,
@@ -208,10 +209,20 @@ pub fn panel_accent<R>(
     (inner.response, inner.inner)
 }
 
-/// A card that lights up in `accent` while `intensity` is above zero.
+/// A card highlighted in `accent` while `intensity` is above zero. Uses a
+/// tinted border and hairline seam rather than a neon wash.
 pub fn glow_card(ui: &mut Ui, accent: Color32, intensity: f32, add: impl FnOnce(&mut Ui)) {
-    let glow_strength = 0.05 + 0.085 * intensity.clamp(0.0, 1.0);
-    panel_accent(ui, R_LG, Margin::same(18), CARD, accent, glow_strength, add);
+    let strength = 0.07 + 0.05 * intensity.clamp(0.0, 1.0);
+    panel_accent(ui, R_LG, Margin::same(18), CARD, accent, strength, add);
+}
+
+/// Draw a short vertical accent bar on the left edge of an already painted
+/// panel. Call inside the card closure with the desired height.
+pub fn accent_rule(ui: &mut Ui, accent: Color32, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(3.0, height), Sense::hover());
+    let p = ui.painter();
+    let bar = Rect::from_center_size(rect.center(), Vec2::new(3.0, height));
+    p.rect_filled(bar, CornerRadius::same(2), accent);
 }
 
 // ---------------------------------------------------------------------------
@@ -279,14 +290,14 @@ fn draw_button(ui: &mut Ui, text: &str, enabled: bool, look: BtnLook) -> Respons
     let rr = CornerRadius::same(look.radius);
     let painter = ui.painter();
 
-    // Hover halo: a soft blurred bloom under the button.
-    let halo_a = look.glow.a() as f32 / 255.0 * look.glow_alpha * hov;
+    // Hover halo: a tight lift, not a neon bloom.
+    let halo_a = look.glow.a() as f32 / 255.0 * look.glow_alpha * hov * 0.6;
     if halo_a > 0.005 {
         let bloom = blurred_rect(
-            r.translate(Vec2::new(0.0, 3.0)).expand(1.0),
+            r.translate(Vec2::new(0.0, 2.0)).expand(0.5),
             look.radius,
             alpha(look.glow, (halo_a * 255.0) as u8),
-            18.0,
+            10.0,
         );
         painter.add(bloom);
     }
@@ -329,10 +340,10 @@ pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
             fg: INK,
             fill: LIME,
             fill_hover: LIME2,
-            stroke: alpha(Color32::WHITE, 40),
-            stroke_hover: alpha(Color32::WHITE, 90),
+            stroke: alpha(Color32::WHITE, 34),
+            stroke_hover: alpha(Color32::WHITE, 80),
             glow: LIME,
-            glow_alpha: 0.55,
+            glow_alpha: 0.16,
             pad: 18.0,
             height: 38.0,
             size: 13.0,
@@ -341,11 +352,11 @@ pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
         }
     } else {
         BtnLook {
-            fg: alpha(TEXT, 110),
-            fill: mix(CARD_HI, LIME, 0.14),
-            fill_hover: mix(CARD_HI, LIME, 0.14),
-            stroke: alpha(LIME, 34),
-            stroke_hover: alpha(LIME, 34),
+            fg: alpha(MUTED, 130),
+            fill: alpha(Color32::WHITE, 8),
+            fill_hover: alpha(Color32::WHITE, 8),
+            stroke: BORDER,
+            stroke_hover: BORDER,
             glow: Color32::TRANSPARENT,
             glow_alpha: 0.0,
             pad: 18.0,
@@ -409,8 +420,7 @@ pub fn icon_button(ui: &mut Ui, glyph: &str) -> Response {
     let r = Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.08 * press));
     let p = ui.painter();
     if hov > 0.01 {
-        p.add(blurred_rect(r, 8, alpha(RED, (60.0 * hov) as u8), 10.0));
-        p.rect_filled(r, CornerRadius::same(8), alpha(RED, (30.0 * hov) as u8));
+        p.rect_filled(r, CornerRadius::same(8), alpha(RED, (28.0 * hov) as u8));
     }
     p.text(
         r.center(),
@@ -430,12 +440,12 @@ pub fn ghost_enabled(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     let look = if enabled {
         BtnLook {
             fg: TEXT,
-            fill: CARD_HI,
-            fill_hover: Color32::from_rgb(31, 36, 46),
+            fill: alpha(Color32::WHITE, 10),
+            fill_hover: alpha(Color32::WHITE, 18),
             stroke: BORDER,
-            stroke_hover: mix(BORDER_HI, LIME, 0.35),
+            stroke_hover: BORDER_HI,
             glow: LIME,
-            glow_alpha: 0.16,
+            glow_alpha: 0.0,
             pad: 15.0,
             height: 38.0,
             size: 13.0,
@@ -445,8 +455,8 @@ pub fn ghost_enabled(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     } else {
         BtnLook {
             fg: alpha(MUTED, 150),
-            fill: CARD_HI,
-            fill_hover: CARD_HI,
+            fill: alpha(Color32::WHITE, 6),
+            fill_hover: alpha(Color32::WHITE, 6),
             stroke: BORDER,
             stroke_hover: BORDER,
             glow: Color32::TRANSPARENT,
@@ -473,7 +483,7 @@ pub fn danger(ui: &mut Ui, text: &str) -> Response {
             stroke: alpha(RED, 75),
             stroke_hover: alpha(RED, 150),
             glow: RED,
-            glow_alpha: 0.3,
+            glow_alpha: 0.06,
             pad: 15.0,
             height: 38.0,
             size: 13.0,
@@ -487,18 +497,18 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, accent: Color32) -> Respons
     let (fg, fill, fill_hover, stroke, stroke_hover, glow_col, ga) = if selected {
         (
             accent,
+            alpha(accent, 24),
             alpha(accent, 34),
-            alpha(accent, 52),
-            alpha(accent, 170),
+            alpha(accent, 125),
             accent,
             accent,
-            0.22,
+            0.05,
         )
     } else {
         (
             MUTED,
-            CARD_HI,
-            Color32::from_rgb(29, 34, 44),
+            alpha(Color32::WHITE, 8),
+            alpha(Color32::WHITE, 15),
             BORDER,
             BORDER_HI,
             Color32::TRANSPARENT,
@@ -530,18 +540,18 @@ pub fn small_chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
     let (fg, fill, fill_hover, stroke, stroke_hover, glow_col, ga) = if selected {
         (
             LIME,
-            alpha(LIME, 30),
-            alpha(LIME, 46),
-            alpha(LIME, 170),
+            alpha(LIME, 22),
+            alpha(LIME, 32),
+            alpha(LIME, 115),
             LIME,
             LIME,
-            0.2,
+            0.0,
         )
     } else {
         (
             MUTED,
-            CARD_HI,
-            Color32::from_rgb(29, 34, 44),
+            alpha(Color32::WHITE, 8),
+            alpha(Color32::WHITE, 15),
             BORDER,
             BORDER_HI,
             Color32::TRANSPARENT,
@@ -579,13 +589,13 @@ pub fn toggle_chip(ui: &mut Ui, text: &str, on: bool, accent: Color32) -> Respon
             accent,
             mix(accent, Color32::WHITE, 0.3),
             accent,
-            0.4,
+            0.08,
         )
     } else {
         (
             MUTED,
-            CARD_HI,
-            Color32::from_rgb(29, 34, 44),
+            alpha(Color32::WHITE, 8),
+            alpha(Color32::WHITE, 15),
             BORDER,
             BORDER_HI,
             Color32::TRANSPARENT,
@@ -626,44 +636,26 @@ pub fn switch(ui: &mut Ui, on: bool, accent: Color32) -> Response {
         audio::tick(Tick::Tap);
     }
     let p = ui.painter();
-    let track = Rect::from_center_size(rect.center(), Vec2::new(40.0, 22.0));
-    if t > 0.02 {
-        p.add(blurred_rect(
-            track.expand(1.0),
-            11,
-            alpha(accent, (0.35 * t * 255.0) as u8),
-            14.0,
-        ));
-    }
+    let track = Rect::from_center_size(rect.center(), Vec2::new(40.0, 24.0));
     let track_fill = mix(
-        mix(Color32::from_rgb(28, 32, 41), Color32::from_rgb(38, 43, 55), hov),
+        mix(Color32::from_rgb(25, 29, 38), Color32::from_rgb(34, 39, 51), hov),
         accent,
         t,
     );
-    p.rect_filled(track, CornerRadius::same(11), track_fill);
+    p.rect_filled(track, CornerRadius::same(12), track_fill);
     p.rect_stroke(
         track,
-        CornerRadius::same(11),
+        CornerRadius::same(12),
         Stroke::new(
             1.0,
-            mix(
-                mix(BORDER_HI, accent, t * 0.6),
-                Color32::WHITE,
-                hov * 0.15,
-            ),
+            mix(mix(BORDER, BORDER_HI, hov).gamma_multiply(1.1), accent, t * 0.55),
         ),
         egui::StrokeKind::Inside,
     );
-    let x = track.left() + 11.0 + (track.width() - 22.0) * t;
+    let x = track.left() + 12.0 + (track.width() - 24.0) * t;
     let thumb_c = Pos2::new(x, track.center().y);
-    let thumb = mix(Color32::from_rgb(190, 198, 208), INK, t);
-    p.circle_filled(thumb_c, 8.0, thumb);
-    // tiny top shine on the thumb
-    p.circle_filled(
-        Pos2::new(thumb_c.x - 2.0, thumb_c.y - 2.5),
-        2.2,
-        Color32::from_white_alpha((30.0 + 30.0 * (1.0 - t)) as u8),
-    );
+    let thumb = mix(Color32::from_rgb(196, 204, 214), INK, t);
+    p.circle_filled(thumb_c, 9.0, thumb);
     resp
 }
 
@@ -690,19 +682,11 @@ pub fn check_circle(ui: &mut Ui, checked: bool) -> Response {
     }
     let p = ui.painter();
     let c = rect.center();
-    if t > 0.02 {
-        p.add(blurred_rect(
-            Rect::from_center_size(c, Vec2::splat(17.0)),
-            9,
-            alpha(LIME, (0.4 * t * 255.0) as u8),
-            10.0,
-        ));
-    }
     let fill = mix(Color32::TRANSPARENT, LIME, t);
     let stroke_col = mix(mix(BORDER_HI, LIME, hov * 0.5), LIME2, t);
     p.circle(c, 9.0, fill, Stroke::new(1.5, stroke_col));
     if hov > 0.01 && t < 0.5 {
-        p.circle_filled(c, 3.0 + hov * 2.0, alpha(LIME, (hov * 70.0) as u8));
+        p.circle_filled(c, 2.0 + hov * 1.5, alpha(LIME, (hov * 50.0) as u8));
     }
     if t > 0.25 {
         // Tick draws on as the circle fills.
@@ -729,11 +713,9 @@ pub fn live_dot(ui: &mut Ui, color: Color32, active: bool) -> Response {
     let c = rect.center();
     if active {
         let wave = pulse(ui, 1.0 / 1.8);
-        let halo = pulse(ui, 1.0 / 1.8 + 0.2);
-        radial_glow(p, c, 10.0, 10.0, color, 0.28 + 0.2 * wave);
-        let ring_r = 4.0 + 3.2 * (1.0 - wave);
-        p.circle_stroke(c, ring_r, Stroke::new(1.2, alpha(color, ((wave) * 130.0) as u8)));
-        p.circle_filled(c, 3.6, alpha(color, (150.0 + 105.0 * halo) as u8));
+        let ring_r = 4.4 + 3.0 * (1.0 - wave);
+        p.circle_stroke(c, ring_r, Stroke::new(1.1, alpha(color, (wave * 95.0) as u8)));
+        p.circle_filled(c, 3.6, color);
         if !reduced_motion() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(40));
@@ -771,17 +753,7 @@ pub fn ring_glow(
     if frac <= 0.0001 {
         return;
     }
-    if halo > 0.005 {
-        radial_glow(
-            painter,
-            center,
-            radius + thickness * 1.6,
-            radius + thickness * 1.6,
-            color,
-            0.16 * halo,
-        );
-    }
-    let segments = ((frac * 160.0).ceil() as usize).max(2);
+    let segments = ((frac * 180.0).ceil() as usize).max(2);
     let mut pts: Vec<Pos2> = Vec::with_capacity(segments + 1);
     for i in 0..=segments {
         let t = i as f32 / segments as f32;
@@ -791,23 +763,22 @@ pub fn ring_glow(
             center.y + angle.sin() * radius,
         ));
     }
-    // Halo pass: wider translucent strokes under the crisp arc.
+    // Restrained halo: a slim translucent rim, never a blurred bloom.
     if halo > 0.005 {
         let halo_stroke = Stroke::new(
-            thickness + 6.0,
-            alpha(color, (0.16 * halo * 255.0) as u8),
+            thickness + 4.0,
+            alpha(color, (0.10 * halo * 255.0) as u8),
         );
         for w in pts.windows(2) {
             painter.line_segment([w[0], w[1]], halo_stroke);
         }
     }
-    // Main arc: slightly thicker in the middle for an organic taper.
     for w in pts.windows(2) {
         painter.line_segment([w[0], w[1]], Stroke::new(thickness, color));
     }
-    // Soft bright tip.
+    // Rounded cap at the moving tip.
     if let Some(last) = pts.last() {
-        painter.circle_filled(*last, thickness * 0.5, mix(color, Color32::WHITE, 0.25));
+        painter.circle_filled(*last, thickness * 0.5, mix(color, Color32::WHITE, 0.18));
     }
     let start = Pos2::new(center.x, center.y - radius);
     painter.circle_filled(start, thickness / 2.0, color);
@@ -847,20 +818,18 @@ pub fn slider(ui: &mut Ui, value: &mut f32, min: f32, max: f32, step: f32) -> Re
         0.14,
     );
     let p = ui.painter();
-    p.rect_filled(track, CornerRadius::same(3), Color32::from_rgb(24, 28, 37));
+    p.rect_filled(track, CornerRadius::same(3), alpha(Color32::WHITE, 12));
     if anim > 0.005 {
         let fill = Rect::from_min_max(
             track.min,
             Pos2::new(track.left() + track.width() * anim, track.bottom()),
         );
-        p.add(blurred_rect(fill, 3, alpha(LIME, 90), 7.0));
         p.rect_filled(fill, CornerRadius::same(3), LIME);
     }
     let thumb_c = Pos2::new(track.left() + track.width() * anim, rect.center().y);
-    radial_glow(p, thumb_c, 15.0 + 4.0 * hov, 15.0 + 4.0 * hov, LIME, 0.2 + 0.2 * hov);
-    let r = 7.5 + hov;
-    p.circle_filled(thumb_c, r, mix(LIME, Color32::WHITE, 0.12 + 0.1 * hov));
-    p.circle_filled(thumb_c, 2.8, INK);
+    let r = 7.5 + hov * 0.8;
+    p.circle_filled(thumb_c, r, mix(LIME, Color32::WHITE, 0.10 + 0.08 * hov));
+    p.circle_filled(thumb_c, 2.6, INK);
     resp.mark_changed();
     resp
 }
@@ -878,21 +847,20 @@ pub fn thin_bar(ui: &mut Ui, frac: f32, accent: Color32, height: f32) -> Respons
     };
     let radius = (height / 2.0).round() as u8;
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(radius), Color32::from_rgb(24, 28, 37));
+    p.rect_filled(rect, CornerRadius::same(radius), alpha(Color32::WHITE, 12));
     if f > 0.0 {
         let w = (rect.width() * f).max(height);
         let fill = Rect::from_min_size(rect.min, Vec2::new(w.min(rect.width()), rect.height()));
         let fr = CornerRadius::same(radius);
-        p.add(blurred_rect(
-            fill,
-            radius,
-            alpha(accent, 110),
-            (height * 0.9).max(6.0),
-        ));
         p.rect_filled(fill, fr, accent);
-        // Bright tip glow.
-        let tip = Pos2::new(fill.right() - height * 0.5, fill.center().y);
-        radial_glow(p, tip, height * 1.4, height * 1.4, mix(accent, Color32::WHITE, 0.4), 0.5);
+        // Single crisp highlight instead of a neon tip.
+        if fill.width() > height + 4.0 {
+            let hi = Rect::from_min_max(
+                Pos2::new(fill.left() + height * 0.5, fill.top() + 1.0),
+                Pos2::new(fill.right() - height * 0.5, fill.top() + 1.0 + (height * 0.18).max(1.0)),
+            );
+            p.rect_filled(hi, CornerRadius::same(1), alpha(Color32::WHITE, 45));
+        }
     }
     resp
 }
@@ -982,11 +950,283 @@ fn paint_nav_icon(p: &Painter, name: &str, c: Pos2, color: Color32) {
     }
 }
 
+fn arc_points(c: Pos2, r: f32, a0: f32, a1: f32, n: usize) -> Vec<Pos2> {
+    (0..=n)
+        .map(|i| {
+            let a = a0 + (a1 - a0) * i as f32 / n as f32;
+            Pos2::new(c.x + a.cos() * r, c.y + a.sin() * r)
+        })
+        .collect()
+}
+
+/// Line/solid vector icon set shared across the shell and views.
+pub fn paint_icon(p: &Painter, name: &str, c: Pos2, size: f32, color: Color32) {
+    let h = (size * 0.5).max(3.0);
+    let sw = (size * 0.105).clamp(1.25, 2.2);
+    let s = Stroke::new(sw, color);
+    let pt = |x: f32, y: f32| Pos2::new(c.x + x * h, c.y + y * h);
+    let line = |pts: Vec<Pos2>, st: Stroke| {
+        p.add(Shape::line(pts, st));
+    };
+    let closed = |pts: Vec<Pos2>, fill: Color32, st: Stroke| {
+        p.add(Shape::convex_polygon(pts, fill, st));
+    };
+    match name {
+        "today" | "target" => {
+            p.circle_stroke(c, h * 0.72, s);
+            p.circle_filled(c, h * 0.26, color);
+        }
+        "focus" => {
+            p.circle_stroke(c, h * 0.60, s);
+            p.circle_filled(c, h * 0.22, color);
+            for (dx, dy) in [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+                p.line_segment(
+                    [pt(dx * 0.66, dy * 0.66), pt(dx * 0.9, dy * 0.9)],
+                    s,
+                );
+            }
+        }
+        "play" => {
+            closed(
+                vec![pt(-0.45, -0.62), pt(0.66, 0.0), pt(-0.45, 0.62)],
+                color,
+                Stroke::NONE,
+            );
+        }
+        "pause" => {
+            p.rect_filled(
+                Rect::from_min_max(pt(-0.5, -0.62), pt(-0.14, 0.62)),
+                CornerRadius::same(2),
+                color,
+            );
+            p.rect_filled(
+                Rect::from_min_max(pt(0.14, -0.62), pt(0.5, 0.62)),
+                CornerRadius::same(2),
+                color,
+            );
+        }
+        "clock" | "timer" => {
+            p.circle_stroke(c, h * 0.72, s);
+            p.line_segment([c, pt(0.0, -0.42)], s);
+            p.line_segment([c, pt(0.32, 0.18)], s);
+        }
+        "calendar" | "plan" => {
+            let r = Rect::from_min_max(pt(-0.72, -0.58), pt(0.72, 0.72));
+            p.rect_stroke(r, CornerRadius::same(3), s, egui::StrokeKind::Inside);
+            p.line_segment([pt(-0.72, -0.2), pt(0.72, -0.2)], s);
+            p.line_segment([pt(-0.34, -0.84), pt(-0.34, -0.42)], s);
+            p.line_segment([pt(0.34, -0.84), pt(0.34, -0.42)], s);
+        }
+        "shield" | "block" | "shield-check" => {
+            let pts = vec![
+                pt(0.0, -0.8),
+                pt(0.62, -0.54),
+                pt(0.57, 0.14),
+                pt(0.0, 0.82),
+                pt(-0.57, 0.14),
+                pt(-0.62, -0.54),
+            ];
+            p.add(Shape::convex_polygon(pts.clone(), Color32::TRANSPARENT, s));
+            if name == "shield-check" {
+                line(vec![pt(-0.28, 0.0), pt(-0.06, 0.22), pt(0.32, -0.2)], s);
+            }
+        }
+        "chart" | "progress" => {
+            for (x, top) in [(-0.55, 0.05), (0.0, -0.62), (0.55, -0.28)] {
+                let r = Rect::from_min_max(pt(x - 0.17, top), pt(x + 0.17, 0.68));
+                p.rect_filled(r, CornerRadius::same(2), color);
+            }
+        }
+        "settings" | "sliders" => {
+            for (y, knob) in [(-0.34, 0.24), (0.34, -0.24)] {
+                p.line_segment([pt(-0.72, y), pt(0.72, y)], s);
+                p.circle_filled(pt(knob, y), h * 0.2, color);
+            }
+        }
+        "flame" => {
+            closed(
+                vec![pt(-0.34, 0.02), pt(0.0, -0.84), pt(0.34, 0.02)],
+                color,
+                Stroke::NONE,
+            );
+            p.circle_filled(pt(0.0, 0.24), h * 0.5, color);
+        }
+        "check" => {
+            line(vec![pt(-0.55, 0.05), pt(-0.12, 0.48), pt(0.62, -0.48)], Stroke::new(sw.max(1.8), color));
+        }
+        "bolt" => {
+            p.add(Shape::closed_line(
+                vec![
+                    pt(0.16, -0.82),
+                    pt(-0.48, 0.08),
+                    pt(-0.05, 0.08),
+                    pt(-0.18, 0.82),
+                    pt(0.48, -0.08),
+                    pt(0.05, -0.08),
+                ],
+                s,
+            ));
+        }
+        "globe" => {
+            p.circle_stroke(c, h * 0.72, s);
+            p.line_segment([pt(-0.72, 0.0), pt(0.72, 0.0)], s);
+            let ellipse = arc_points(c, h * 0.72, 0.0, TAU, 28)
+                .into_iter()
+                .map(|q| Pos2::new(c.x + (q.x - c.x) * 0.46, q.y))
+                .collect();
+            p.add(Shape::closed_line(ellipse, s));
+        }
+        "app" | "grid" => {
+            for (dx, dy) in [(-0.38, -0.38), (0.38, -0.38), (-0.38, 0.38), (0.38, 0.38)] {
+                let r = Rect::from_center_size(pt(dx, dy), Vec2::splat(h * 0.46));
+                p.rect_filled(r, CornerRadius::same(2), color);
+            }
+        }
+        "spark" => {
+            p.line_segment([pt(0.0, -0.78), pt(0.0, 0.78)], Stroke::new(sw * 0.8, color));
+            p.line_segment([pt(-0.78, 0.0), pt(0.78, 0.0)], Stroke::new(sw * 0.8, color));
+            p.line_segment([pt(-0.3, -0.3), pt(0.3, 0.3)], Stroke::new(sw * 0.7, color));
+            p.line_segment([pt(-0.3, 0.3), pt(0.3, -0.3)], Stroke::new(sw * 0.7, color));
+        }
+        "lock" => {
+            let r = Rect::from_min_max(pt(-0.56, -0.08), pt(0.56, 0.72));
+            p.rect_stroke(r, CornerRadius::same(3), s, egui::StrokeKind::Inside);
+            let arc = arc_points(pt(0.0, -0.08), h * 0.34, std::f32::consts::PI, TAU, 14);
+            p.add(Shape::line(arc, s));
+            p.circle_filled(pt(0.0, 0.32), h * 0.1, color);
+        }
+        "moon" => {
+            let outer = arc_points(pt(0.05, 0.0), h * 0.72, 0.85, 5.43, 24);
+            let inner = arc_points(pt(0.34, 0.0), h * 0.55, 4.75, 1.53, 18);
+            let mut pts = outer;
+            pts.extend(inner);
+            p.add(Shape::closed_line(pts, s));
+        }
+        "book" => {
+            let r = Rect::from_min_max(pt(-0.62, -0.72), pt(0.62, 0.72));
+            p.rect_stroke(r, CornerRadius::same(3), s, egui::StrokeKind::Inside);
+            p.line_segment([pt(-0.3, -0.72), pt(-0.3, 0.72)], s);
+            p.line_segment([pt(-0.08, -0.32), pt(0.42, -0.32)], s);
+            p.line_segment([pt(-0.08, 0.02), pt(0.42, 0.02)], s);
+        }
+        "arrow" => {
+            p.line_segment([pt(-0.68, 0.0), pt(0.64, 0.0)], s);
+            line(vec![pt(0.16, -0.42), pt(0.64, 0.0), pt(0.16, 0.42)], s);
+        }
+        "search" => {
+            p.circle_stroke(pt(-0.12, -0.12), h * 0.5, s);
+            p.line_segment([pt(0.24, 0.24), pt(0.7, 0.7)], Stroke::new(sw * 1.1, color));
+        }
+        "plus" => {
+            p.line_segment([pt(-0.62, 0.0), pt(0.62, 0.0)], s);
+            p.line_segment([pt(0.0, -0.62), pt(0.0, 0.62)], s);
+        }
+        "minus" => {
+            p.line_segment([pt(-0.62, 0.0), pt(0.62, 0.0)], s);
+        }
+        "flag" => {
+            p.line_segment([pt(-0.46, -0.78), pt(-0.46, 0.8)], s);
+            let flag = vec![pt(-0.46, -0.7), pt(0.58, -0.46), pt(-0.46, -0.08)];
+            p.add(Shape::convex_polygon(flag, color, Stroke::NONE));
+        }
+        "user" => {
+            p.circle_stroke(pt(0.0, -0.3), h * 0.32, s);
+            line(
+                vec![
+                    pt(-0.64, 0.78),
+                    pt(-0.5, 0.36),
+                    pt(-0.24, 0.18),
+                    pt(0.24, 0.18),
+                    pt(0.5, 0.36),
+                    pt(0.64, 0.78),
+                ],
+                s,
+            );
+        }
+        "edit" => {
+            line(
+                vec![
+                    pt(-0.55, 0.56),
+                    pt(-0.38, 0.08),
+                    pt(0.42, -0.7),
+                    pt(0.66, -0.46),
+                    pt(-0.14, 0.24),
+                    pt(-0.55, 0.56),
+                ],
+                s,
+            );
+        }
+        "x" | "close" => {
+            p.line_segment([pt(-0.58, -0.58), pt(0.58, 0.58)], s);
+            p.line_segment([pt(0.58, -0.58), pt(-0.58, 0.58)], s);
+        }
+        "download" => {
+            p.line_segment([pt(0.0, -0.72), pt(0.0, 0.26)], s);
+            line(vec![pt(-0.38, -0.1), pt(0.0, 0.28), pt(0.38, -0.1)], s);
+            line(vec![pt(-0.66, 0.38), pt(-0.66, 0.72), pt(0.66, 0.72), pt(0.66, 0.38)], s);
+        }
+        "trash" => {
+            p.line_segment([pt(-0.72, -0.5), pt(0.72, -0.5)], s);
+            p.line_segment([pt(-0.24, -0.5), pt(-0.18, -0.78)], s);
+            p.line_segment([pt(0.24, -0.5), pt(0.18, -0.78)], s);
+            let r = Rect::from_min_max(pt(-0.54, -0.5), pt(0.54, 0.76));
+            p.rect_stroke(r, CornerRadius::same(2), s, egui::StrokeKind::Inside);
+            p.line_segment([pt(-0.16, -0.18), pt(-0.16, 0.46)], s);
+            p.line_segment([pt(0.16, -0.18), pt(0.16, 0.46)], s);
+        }
+        "wifi" => {
+            for r in [0.78, 0.52, 0.26] {
+                let a = arc_points(c, h * r, -2.35, -0.79, 14);
+                p.add(Shape::line(a, s));
+            }
+            p.circle_filled(pt(0.0, 0.48), h * 0.1, color);
+        }
+        "sun" => {
+            p.circle_stroke(c, h * 0.34, s);
+            for i in 0..8 {
+                let a = i as f32 * TAU / 8.0;
+                let dir = Vec2::new(a.cos(), a.sin());
+                p.line_segment(
+                    [c + dir * h * 0.56, c + dir * h * 0.8],
+                    s,
+                );
+            }
+        }
+        "list" => {
+            for y in [-0.5, 0.0, 0.5] {
+                p.circle_filled(pt(-0.62, y), h * 0.09, color);
+                p.line_segment([pt(-0.34, y), pt(0.72, y)], s);
+            }
+        }
+        "home" => {
+            line(vec![pt(-0.76, 0.0), pt(0.0, -0.76), pt(0.76, 0.0)], s);
+            line(
+                vec![
+                    pt(-0.56, -0.1),
+                    pt(-0.56, 0.72),
+                    pt(0.56, 0.72),
+                    pt(0.56, -0.1),
+                ],
+                s,
+            );
+        }
+        _ => {
+            p.circle_filled(c, h * 0.32, color);
+        }
+    }
+}
+
 pub fn nav_item(ui: &mut Ui, label: &str, active: bool) -> Response {
+    nav_item_hint(ui, label, active, None)
+}
+
+/// Nav row with an optional right-aligned shortcut keycap, matching the
+/// webview rail.
+pub fn nav_item_hint(ui: &mut Ui, label: &str, active: bool, hint: Option<&str>) -> Response {
     let anim_id = ui.next_auto_id();
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
-    let t = anim_to(ui, anim_id.with("a"), if active { 1.0 } else { 0.0 }, 0.24);
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
+    let t = anim_to(ui, anim_id.with("a"), if active { 1.0 } else { 0.0 }, 0.2);
     let hov = anim_to(
         ui,
         anim_id.with("h"),
@@ -1000,24 +1240,9 @@ pub fn nav_item(ui: &mut Ui, label: &str, active: bool) -> Response {
         audio::tick(Tick::Tap);
     }
     let painter = ui.painter();
-    let rr = CornerRadius::same(12);
-    let idle_fill = mix(Color32::TRANSPARENT, CARD_HI, hov);
-    let fill = mix(idle_fill, alpha(LIME, 30), t);
-    if t > 0.03 {
-        painter.add(blurred_rect(
-            rect.expand(1.0),
-            12,
-            alpha(LIME, (0.10 * t * 255.0) as u8),
-            16.0,
-        ));
-        painter.add(radial_shape(
-            Pos2::new(rect.left() + 36.0, rect.center().y),
-            120.0,
-            40.0,
-            LIME,
-            0.10 * t,
-        ));
-    }
+    let rr = CornerRadius::same(11);
+    let idle_fill = alpha(Color32::WHITE, (hov * 10.0) as u8);
+    let fill = mix(idle_fill, alpha(LIME, 22), t);
     painter.rect_filled(rect, rr, fill);
     if t > 0.02 || hov > 0.02 {
         painter.rect_stroke(
@@ -1025,31 +1250,50 @@ pub fn nav_item(ui: &mut Ui, label: &str, active: bool) -> Response {
             rr,
             Stroke::new(
                 1.0,
-                mix(mix(BORDER, BORDER_HI, hov), alpha(LIME, 70), t),
+                mix(mix(BORDER, BORDER_HI, hov), alpha(LIME, 58), t),
             ),
             egui::StrokeKind::Inside,
         );
     }
-    // Left active bar with glow, growing in height as the item activates.
+    // Left active bar, crisp.
     if t > 0.01 {
-        let h = 22.0 * t;
+        let h = 20.0 * t;
         let bar = Rect::from_center_size(
             Pos2::new(rect.left() + 2.5, rect.center().y),
             Vec2::new(3.0, h),
         );
-        painter.add(blurred_rect(bar, 2, alpha(LIME, 130), 8.0));
         painter.rect_filled(bar, CornerRadius::same(2), LIME);
     }
     let icon_col = mix(mix(MUTED, TEXT, hov), LIME, t);
-    paint_nav_icon(painter, label, Pos2::new(rect.left() + 28.0, rect.center().y), icon_col);
+    paint_nav_icon(painter, label, Pos2::new(rect.left() + 27.0, rect.center().y), icon_col);
     let text_col = mix(mix(MUTED, TEXT, hov), LIME, t);
     painter.text(
-        Pos2::new(rect.left() + 46.0, rect.center().y),
+        Pos2::new(rect.left() + 45.0, rect.center().y),
         Align2::LEFT_CENTER,
         label,
-        font_id(14.0, true),
+        font_id(13.5, true),
         text_col,
     );
+    if let Some(k) = hint {
+        let kr = Rect::from_center_size(
+            Pos2::new(rect.right() - 18.0, rect.center().y),
+            Vec2::new(20.0, 20.0),
+        );
+        painter.rect_filled(kr, CornerRadius::same(5), alpha(Color32::WHITE, 6));
+        painter.rect_stroke(
+            kr,
+            CornerRadius::same(5),
+            Stroke::new(1.0, mix(BORDER, BORDER_HI, hov)),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            kr.center(),
+            Align2::CENTER_CENTER,
+            k,
+            FontId::new(10.0, FontFamily::Monospace),
+            mix(DIM, mix(TEXT, LIME, t), hov.max(0.35)),
+        );
+    }
     response
 }
 
@@ -1104,19 +1348,26 @@ pub fn text_input_sized(ui: &mut Ui, value: &mut String, hint: &str, width: f32)
 }
 
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str) {
+    page_header_full(ui, None, title, subtitle);
+}
+
+/// Webview-style page header with an eyebrow above the title.
+pub fn page_header_full(ui: &mut Ui, eyebrow: Option<&str>, title: &str, subtitle: &str) {
     let anim_id = ui.next_auto_id();
-    let t = anim_to(ui, anim_id, 1.0, 0.32);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(30.0, 3.0), Sense::hover());
+    let t = anim_to(ui, anim_id, 1.0, 0.28);
+    if let Some(eb) = eyebrow {
+        ui.label(kicker(eb));
+        ui.add_space(2.0);
+    }
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(28.0, 3.0), Sense::hover());
     let w = rect.width() * ease_out(t).max(0.05);
     let bar = Rect::from_min_size(rect.min, Vec2::new(w, rect.height()));
-    let p = ui.painter();
-    p.add(blurred_rect(bar, 2, alpha(LIME, 130), 8.0));
-    p.rect_filled(bar, CornerRadius::same(2), LIME);
-    ui.add_space(9.0);
+    ui.painter().rect_filled(bar, CornerRadius::same(2), LIME);
+    ui.add_space(8.0);
     ui.label(strong(title, 30.0, TEXT));
     ui.add_space(-3.0);
     ui.label(label(subtitle, 13.0, MUTED));
-    ui.add_space(12.0);
+    ui.add_space(14.0);
 }
 
 pub fn stat_card(ui: &mut Ui, label_text: &str, value: &str, sub: &str, accent: Color32) {
@@ -1124,20 +1375,197 @@ pub fn stat_card(ui: &mut Ui, label_text: &str, value: &str, sub: &str, accent: 
         ui.set_min_width(128.0);
         ui.horizontal(|ui| {
             let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-            ui.painter().add(blurred_rect(
-                dot_rect.expand(1.0),
-                4,
-                alpha(accent, 150),
-                6.0,
-            ));
-            ui.painter()
-                .circle_filled(dot_rect.center(), 3.0, accent);
+            ui.painter().circle_filled(dot_rect.center(), 3.0, accent);
             ui.label(kicker(label_text));
         });
         ui.add_space(2.0);
-        ui.label(strong(value, 25.0, accent));
+        ui.label(strong(value, 25.0, TEXT));
         ui.label(label(sub, 11.5, MUTED));
     });
+}
+
+/// Stat card with a tinted icon tile in the top-right corner.
+pub fn stat_card_icon(
+    ui: &mut Ui,
+    label_text: &str,
+    value: &str,
+    sub: &str,
+    accent: Color32,
+    icon_name: &str,
+) {
+    panel(ui, R_MD, Margin::same(14), CARD, |ui| {
+        ui.set_min_width(128.0);
+        ui.horizontal(|ui| {
+            ui.label(kicker(label_text));
+            right(ui, |ui| {
+                tile(ui, icon_name, accent, 26.0);
+            });
+        });
+        ui.add_space(-2.0);
+        ui.label(strong(value, 24.0, TEXT));
+        ui.label(label(sub, 11.5, MUTED));
+    });
+}
+
+/// Rounded tinted tile holding a vector icon.
+pub fn tile(ui: &mut Ui, name: &str, accent: Color32, size: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let p = ui.painter();
+    let rr = CornerRadius::same((size * 0.28).round() as u8);
+    p.rect_filled(rect, rr, alpha(accent, 22));
+    p.rect_stroke(
+        rect,
+        rr,
+        Stroke::new(1.0, alpha(accent, 55)),
+        egui::StrokeKind::Inside,
+    );
+    paint_icon(p, name, rect.center(), size * 0.48, accent);
+    resp
+}
+
+/// Small rounded prefix tile with a single letter (site / app rows).
+pub fn letter_mark(ui: &mut Ui, letter: &str, accent: Color32, size: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let p = ui.painter();
+    let rr = CornerRadius::same((size * 0.28).round() as u8);
+    p.rect_filled(rect, rr, alpha(accent, 22));
+    p.rect_stroke(
+        rect,
+        rr,
+        Stroke::new(1.0, alpha(accent, 60)),
+        egui::StrokeKind::Inside,
+    );
+    let ch = letter.chars().next().unwrap_or('?').to_uppercase().to_string();
+    p.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        ch,
+        font_id(size * 0.42, true),
+        accent,
+    );
+    resp
+}
+
+/// Compact status badge: uppercase text, tinted fill and hairline border.
+pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
+    let galley = ui.painter().layout_no_wrap(
+        text.to_uppercase(),
+        FontId::new(10.0, bold_family()),
+        color,
+    );
+    let size = Vec2::new(galley.size().x + 14.0, 20.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(99), alpha(color, 24));
+    p.rect_stroke(
+        rect,
+        CornerRadius::same(99),
+        Stroke::new(1.0, alpha(color, 80)),
+        egui::StrokeKind::Inside,
+    );
+    p.galley(
+        Pos2::new(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        color,
+    );
+    resp
+}
+
+/// Segmented control (webview tabs). Returns the clicked index.
+pub fn segmented(ui: &mut Ui, options: &[&str], selected: usize, accent: Color32) -> Option<usize> {
+    let width = ui.available_width().max(180.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 38.0), Sense::click());
+    let p = ui.painter();
+    let rr = CornerRadius::same(12);
+    p.rect_filled(rect, rr, alpha(Color32::BLACK, 90));
+    p.rect_stroke(
+        rect,
+        rr,
+        Stroke::new(1.0, BORDER),
+        egui::StrokeKind::Inside,
+    );
+    let n = options.len().max(1);
+    let seg_w = (rect.width() - 6.0) / n as f32;
+    let hover_idx = if resp.hovered() {
+        ui.ctx().pointer_hover_pos().map(|pos| {
+            (((pos.x - rect.left() - 3.0) / seg_w).floor() as isize).clamp(0, n as isize - 1) as usize
+        })
+    } else {
+        None
+    };
+    for (i, opt) in options.iter().enumerate() {
+        let seg = Rect::from_min_size(
+            Pos2::new(rect.left() + 3.0 + i as f32 * seg_w, rect.top() + 3.0),
+            Vec2::new(seg_w, rect.height() - 6.0),
+        );
+        let is_sel = i == selected;
+        if is_sel {
+            p.rect_filled(seg, CornerRadius::same(9), alpha(accent, 24));
+            p.rect_stroke(
+                seg,
+                CornerRadius::same(9),
+                Stroke::new(1.0, alpha(accent, 70)),
+                egui::StrokeKind::Inside,
+            );
+        } else if hover_idx == Some(i) {
+            p.rect_filled(seg, CornerRadius::same(9), alpha(Color32::WHITE, 8));
+        }
+        let col = if is_sel {
+            accent
+        } else if hover_idx == Some(i) {
+            TEXT
+        } else {
+            MUTED
+        };
+        p.text(
+            seg.center(),
+            Align2::CENTER_CENTER,
+            *opt,
+            font_id(12.5, is_sel),
+            col,
+        );
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked() {
+        audio::tick(Tick::Tap);
+        if let Some(pos) = ui.ctx().pointer_interact_pos() {
+            let idx = (((pos.x - rect.left() - 3.0) / seg_w).floor() as isize)
+                .clamp(0, n as isize - 1) as usize;
+            return Some(idx);
+        }
+    }
+    None
+}
+
+/// Small inline keycap matching the rail hints.
+pub fn mini_keycap(ui: &mut Ui, text: &str) -> Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), FontId::new(10.0, FontFamily::Monospace), MUTED);
+    let size = Vec2::new((galley.size().x + 10.0).max(20.0), 20.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(5), alpha(Color32::WHITE, 6));
+    p.rect_stroke(
+        rect,
+        CornerRadius::same(5),
+        Stroke::new(1.0, BORDER_HI),
+        egui::StrokeKind::Inside,
+    );
+    p.galley(
+        Pos2::new(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        MUTED,
+    );
+    resp
 }
 
 pub fn scroll(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
@@ -1161,32 +1589,27 @@ pub fn right(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.with_layout(Layout::right_to_left(Align::Center), add);
 }
 
-/// Small keycap label for shortcut hints.
+/// Keycap label for shortcut hints.
 pub fn keycap(ui: &mut Ui, text: &str) -> Response {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font_id(11.5, true), TEXT);
-    let size = Vec2::new(galley.size().x + 16.0, 24.0);
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        FontId::new(10.5, FontFamily::Monospace),
+        TEXT,
+    );
+    let size = Vec2::new((galley.size().x + 14.0).max(24.0), 22.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(6), CARD_HI);
+    p.rect_filled(rect, CornerRadius::same(6), alpha(Color32::WHITE, 7));
     p.rect_stroke(
         rect,
         CornerRadius::same(6),
         Stroke::new(1.0, BORDER_HI),
         egui::StrokeKind::Inside,
     );
-    p.line_segment(
-        [
-            Pos2::new(rect.left() + 5.0, rect.bottom() - 1.5),
-            Pos2::new(rect.right() - 5.0, rect.bottom() - 1.5),
-        ],
-        Stroke::new(1.5, Color32::from_black_alpha(120)),
-    );
     p.galley(
         Pos2::new(
             rect.center().x - galley.size().x * 0.5,
-            rect.center().y - galley.size().y * 0.5 - 1.0,
+            rect.center().y - galley.size().y * 0.5,
         ),
         galley,
         TEXT,
