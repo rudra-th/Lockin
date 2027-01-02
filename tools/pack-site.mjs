@@ -5,7 +5,8 @@
      /        the landing page from site/
      /app/    the real app from app/, so it keeps relative paths and its own
               service-worker scope under /app/
-     /downloads/  the APK and extension the landing page links to
+     /downloads/  the APK, extension and Windows desktop builds the landing
+                  page links to
 
    No bundler and no dependencies. The root /sw.js is the retire worker that
    releases visitors still controlled by the 1.11.x root-scope service worker. */
@@ -110,6 +111,19 @@ function releaseZip() {
   process.exit(1);
 }
 
+function releaseDesktop() {
+  const setup = path.join(DIST, `Lockin-Setup-${pkg.version}.exe`);
+  const portable = path.join(DIST, `Lockin-Native-${pkg.version}.exe`);
+  for (const file of [setup, portable]) {
+    if (!existsSync(file)) {
+      console.error(`missing dist/${path.basename(file)} for ${pkg.version}`);
+      console.error('build it: npm run native:build');
+      process.exit(1);
+    }
+  }
+  return { setup, portable };
+}
+
 for (const required of [SITE, APP]) {
   if (!existsSync(required)) {
     console.error(`missing ${path.relative(ROOT, required)} — cannot pack the site`);
@@ -119,6 +133,7 @@ for (const required of [SITE, APP]) {
 
 const apk = await releaseApk();
 const zip = releaseZip();
+const desktop = releaseDesktop();
 
 /* The offline shell ships with the site; never stage it from a stale list. */
 writePrecache();
@@ -132,9 +147,13 @@ await cp(APP, path.join(OUT, 'app'), { recursive: true });
 await mkdir(path.join(OUT, 'downloads'), { recursive: true });
 await cp(apk, path.join(OUT, 'downloads', 'lockin.apk'));
 await cp(zip, path.join(OUT, 'downloads', 'lockin-extension.zip'));
+await cp(desktop.setup, path.join(OUT, 'downloads', 'Lockin-Setup.exe'));
+await cp(desktop.portable, path.join(OUT, 'downloads', 'Lockin-Native.exe'));
 
 const apkBytes = (await stat(apk)).size;
 const zipBytes = (await stat(zip)).size;
+const desktopBytes = (await stat(desktop.setup)).size;
+const desktopPortableBytes = (await stat(desktop.portable)).size;
 /* The in-app updater refuses to install anything whose bytes do not match
    this digest, so the manifest and the APK are tied together. */
 const apkSha256 = createHash('sha256').update(await readFile(apk)).digest('hex');
@@ -154,9 +173,13 @@ await writeFile(
     builtAt: new Date().toISOString(),
     apk: '/downloads/lockin.apk',
     zip: '/downloads/lockin-extension.zip',
+    desktop: '/downloads/Lockin-Setup.exe',
+    desktopPortable: '/downloads/Lockin-Native.exe',
     apkBytes,
     apkSha256,
     zipBytes,
+    desktopBytes,
+    desktopPortableBytes,
   }, null, 2)}\n`,
 );
 
@@ -169,4 +192,5 @@ const kb = ((await dirSize(OUT)) / 1024).toFixed(0);
 console.log(`packed  dist/site  ·  ${kb} KB  ·  v${pkg.version}`);
 console.log(`  app     ${path.basename(apk)}  ${mb(apkBytes)}`);
 console.log(`  ext     ${path.basename(zip)}  ${mb(zipBytes)}`);
+console.log(`  desktop ${path.basename(desktop.setup)}  ${mb(desktopBytes)}  + portable ${mb(desktopPortableBytes)}`);
 console.log('deploy: npx --yes surge ./dist/site lockin.surge.sh');

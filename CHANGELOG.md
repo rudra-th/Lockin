@@ -4,6 +4,45 @@ All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
 
+## 4.3.0 - 2027-01-02
+
+### Native Windows desktop, published
+
+- **Lockin for Windows ships with the release.** Every release now builds and
+  attaches two desktop downloads: `Lockin-Setup-<version>.exe` (per-user NSIS
+  installer) and `Lockin-Native-<version>.exe` (portable executable). Both are
+  also served from the website's download page.
+- **The full native app.** Six views — Today, Focus, Plan, Blocking, Progress
+  and Settings — run on the shared Rust core with the paint/erase/move/resize
+  week planner, a launch splash and onboarding.
+- **Desktop-only tools.** An always-on-top mini widget (`Ctrl+Shift+M`), a
+  system-wide PAC + HTTP proxy guard with site metering, block page and app
+  watchdog, per-site allowances, blackout and schedule/focus rules.
+- **Your keys, your cloud.** Bring-your-own-key Plan with AI works with
+  Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible endpoint, and
+  optional Google sign-in syncs tasks, schedule, sessions and settings to your
+  own private space.
+- **Native shell integration.** Tray menu (open, 25-minute focus, quit),
+  close-to-tray, single instance, global shortcuts `Ctrl+Shift+L` /
+  `Ctrl+Shift+F`, native notifications and Start with Windows.
+
+### A website that shows the whole app
+
+- **Remade landing page.** The site now walks through every real feature
+  instead of a handful: recurring planning and tasks, Timer / Pomodoro /
+  Stopwatch with the hold ring and Room, offline soundscapes, session
+  check-ins and recall, share cards, golden hours, wrapped recaps and plan
+  vs reality, Progress, all nine Android widgets, app blocking and limits,
+  screen time, kiosk, exact alarms, Quick Settings and NFC presets, the
+  updated walkthrough, Chrome/Edge blocking and Quiet filters, desktop, and
+  optional Google sync.
+- **Windows download card.** The landing and downloads pages offer the
+  desktop installer and portable build beside the Android APK and browser
+  extension, with live version and size from the pack step.
+- **Current copy everywhere.** Removed the microphone voice-planning claim,
+  documented keyboard dictation and curated NFC presets, and refreshed the
+  FAQ for desktop, browser and Android.
+
 ## 4.2.0 - 2027-01-02
 
 ### A walkthrough that sets everything up

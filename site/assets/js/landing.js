@@ -878,7 +878,7 @@ const os = /Android/i.test(ua) ? 'android'
 document.documentElement.dataset.os = os;
 
 if (os === 'android' || os === 'desktop') {
-  const card = document.querySelector(os === 'android' ? '.dl-android' : '.dl-ext');
+  const card = document.querySelector(os === 'android' ? '.dl-android' : '.dl-desktop');
   const top = card?.querySelector('.dl-top');
   if (top && !top.querySelector('.dl-pill-os')) {
     const pill = document.createElement('span');
@@ -906,5 +906,9 @@ fetch('/downloads/site.json', { cache: 'no-store' })
     const zip = document.querySelector('[data-dl-zip-size]');
     if (apk && data.apkBytes) apk.textContent = bytes(data.apkBytes);
     if (zip && data.zipBytes) zip.textContent = bytes(data.zipBytes);
+    const desktop = document.querySelector('[data-dl-desktop-size]');
+    const portable = document.querySelector('[data-dl-portable-size]');
+    if (desktop && data.desktopBytes) desktop.textContent = bytes(data.desktopBytes);
+    if (portable && data.desktopPortableBytes) portable.textContent = bytes(data.desktopPortableBytes);
   })
   .catch(() => { /* static fallbacks stay in place */ });

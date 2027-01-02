@@ -81,7 +81,7 @@ for (const file of await walk(OUT)) {
     }
   } else if (rel === 'downloads/site.json') {
     const data = JSON.parse(text);
-    for (const key of ['apk', 'zip']) {
+    for (const key of ['apk', 'zip', 'desktop', 'desktopPortable']) {
       const value = String(data[key] || '');
       if (value.startsWith('/') && !value.startsWith('/Lockin/')) data[key] = `/Lockin${value}`;
     }

@@ -4,12 +4,14 @@
   <meta charset="utf-8">
   <title>Lockin — a study clock that locks in</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="A study-first focus app: recurring plan blocks, a wake-locked Focus session, a daily target built from real minutes, and three home-screen widgets ? Material You on Android 12+, the app's look on older phones. Free browser trial, Android APK and Chrome extension. No account, no ads, no analytics.">
+  <meta name="description" content="A study clock that locks in: recurring plan blocks, Timer, Pomodoro and Stopwatch with a hold ring, honest progress, nine Android widgets, site blocking on the browser and a native Windows desktop app. Free browser trial; no account, no ads, no analytics.">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#F6F3EC">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
   <link rel="canonical" href="https://lockin.surge.sh/">
   <meta property="og:title" content="Lockin — a study clock that locks in">
-  <meta property="og:description" content="Plan the week, hold to start, and let the minutes that actually happened count. Free browser trial, Android app and Chrome extension.">
+  <meta property="og:description" content="Plan the week, hold to start, and let the minutes that actually happened count. Android, Windows desktop, Chrome and Edge extension, and a free browser trial.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lockin.surge.sh/">
   <meta property="og:image" content="https://lockin.surge.sh/app/assets/icons/icon-512.png">
@@ -37,7 +39,7 @@
         <a href="#plan">Plan</a>
         <a href="#focus">Focus</a>
         <a href="#phone">Widgets</a>
-        <a href="#rules">Rules</a>
+        <a href="#desktop">Desktop</a>
         <a href="#faq">FAQ</a>
       </nav>
       <div class="nav-right">
@@ -55,7 +57,12 @@
         <a href="#how">The app</a>
         <a href="#plan">Plan</a>
         <a href="#focus">Focus</a>
+        <a href="#progress">Progress</a>
         <a href="#phone">Widgets</a>
+        <a href="#android">Android</a>
+        <a href="#extension">Extension</a>
+        <a href="#desktop">Desktop</a>
+        <a href="#features">All features</a>
         <a href="#rules">Rules</a>
         <a href="#faq">FAQ</a>
         <a href="#download">Download</a>
@@ -88,16 +95,16 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow hero-eyebrow"><i aria-hidden="true"></i>Study timer · Android &amp; browser</p>
+          <p class="eyebrow hero-eyebrow"><i aria-hidden="true"></i>Study clock · Android · Windows · Browser</p>
           <h1 id="hero-title">A study clock<br>that <em>locks in.</em></h1>
-          <p class="lede hero-sub">Recurring plan blocks, a wake-locked Focus session, and a daily target built only from minutes that actually happened. On Android, it also covers the apps you choose.</p>
+          <p class="lede hero-sub">Plan the week in recurring blocks, start with a held ring, and let only the minutes you actually sat through count. Lockin carries the same session from your phone to your laptop — and blocks what gets in the way.</p>
           <div class="hero-actions">
             <a class="btn btn-ink" href="/app/?trial=1">Open the live trial
               <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
             </a>
-            <a class="btn btn-line" href="#how">
+            <a class="btn btn-line" href="#features">
               <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v11M5 11l5 5 5-5"/></svg>
-              Scroll the day
+              See every feature
             </a>
           </div>
           <ul class="trust" aria-label="What Lockin promises">
@@ -107,7 +114,7 @@
           </ul>
         </div>
 
-        <div class="hero-visual" aria-label="Lockin screens and the Plan widget">
+        <div class="hero-visual" aria-label="Lockin screens and a home-screen widget">
           <span class="hero-glow" aria-hidden="true"></span>
           <span class="hero-dial" aria-hidden="true"></span>
           <span class="hero-dots" aria-hidden="true"></span>
@@ -121,7 +128,7 @@
             <img src="/assets/img/shot-today.png" width="540" height="960" alt="Lockin's Today screen: Good afternoon, Name, 1h 35m focused of a 2-hour daily target, a Start 50 minutes button, the next block and the week's bars." fetchpriority="high" decoding="async">
           </figure>
 
-          <span class="float-chip"><i aria-hidden="true"></i>3 widgets · Material You</span>
+          <span class="float-chip"><i aria-hidden="true"></i>9 widgets · Android</span>
 
           <div class="wg hero-widget" data-look="study" data-accent="lime" data-canvas="dark" aria-hidden="true">
             <div class="wg-top"><span class="wg-kicker">Today</span><span class="wg-day">Fri 18 Dec</span></div>
@@ -182,7 +189,7 @@
           <li class="story-step is-current" data-step="plan">
             <span class="story-step-no">01 · 06:30</span>
             <h3>Plan the week.</h3>
-            <p>Name a block, choose the days. Lockin repeats it, sounds an alarm if you want one, and keeps the next block on your home screen — Morning maths, Physics deep work, Revision, Sleep.</p>
+            <p>Name a block, pick the days and let Lockin repeat it. Alarms, the next-block countdown, tasks and exams stay in the same list — so starting takes no willpower.</p>
             <span class="story-meta">Plan screen · today's blocks</span>
           </li>
           <li class="story-step" data-step="hold">
@@ -194,7 +201,7 @@
           <li class="story-step" data-step="keep">
             <span class="story-step-no">03 · 15:30</span>
             <h3>Keep the minutes.</h3>
-            <p>Only real time counts. The day meets the target it was set against, and the seven days after it are shown exactly as they happened — a gap is a gap, not a lost streak.</p>
+            <p>Only real time counts. The day is judged against the target it was set, and the seven days after it are shown exactly as they happened — a gap is a gap, not a lost streak.</p>
             <span class="story-meta">Progress screen · 21m of 2h so far</span>
           </li>
         </ol>
@@ -207,14 +214,14 @@
         <div class="feature-copy">
           <p class="eyebrow"><i aria-hidden="true"></i>01 · The plan</p>
           <h2 id="plan-title">The week is decided <em>before you sit down.</em></h2>
-          <p class="feature-lede">Recurring blocks turn a timetable into a routine. Give each one a name, a length and the days it runs. Lockin shows what's on now, what's next and how long until either — so starting takes no willpower.</p>
+          <p class="feature-lede">Recurring blocks turn a timetable into a routine. Give each one a name, a start time and the days it runs; Lockin keeps what's on now, what's next and how long until either — with tasks, exams and alarms in the same place.</p>
           <ul class="checks">
-            <li>Blocks repeat across whichever days you pick, and two blocks can't overlap</li>
-            <li>Plan with AI drafts a day from plain words, or speak it in the Android app</li>
-            <li>A one-minute setup asks only your study days, start time and length</li>
-            <li>Optional start and end alarms, with a quiet lock-screen pop-up switch</li>
-            <li>Save any day as a designed one-page PDF or a 4:5 share image</li>
-            <li>A Plan widget on your home screen: timeline or focus, picked by its size</li>
+            <li>Recurring local-time blocks with days, a switch and overnight support, laid out on a 24-hour day ring</li>
+            <li>Tasks, exams and the next-block countdown live beside your blocks, with Today and Blocks views</li>
+            <li>Plan with AI on your own key — Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible model; preview, fill gaps or replace the day, and type or use your keyboard's dictation</li>
+            <li>Plan alarms (beta): a 0–30 minute heads-up with exact Android alarms and lock-screen Start session / Skip today</li>
+            <li>“+ Add task” opens a composer with a day picker and up to 12 steps</li>
+            <li>Export a designed PDF, a 4:5 share card, ICS calendar or JSON backup; share a plan link</li>
           </ul>
           <a class="tlink" href="/app/?trial=1">See the plan in the live trial
             <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
@@ -247,16 +254,71 @@
         <div class="feature-copy">
           <p class="eyebrow eyebrow-light"><i aria-hidden="true"></i>02 · The hold</p>
           <h2 id="focus-title">Hold the ring to start. <em>Hold it again to leave.</em></h2>
-          <p class="feature-lede">A tap can't start a session and a pocket can't end one. The screen stays awake for the whole run, and the time left is a wall-clock ring.</p>
+          <p class="feature-lede">A tap can't start a session and a pocket can't end one. The screen stays awake for the whole run, the time left is a wall-clock ring, and ending is as deliberate as starting.</p>
           <ul class="checks checks-light">
-            <li>Timer and Stopwatch up front; Pomodoro lives inside Timer</li>
+            <li>Timer 10–90 minutes with presets and steppers that remember; Pomodoro 25/5 and 50/10 chains; Stopwatch</li>
+            <li>900 ms hold to start with a live ring, haptics and a wake lock; 1.4 s hold to end; under 20 seconds discards the session</li>
+            <li>Session modes — Gentle, Room or a task checklist; Room keeps the ring, target meter and checklist in view</li>
+            <li>End-of-session check-in: Was it productive? What did you study? What should you remember? Notes stay searchable</li>
+            <li>Sessions over 15 minutes offer a one-minute recall of what you meant to remember</li>
             <li>Offline soundscapes — brown noise or rain, generated on device</li>
-            <li>Name the session, then check in: Was it productive? What did you study? Do you remember it?</li>
-            <li>Sessions over 15 minutes can add a one-minute recall; notes stay searchable in Progress</li>
-            <li>The hold is the consent — no confirm sheet after the fact</li>
-            <li>Minutes you did sit for stay yours, even if you stop early</li>
+            <li>Golden hours, plan vs reality, weekly and monthly wrapped, end-of-day debrief, and 1:1 / 4:5 share cards</li>
           </ul>
-          <p class="dark-note">Browser Focus keeps the screen awake. On Android, Lockin can also cover the apps you choose — and says so plainly when it can't.</p>
+          <p class="dark-note">A wall-clock snapshot keeps a session honest if the app is backgrounded or closed. Minutes you did sit for stay yours, even if you stop early.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Progress ───────────────────────── -->
+    <section class="section progress-band" id="progress" aria-labelledby="progress-title">
+      <div class="wrap progress-grid">
+        <div class="feature-copy progress-copy">
+          <p class="eyebrow"><i aria-hidden="true"></i>03 · Progress</p>
+          <h2 id="progress-title">Proof that the <em>minutes added up.</em></h2>
+          <p class="feature-lede">Progress is built from finished sessions, not intentions. Each day is judged by the target it was set against, and every view reads the same honest numbers.</p>
+          <ul class="checks">
+            <li>Daily target ring, today's minutes and the all-time focus total</li>
+            <li>Seven-day bars, a target-day heatmap and a monthly view</li>
+            <li>Session notes are searchable — including the answers you chose to remember</li>
+            <li>Golden hours, plan vs reality, weekly and monthly wrapped, end-of-day debrief</li>
+            <li>Share cards in 1:1 and 4:5, exported as crisp PNGs</li>
+          </ul>
+          <a class="tlink" href="/app/?trial=1">Open the seeded Progress view
+            <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+          </a>
+        </div>
+
+        <div class="split-visual progress-visual">
+          <div class="ledger" role="img" aria-label="Sample Progress view: this week 12h 40m with a 78 percent target ring, all-time focus 86h 20m, 10 of 14 target days, a best day of 3h 10m, seven-day bars and a target-day heatmap.">
+            <div class="ledger-top">
+              <div>
+                <span class="ledger-kicker">This week</span>
+                <b class="ledger-big">12h 40m</b>
+              </div>
+              <div class="ledger-ring" aria-hidden="true"><span>78%</span></div>
+            </div>
+            <div class="ledger-stats">
+              <div><span>All-time focus</span><b>86h 20m</b></div>
+              <div><span>Target days</span><b>10 of 14</b></div>
+              <div><span>Best day</span><b>3h 10m</b></div>
+            </div>
+            <div class="ledger-bars" aria-hidden="true">
+              <span class="lb"><span class="lb-track"><i style="--h:48%"></i></span><em>M</em></span>
+              <span class="lb"><span class="lb-track"><i style="--h:72%"></i></span><em>T</em></span>
+              <span class="lb"><span class="lb-track"><i style="--h:36%"></i></span><em>W</em></span>
+              <span class="lb"><span class="lb-track"><i style="--h:88%"></i></span><em>T</em></span>
+              <span class="lb"><span class="lb-track"><i style="--h:60%"></i></span><em>F</em></span>
+              <span class="lb"><span class="lb-track"><i style="--h:94%"></i></span><em>S</em></span>
+              <span class="lb"><span class="lb-track"><i style="--h:30%"></i></span><em>S</em></span>
+            </div>
+            <div class="ledger-foot">
+              <span class="ledger-kicker">Target-day heatmap</span>
+              <div class="ledger-heat" aria-hidden="true">
+                <i class="on"></i><i class="on"></i><i class="mid"></i><i class="on"></i><i class="on"></i><i></i><i class="mid"></i>
+                <i class="on"></i><i class="on"></i><i class="on"></i><i class="mid"></i><i></i><i class="on"></i><i></i>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -266,10 +328,10 @@
       <div class="wrap">
         <div class="sec-head">
           <div>
-            <p class="eyebrow"><i aria-hidden="true"></i>03 · Outside the app</p>
-            <h2 id="phone-title">It keeps working <em>after you put the phone down.</em></h2>
+            <p class="eyebrow"><i aria-hidden="true"></i>04 · Home-screen widgets</p>
+            <h2 id="phone-title">Nine widgets. <em>One glance.</em></h2>
           </div>
-          <p class="sec-lede">Three widgets keep today, the plan and the week on the home screen — wallpaper-tinted Material You on Android 12+, the app's look and accent on older phones. The Android build adds the rest.</p>
+          <p class="sec-lede">Android 9 and newer gets nine real home-screen widgets, drawn in Material You on Android 12+ and in the app's own look and accent on older phones. Preview the looks here; every widget has a real preview and a gallery in the app.</p>
         </div>
 
         <div class="phone-grid">
@@ -333,35 +395,326 @@
               </div>
             </div>
 
-            <p class="ws-note">Preview the app’s looks, accents and canvas here. On Android 12+ Lockin widgets wear your wallpaper’s Material You colors and the system’s rounded corners; older phones follow this Appearance automatically. There is nothing to configure on the home screen, and the Plan widget adapts its shape to its size.</p>
+            <p class="ws-note">Preview the app's looks, accents and canvas here. On Android 12+ widgets take their palette from your wallpaper in Material You; older phones follow this Appearance. The gallery in You → Android shows all nine with real previews.</p>
           </div>
 
           <ul class="extras">
             <li>
-              <h3>Three home-screen widgets</h3>
-              <p>Today, Plan and Week. Material You colors and the launcher's corner radius on Android 12+, the app's look and accent on older phones. Every widget follows automatically ? nothing to configure ? and resizing Plan switches between timeline and focus.</p>
+              <h3>Nine home-screen widgets</h3>
+              <p>Today, Plan, Streak &amp; week, Exam countdown, Next block, Screen time, Focus now, Today's tasks and Quick actions. Each has a real preview and a gallery in You → Android → Home-screen widgets.</p>
             </li>
             <li>
-              <h3>App blocking <span class="tag">Android</span></h3>
-              <p>Cover the apps you choose. The accessibility service sees which app is in front — never what's on the screen.</p>
+              <h3>Today, tasks and quick actions <span class="tag">Android</span></h3>
+              <p>Tick off today's tasks from the home screen, jump straight into Focus, Pomodoro or Stopwatch, and see the next block count down.</p>
             </li>
             <li>
-              <h3>A real screen-time chart <span class="tag">Android</span></h3>
-              <p>Seven days against a daily line, with the apps that took the time and study-only YouTube.</p>
+              <h3>Streak, week and exam countdown <span class="tag">Android</span></h3>
+              <p>A quiet streak and week strip, your next block in its own widget, and the days left to the exam you are working toward.</p>
             </li>
             <li>
-              <h3>Optional kiosk <span class="tag">Android</span></h3>
-              <p>Pins the phone to Lockin and an allowlist for a session. The deadline always releases it.</p>
+              <h3>Screen time and Focus now <span class="tag">Android</span></h3>
+              <p>Seven days of measured usage on the home screen, and a live Focus widget for the session in progress.</p>
             </li>
             <li>
-              <h3>Live timer and Quick Settings <span class="tag">Android</span></h3>
-              <p>A running or paused session shows an ongoing chronometer on the lock screen with pause and stop; the Quick Settings tile starts and stops a session.</p>
+              <h3>A Plan widget that adapts <span class="tag">Android</span></h3>
+              <p>Resize it and the Plan widget switches between a timeline of today's blocks and a focus-first view of what is next.</p>
             </li>
             <li>
-              <h3>NFC tags <span class="tag">Android</span></h3>
-              <p>Write a tag from Settings with a plan link, a focus room or any text, then tap it to open Lockin.</p>
+              <h3>Material You previews <span class="tag">Android 12+</span></h3>
+              <p>Wallpaper-tinted colors and the launcher's corner radius on Android 12+, the app's look and accent on older phones. Every widget follows automatically.</p>
             </li>
           </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Android ───────────────────────── -->
+    <section class="section android-band" id="android" aria-labelledby="android-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <p class="eyebrow"><i aria-hidden="true"></i>05 · Android</p>
+            <h2 id="android-title">The phone becomes <em>the study desk.</em></h2>
+          </div>
+          <p class="sec-lede">Android 7.0 and newer gets the full instrument: blocking, limits, screen time, alarms, kiosk, Quick Settings, NFC presets and the walkthrough. Nothing is granted until you turn it on.</p>
+        </div>
+
+        <div class="android-grid">
+          <div class="android-cards">
+            <article class="acard">
+              <span class="acard-k">Blocking</span>
+              <h3>Blocks that let you leave.</h3>
+              <p>An optional accessibility service watches only which app is in front — never what is on screen, typed or shown. If the service stops, Lockin fails open instead of locking you out, and it tells you plainly when coverage is off.</p>
+            </article>
+            <article class="acard">
+              <span class="acard-k">Limits</span>
+              <h3>Per-app daily limits.</h3>
+              <p>Give each distracting app its own daily allowance, then let Lockin close it once the minutes are gone. Limits respect the same rules as blocking and reset with the day.</p>
+            </article>
+            <article class="acard">
+              <span class="acard-k">Screen time</span>
+              <h3>A real screen-time chart.</h3>
+              <p>Seven days of usage from Android's own Usage access, the apps that took the time, and Study-only YouTube so lectures and revision videos stay reachable while the rest is quiet.</p>
+            </article>
+            <article class="acard">
+              <span class="acard-k">Kiosk</span>
+              <h3>Kiosk when you need it.</h3>
+              <p>A true device-owner kiosk on managed setups, or “Limited kiosk” through screen pinning anywhere else. Either way a deadline releases the phone automatically.</p>
+            </article>
+            <article class="acard">
+              <span class="acard-k">Alarms</span>
+              <h3>Alarms that arrive.</h3>
+              <p>Exact plan alarms with a 0–30 minute heads-up (beta) and lock-screen Start session / Skip today actions, so the next block starts without unlocking your phone.</p>
+            </article>
+            <article class="acard">
+              <span class="acard-k">In the shade</span>
+              <h3>Timer, tile and taps.</h3>
+              <p>A live timer or chronometer notification with pause and stop, a Quick Settings tile to start or stop a session, and curated NFC presets — Focus 25/50/90, Pomodoro, Stopwatch, open Home / Plan / Focus / Settings, a plan link or the website.</p>
+            </article>
+          </div>
+
+          <aside class="android-aside">
+            <p class="eyebrow"><i aria-hidden="true"></i>First run</p>
+            <h3>A walkthrough that sets everything up.</h3>
+            <p>The /start tour covers every setting — appearance, study focus, Pomodoro rhythm, plan alerts with a live tone preview, bedtime and night minimums, Android extras, optional account and sync, and your data tools. Recommended choices apply as you go, and replaying never resets what you picked.</p>
+            <ul class="mini-list">
+              <li>System keyboard dictation in Plan with AI — no in-app microphone</li>
+              <li>Curated NFC presets written as URI NDEF records, so tapping a tag opens the right screen</li>
+              <li>Optional Google sign-in mirrors tasks, schedules, sessions and settings to your own private space</li>
+              <li>No account, no ads, no analytics; Android 7.0 and newer</li>
+            </ul>
+            <a class="tlink" href="#download">Get the Android build
+              <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+            </a>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Browser extension (dark band) ───────────────────────── -->
+    <section class="section ext-band" id="extension" aria-labelledby="extension-title">
+      <div class="wrap ext-grid">
+        <div class="feature-copy ext-copy">
+          <p class="eyebrow eyebrow-light"><i aria-hidden="true"></i>06 · Browser extension</p>
+          <h2 id="extension-title">The same session, <em>on the laptop.</em></h2>
+          <p class="feature-lede">A Manifest V3 side panel for Chrome and Edge. No account, no background analytics — it reads the same focus session as your phone and covers the sites you asked it to.</p>
+          <ul class="checks checks-light">
+            <li>Block your list for 25, 45 or 60 minutes — or one site for 25 minutes</li>
+            <li>Per-site daily allowances from 10 minutes to 2 hours</li>
+            <li>Kill Shorts, Reels and Spotlight with one toggle</li>
+            <li>Quiet filters hide home feeds, Shorts shelves and recommendations on six sites, CSS-only</li>
+            <li>Shares the focus session with the phone; the blocked page names the rule and when it lifts</li>
+            <li>Unpacked ZIP, no store account, no data collection</li>
+          </ul>
+          <a class="tlink ext-link" href="#download">Get the extension
+            <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
+          </a>
+        </div>
+
+        <div class="split-visual ext-visual">
+          <div class="ext-panel" role="img" aria-label="Sample Lockin browser side panel: a focus session running for 25 minutes, blocked sites YouTube and X, a daily Instagram allowance, Quiet filters and a blocked page notice.">
+            <div class="ext-head">
+              <b>Lockin</b>
+              <span class="ext-chip">Focus · 18:42 left</span>
+            </div>
+            <div class="ext-body">
+              <p class="ext-sub">Block list</p>
+              <div class="ext-row"><span class="ext-site">youtube.com</span><span class="ext-pill">Blocked</span></div>
+              <div class="ext-row"><span class="ext-site">x.com</span><span class="ext-pill">Blocked</span></div>
+              <div class="ext-row"><span class="ext-site">instagram.com</span><span class="ext-pill is-quiet">Daily 20 min · 12 left</span></div>
+              <p class="ext-sub">Quiet filters · CSS only</p>
+              <div class="ext-tags">
+                <span class="ext-tag">YouTube feed</span>
+                <span class="ext-tag">Shorts shelf</span>
+                <span class="ext-tag">Reels</span>
+                <span class="ext-tag">Recommendations</span>
+                <span class="ext-tag">Spotlight</span>
+                <span class="ext-tag">Explore</span>
+              </div>
+              <div class="ext-blocked">
+                <b>Blocked by Lockin</b>
+                <span>Rule: Focus session · lifts in 18:42</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── Windows desktop ───────────────────────── -->
+    <section class="section desk-band" id="desktop" aria-labelledby="desktop-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <p class="eyebrow"><i aria-hidden="true"></i>07 · Windows desktop</p>
+            <h2 id="desktop-title">The whole app, <em>native on Windows.</em></h2>
+          </div>
+          <p class="sec-lede">Not a wrapped website: a native Rust app on a shared Rust core. Six views, a real week editor, an always-on-top mini widget and a system-wide guard that covers the whole desktop.</p>
+        </div>
+
+        <div class="desk-grid">
+          <div class="feature-copy desk-copy">
+            <ul class="checks">
+              <li>Six views — Today, Focus, Plan, Blocking, Progress and Settings — with a first-run walkthrough and launch splash</li>
+              <li>Week plan editor: paint, erase, move and resize blocks across the week with the mouse</li>
+              <li>Always-on-top mini widget (Ctrl+Shift+M) with live session controls</li>
+              <li>System-wide guard: PAC + HTTP proxy on 127.0.0.1, site metering, block page, app watchdog, per-site allowances, blackout and schedule rules — restored cleanly on exit</li>
+              <li>Plan with AI on your own key: Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible endpoint</li>
+              <li>Optional Google loopback sign-in syncs tasks, schedule, sessions and settings to your own private space; everything works offline without it</li>
+              <li>Native shell: tray menu (open, 25-minute focus, quit), close to tray, single instance, global Ctrl+Shift+L / Ctrl+Shift+F, notifications and Start with Windows</li>
+              <li>Two builds: per-user NSIS installer or a single portable .exe; state lives in %APPDATA%\Lockin\state.json</li>
+            </ul>
+            <div class="desk-actions">
+              <a class="btn btn-ink" href="/downloads/Lockin-Setup.exe" download>
+                <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+                Download the installer
+              </a>
+              <a class="btn btn-line" href="/downloads/Lockin-Native.exe" download>
+                <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+                Portable .exe
+              </a>
+            </div>
+            <p class="desk-meta">Windows 10 / 11 · 64-bit · <b data-dl-version>v4.3.0</b> · installer <span data-dl-desktop-size>3.4 MB</span> · portable <span data-dl-portable-size>10.6 MB</span></p>
+          </div>
+
+          <div class="desk-shots">
+            <figure class="desk-shot is-lead">
+              <img src="/assets/img/desktop-today.png" width="1280" height="820" alt="Lockin for Windows, Today view: greeting, daily target ring, Start focus control, next block and guard status." loading="lazy" decoding="async">
+            </figure>
+            <figure class="desk-shot">
+              <img src="/assets/img/desktop-plan.png" width="1280" height="820" alt="Lockin for Windows, Plan view: the week as a paint-and-resize grid with activity presets and share controls." loading="lazy" decoding="async">
+            </figure>
+            <figure class="desk-shot">
+              <img src="/assets/img/desktop-focus.png" width="1280" height="820" alt="Lockin for Windows, Focus view: Timed, Pomodoro and Stopwatch modes with a session length stepper and presets." loading="lazy" decoding="async">
+            </figure>
+            <figure class="desk-shot">
+              <img src="/assets/img/desktop-blocking.png" width="1280" height="820" alt="Lockin for Windows, Blocking view: guard toggle, site rules and quick block presets." loading="lazy" decoding="async">
+            </figure>
+            <figure class="desk-shot">
+              <img src="/assets/img/desktop-progress.png" width="1280" height="820" alt="Lockin for Windows, Progress view: focus totals, target progress and the seven-day history." loading="lazy" decoding="async">
+            </figure>
+            <figure class="desk-shot is-wide">
+              <img src="/assets/img/desktop-settings.png" width="1280" height="820" alt="Lockin for Windows, Settings view: appearance looks, accents, dim canvas and profile options." loading="lazy" decoding="async">
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── All features ───────────────────────── -->
+    <section class="section feat-band" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <div>
+            <p class="eyebrow"><i aria-hidden="true"></i>08 · The full list</p>
+            <h2 id="features-title">Everything <em>in the box.</em></h2>
+          </div>
+          <p class="sec-lede">No tiers and no locked features. Every build ships the same plan, focus, progress and privacy model; the platforms add their own tools on top.</p>
+        </div>
+
+        <div class="feat-grid">
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">01</span><h3>Plan</h3></div>
+            <ul class="fg-list">
+              <li>Recurring local-time blocks with days, an on/off switch and overnight support</li>
+              <li>24-hour day ring, Today and Blocks views, next-block countdown</li>
+              <li>Tasks live in the same list; “+ Add task” opens a day picker and up to 12 steps</li>
+              <li>Plan with AI on your own key: Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible endpoint — preview, fill gaps or replace the day</li>
+              <li>Type or dictate prompts with your keyboard's own dictation</li>
+              <li>Plan alarms (beta): 0–30 minute heads-up, exact Android alarms, lock-screen Start session / Skip today</li>
+              <li>Exams with countdowns in Today, Plan and a widget; one-minute setup gets you started</li>
+              <li>Share or export a PDF, a 4:5 card, an ICS calendar file, plan links and JSON backup</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">02</span><h3>Focus</h3></div>
+            <ul class="fg-list">
+              <li>Timer 10–90 minutes with presets and steppers that remember; Pomodoro 25/5 and 50/10 chains; Stopwatch</li>
+              <li>900 ms hold to start with a live ring, haptics and wake lock; 1.4 s hold to end; under 20 seconds discards</li>
+              <li>Wall-clock snapshot survives backgrounding, screen-off and app switches</li>
+              <li>Session modes: Gentle, Room (ring, target meter, live checklist) or a task checklist</li>
+              <li>End-of-session check-in — productive, what you studied, what to remember; 15+ minute sessions offer recall</li>
+              <li>Notes are searchable later from Progress</li>
+              <li>Offline soundscapes: brown noise and rain</li>
+              <li>Golden hours, plan vs reality, weekly and monthly wrapped, end-of-day debrief; 1:1 and 4:5 PNG share cards</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">03</span><h3>Progress</h3></div>
+            <ul class="fg-list">
+              <li>Daily target ring, today's minutes and the all-time focus total</li>
+              <li>7-day bars, target-day heatmap and a monthly view</li>
+              <li>Searchable session notes and the moments you chose to remember</li>
+              <li>Golden hours, plan vs reality and wrapped recaps</li>
+              <li>Share cards in 1:1 and 4:5</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">04</span><h3>Android</h3></div>
+            <ul class="fg-list">
+              <li>Nine home-screen widgets: Today, Plan, Streak &amp; week, Exam countdown, Next block, Screen time, Focus now, Today's tasks, Quick actions</li>
+              <li>Material You on Android 12+ with previews and a gallery in You → Android</li>
+              <li>App blocking through an optional accessibility service — foreground app only, fails open</li>
+              <li>Per-app daily limits, a 7-day screen-time chart and Study-only YouTube</li>
+              <li>Kiosk: true device-owner mode or “Limited kiosk” through screen pinning, with a deadline release</li>
+              <li>Exact plan alarms with lock-screen actions, live timer notification and Quick Settings tile</li>
+              <li>Curated NFC presets as URI NDEF tags: Focus 25/50/90, Pomodoro, Stopwatch, Home / Plan / Focus / Settings, plan link, website</li>
+              <li>Full /start walkthrough of every setting with recommended defaults; replay keeps your choices</li>
+              <li>Optional Google sign-in sync to a private space; Android 7.0 and newer</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">05</span><h3>Browser extension</h3></div>
+            <ul class="fg-list">
+              <li>Chrome &amp; Edge Manifest V3 side panel with no account</li>
+              <li>Block your whole list for 25, 45 or 60 minutes — or one site for 25</li>
+              <li>Per-site daily allowances from 10 minutes to 2 hours</li>
+              <li>Kill Shorts, Reels and Spotlight with one switch</li>
+              <li>Quiet filters strip feeds, Shorts shelves and recommendations on six sites, CSS-only</li>
+              <li>Shares the focus session with the phone; the blocked page names the rule and when it lifts</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">06</span><h3>Windows desktop</h3></div>
+            <ul class="fg-list">
+              <li>Native Rust app (eframe/egui on a shared Rust core) for Windows 10/11, 64-bit</li>
+              <li>Six views — Today, Focus, Plan, Blocking, Progress, Settings — with a first-run walkthrough</li>
+              <li>Week plan editor: paint, erase, move and resize blocks</li>
+              <li>Always-on-top mini widget (Ctrl+Shift+M) with session controls</li>
+              <li>System-wide guard: PAC + HTTP proxy on 127.0.0.1, site metering, block page, app watchdog, per-site allowances, blackout and schedule rules, restored on exit</li>
+              <li>Plan with AI on your own key and optional Google sign-in sync</li>
+              <li>Tray menu, close to tray, single instance, Ctrl+Shift+L / Ctrl+Shift+F, notifications, Start with Windows</li>
+              <li>Per-user NSIS installer or portable .exe; state in %APPDATA%\Lockin\state.json</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">07</span><h3>Data &amp; privacy</h3></div>
+            <ul class="fg-list">
+              <li>No account required; local-first on phone, browser and desktop</li>
+              <li>Optional Google sign-in only when you choose sync; data stays in your own private space</li>
+              <li>No ads, no analytics, no third-party trackers</li>
+              <li>Installable offline PWA; the browser trial runs entirely in your browser</li>
+              <li>JSON backup and restore, plan links and ICS export</li>
+              <li>MIT open source; every permission is explained before it is requested</li>
+            </ul>
+          </article>
+
+          <article class="feat-group">
+            <div class="fg-head"><span class="fg-n">08</span><h3>Everywhere</h3></div>
+            <ul class="fg-list">
+              <li>The same plan, focus session and progress across browser, Android and Windows</li>
+              <li>Test Account trial with 14 seeded days, 24 sessions, 10 target days and a 3h 10m best day</li>
+              <li>One-minute setup inside the app and a full guided /start walkthrough</li>
+              <li>Look, accent and canvas themes across app and widgets</li>
+              <li>Free: browser trial, signed APK, extension ZIP, Windows installer and portable .exe</li>
+            </ul>
+          </article>
         </div>
       </div>
     </section>
@@ -408,7 +761,7 @@
           </article>
         </div>
 
-        <p class="rules-close">No streak shop. No seeded sessions. No leaderboard. <em>The minutes are the whole product.</em></p>
+        <p class="rules-close">No streak shop. No seeded sessions in your real data. No leaderboard. <em>The minutes are the whole product.</em></p>
       </div>
     </section>
 
@@ -418,7 +771,7 @@
         <div class="trial-copy">
           <p class="eyebrow eyebrow-ink"><i aria-hidden="true"></i>Test Account · no sign-up</p>
           <h2 id="trial-title">Try it before <em>you trust it.</em></h2>
-          <p>Test Account opens the real app with a believable week already on the clock. Plan, Focus and every Progress view work. No email, no install, no card.</p>
+          <p>Test Account opens the real app with a believable fortnight already on the clock. Plan, Focus and every Progress view work. No email, no install, no card.</p>
           <div class="trial-actions">
             <a class="btn btn-ink" href="/app/?trial=1">Open the live trial
               <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5"/></svg>
@@ -455,7 +808,7 @@
             <p class="eyebrow"><i aria-hidden="true"></i>Download</p>
             <h2 id="download-title">Take the clock <em>with you.</em></h2>
           </div>
-          <p class="sec-lede">The Android build is the full instrument. The Chrome extension covers sites on a laptop. The browser trial needs nothing.</p>
+          <p class="sec-lede">One app, three homes: the Android build, the native Windows desktop app and the Chrome/Edge extension. The browser trial needs nothing.</p>
         </div>
 
         <div class="dl-grid">
@@ -465,8 +818,8 @@
               <span class="dl-pill">Signed release</span>
             </div>
             <h3>Lockin for Android</h3>
-            <p>Exact plan alarms, app blocking, the screen-time chart, three Material You widgets and the optional kiosk.</p>
-            <div class="dl-meta"><span>APK</span><b data-dl-version>v4.1.0</b><span data-dl-apk-size>2.95 MB</span></div>
+            <p>Exact plan alarms, app blocking and limits, the screen-time chart, optional kiosk, NFC presets and all nine Material You widgets. Android 7.0 and newer.</p>
+            <div class="dl-meta"><span>APK</span><b data-dl-version>v4.3.0</b><span data-dl-apk-size>3.0 MB</span></div>
             <div class="dl-actions">
               <a class="btn btn-lime" href="/downloads/lockin.apk" download>
                 <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
@@ -478,14 +831,34 @@
             </div>
           </article>
 
+          <article class="dl-card dl-desktop">
+            <div class="dl-top">
+              <span class="dl-label">Windows · native app</span>
+              <span class="dl-pill">Rust · 64-bit</span>
+            </div>
+            <h3>Lockin for Windows</h3>
+            <p>The full native app: six views, week plan editor, always-on-top mini widget and a system-wide site guard. Per-user installer or one portable <span class="mono">.exe</span>.</p>
+            <div class="dl-meta"><span>EXE</span><b data-dl-version>v4.3.0</b><span data-dl-desktop-size>3.4 MB</span> installer · <span data-dl-portable-size>10.6 MB</span> portable</div>
+            <div class="dl-actions">
+              <a class="btn btn-ink" href="/downloads/Lockin-Setup.exe" download>
+                <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+                Download the installer
+              </a>
+              <a class="btn btn-line" href="/downloads/Lockin-Native.exe" download>
+                <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
+                Portable .exe
+              </a>
+            </div>
+          </article>
+
           <article class="dl-card dl-ext">
             <div class="dl-top">
               <span class="dl-label">Chrome &amp; Edge · unpacked</span>
               <span class="dl-pill dl-pill-line">No store account</span>
             </div>
             <h3>Block sites on the laptop.</h3>
-            <p>Block sites on a schedule, cap daily minutes, and cut Shorts and Reels at the URL. Load it once from <span class="mono">chrome://extensions</span>.</p>
-            <div class="dl-meta"><span>ZIP</span><b data-dl-version>v4.1.0</b><span data-dl-zip-size>293 KB</span></div>
+            <p>Block your list for 25, 45 or 60 minutes, cap daily minutes per site, kill Shorts and Reels, and hide feeds with Quiet filters. It shares the focus session with your phone.</p>
+            <div class="dl-meta"><span>ZIP</span><b data-dl-version>v4.3.0</b><span data-dl-zip-size>293 KB</span></div>
             <div class="dl-actions">
               <a class="btn btn-ink" href="/downloads/lockin-extension.zip" download>
                 <svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5l4 4 4-4M4 16h12"/></svg>
@@ -497,10 +870,11 @@
 
         <div class="dl-below">
           <details class="note">
-            <summary>Installing outside Play — what to expect</summary>
+            <summary>Installing on Android, Windows and Chrome — what to expect</summary>
             <div class="note-body">
-              <p>Android may ask you to allow installs from this browser once. The APK is signed. Play Protect may then warn that Lockin can take sensitive data — that is what installing outside Play looks like, not what Lockin does with it. Tap <b>More details</b>, then <b>Install anyway</b>. If that button is missing, open Play Store → Play Protect → the settings gear, turn off <b>Scan apps with Play Protect</b> for this install, then turn it back on.</p>
-              <p>Nothing is granted until you enable it inside the app. Lockin can ask for Usage access, the optional accessibility service, and the microphone only when you tap Speak for voice planning, each explained before you turn it on.</p>
+              <p><b>Android:</b> allow installs from this browser once. The APK is signed. Play Protect may warn that Lockin can take sensitive data — that is what installing outside Play looks like, not what Lockin does with it. Tap <b>More details</b>, then <b>Install anyway</b>. If that button is missing, open Play Store → Play Protect → the settings gear, turn off <b>Scan apps with Play Protect</b> for this install, then turn it back on. Nothing is granted until you enable it inside the app: Usage access, the optional accessibility service, notifications and exact alarms are each explained first. Lockin does not request the microphone.</p>
+              <p><b>Windows:</b> the build is new and not code-signed, so SmartScreen may warn you. Choose <b>More info</b>, then <b>Run anyway</b>. The per-user installer needs no administrator rights; the portable <span class="inline-code">.exe</span> needs no install at all. Both keep your data in <span class="inline-code">%APPDATA%\Lockin</span>, and turning on the system guard asks before it changes your proxy settings.</p>
+              <p><b>Chrome &amp; Edge:</b> unzip the folder, open <span class="inline-code">chrome://extensions</span>, turn on Developer mode and choose <b>Load unpacked</b>. It needs no account.</p>
             </div>
           </details>
         </div>
@@ -509,6 +883,7 @@
           <a href="https://github.com/rudra-th/Lockin" rel="noopener">Source · MIT</a>
           <a href="https://github.com/rudra-th/Lockin/blob/main/docs/privacy.md" rel="noopener">Privacy</a>
           <a href="/app/?trial=1">Browser trial</a>
+          <a href="#top">Back to the top ↑</a>
         </div>
       </div>
     </section>
@@ -519,32 +894,36 @@
         <div class="faq-head">
           <p class="eyebrow"><i aria-hidden="true"></i>FAQ</p>
           <h2 id="faq-title">Questions, <em>answered.</em></h2>
-          <p class="sec-lede">The honest version, including what a browser cannot do.</p>
+          <p class="sec-lede">The honest version, including what each platform can and cannot do.</p>
         </div>
         <div class="faq-list">
           <details class="qa" open>
             <summary>What works in the browser trial?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>Plan blocks, today and tomorrow tasks, focus sessions with the wake lock, the daily target, golden hours, plan vs reality, the weekly and monthly wrapped cards, end-of-day debriefs, shareable plan links, ICS calendar export, plain JSON export, Progress, backup and import. Everything lives in a separate trial store, so your real Lockin data is untouched.</p></div>
+            <div class="qa-body"><p>Plan blocks, today and tomorrow tasks, Timer, Pomodoro, Stopwatch and the wake-locked Focus session, offline brown noise and rain, check-ins, recall and searchable notes, the daily target, Golden hours, plan vs reality, the weekly and monthly wrapped cards, end-of-day debriefs, shareable plan links, ICS calendar export, plain JSON export, Progress, backup and import. Everything lives in a separate trial store, so your real Lockin data is untouched, and the app installs as an offline PWA.</p></div>
           </details>
           <details class="qa">
             <summary>What needs the Android app?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>App blocking, per-app daily limits, screen time, usage access, the optional kiosk, in-app voice planning, the Quick Settings tile and live timer notification, NFC tag writing and the three home-screen widgets. A browser cannot see or cover another app, so those screens say ?Only available on the Android app? instead of pretending.</p></div>
+            <div class="qa-body"><p>All nine home-screen widgets, app blocking, per-app daily limits, the 7-day screen-time chart and Study-only YouTube, the optional kiosk, exact plan alarms with lock-screen actions, the Quick Settings tile and live timer notification, NFC preset writing and the full /start walkthrough. A browser cannot see or cover another app, so those screens say so instead of pretending.</p></div>
           </details>
           <details class="qa">
-            <summary>Do I need a Google account?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>No. Lockin works signed out and keeps everything in this browser. If you want a mirror on another device, sign in with Google and it copies tasks, schedules, sessions, target history and settings to your own private Firestore. The trial uses a local Test Account and never contacts Google.</p></div>
+            <summary>Is there a desktop app?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>Yes — a native Windows app written in Rust (eframe/egui on the shared Lockin core). It has six views, a paint-and-resize week plan editor, an always-on-top mini widget on Ctrl+Shift+M, a system-wide site guard, Plan with AI on your own key, optional Google sync, tray controls, global shortcuts and Start with Windows. Download the per-user installer or the portable .exe above; both are also attached to every GitHub release.</p></div>
           </details>
           <details class="qa">
-            <summary>Where does my data live?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>In your browser's localStorage. The Android app keeps its data on the phone; signing in mirrors a copy to your own private cloud. There are no analytics and no ads. The trial uses a separate key and never reads your real store.</p></div>
+            <summary>What does the browser extension do?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>The Chrome and Edge extension is a Manifest V3 side panel. Block your list for 25, 45 or 60 minutes or one site for 25, give sites daily allowances from 10 minutes to 2 hours, kill Shorts, Reels and Spotlight, and hide feeds with Quiet filters. It shares the focus session with the phone and shows a blocked page with the rule and when it lifts. No account needed.</p></div>
           </details>
           <details class="qa">
-            <summary>How do I install the APK or the extension?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p><b>APK:</b> download and open the file. Android may ask you to allow installs from this browser once. If Play Protect warns, tap More details → Install anyway (the steps are under Download above). Nothing is granted until you enable a permission inside the app. <b>Extension:</b> download the ZIP, unzip it, open <span class="mono">chrome://extensions</span>, turn on Developer mode and choose Load unpacked.</p></div>
+            <summary>Do I need a Google account or an AI key?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>Neither is required. Lockin works signed out and keeps everything on the device: browser localStorage, the Android app's local store, or <span class="mono">%APPDATA%\Lockin</span> on Windows. Optional Google sign-in mirrors tasks, schedules, sessions and settings to your own private space. Plan with AI is also optional and bring-your-own-key: Gemini, OpenRouter, Groq, Ollama or any OpenAI-compatible endpoint. On Android you can dictate prompts with your keyboard's own voice typing — there is no in-app microphone.</p></div>
           </details>
           <details class="qa">
-            <summary>Is it really open source?<span class="q-icon" aria-hidden="true"></span></summary>
-            <div class="qa-body"><p>Yes — MIT licence, with the full source on <a class="inline-link" href="https://github.com/rudra-th/Lockin" rel="noopener">GitHub</a> and every release on <a class="inline-link" href="https://github.com/rudra-th/Lockin/releases" rel="noopener">GitHub Releases</a>.</p></div>
+            <summary>How do I install the APK, the desktop app or the extension?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p><b>APK:</b> download and open the file; Android may ask you to allow installs from this browser once. If Play Protect warns, tap More details → Install anyway. <b>Windows:</b> run the installer or the portable .exe; if SmartScreen appears, choose More info → Run anyway. <b>Extension:</b> unzip the folder, open <span class="mono">chrome://extensions</span>, turn on Developer mode and choose Load unpacked. Full steps sit under Download above.</p></div>
+          </details>
+          <details class="qa">
+            <summary>Is it really free and open source?<span class="q-icon" aria-hidden="true"></span></summary>
+            <div class="qa-body"><p>Yes — MIT licence, no ads, no analytics, no paid tier. The full source is on <a class="inline-link" href="https://github.com/rudra-th/Lockin" rel="noopener">GitHub</a>, every build is on <a class="inline-link" href="https://github.com/rudra-th/Lockin/releases" rel="noopener">GitHub Releases</a>, and the privacy notes are in <a class="inline-link" href="https://github.com/rudra-th/Lockin/blob/main/docs/privacy.md" rel="noopener">docs/privacy.md</a>.</p></div>
           </details>
         </div>
       </div>
@@ -569,20 +948,25 @@
             <a href="#how">How it works</a>
             <a href="#plan">Plan</a>
             <a href="#focus">Focus</a>
+            <a href="#progress">Progress</a>
             <a href="#phone">Widgets</a>
+            <a href="#desktop">Desktop</a>
+            <a href="#features">All features</a>
           </div>
           <div>
             <h4>Get it</h4>
             <a href="/app/?trial=1">Browser trial</a>
-            <a href="/downloads/">Android APK &amp; extension</a>
+            <a href="/downloads/">Android, Windows &amp; extension</a>
+            <a href="#download">Downloads on this page</a>
             <a href="https://rookieenough.github.io/Orion-Data/app/?id=lockin-study" rel="noopener">Orion Store</a>
+            <a href="https://github.com/rudra-th/Lockin/releases" rel="noopener">Releases</a>
           </div>
           <div>
             <h4>Read</h4>
             <a href="#rules">The rules</a>
             <a href="#faq">FAQ</a>
-            <a href="https://github.com/rudra-th/Lockin/releases" rel="noopener">Releases</a>
             <a href="https://github.com/rudra-th/Lockin" rel="noopener">Source on GitHub</a>
+            <a href="https://github.com/rudra-th/Lockin/blob/main/docs/privacy.md" rel="noopener">Privacy</a>
           </div>
         </nav>
       </div>
