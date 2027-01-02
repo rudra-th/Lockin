@@ -866,6 +866,18 @@ impl App {
                 section_head(ui, "System", "Desktop behaviour");
                 if toggle_row(
                     ui,
+                    "grid",
+                    "Mini widget",
+                    "A compact always-on-top card for today's progress, streak and what's next. Tray menu or Ctrl+Shift+M also toggles it.",
+                    self.mini.open,
+                    c_accent(),
+                ) {
+                    let on = !self.mini.open;
+                    self.set_mini(on);
+                }
+                row_rule(ui);
+                if toggle_row(
+                    ui,
                     "focus",
                     "Immersive stage",
                     "Focus sessions take over the whole window with a giant clock.",
@@ -1019,9 +1031,10 @@ impl App {
             // ----- Shortcuts & tips
             widgets::card(ui, |ui| {
                 section_head(ui, "Handy", "Shortcuts & tips");
-                let shortcuts: [(&str, &str); 10] = [
+                let shortcuts: [(&str, &str); 11] = [
                     ("Ctrl+Shift+F", "Show Lockin and start focus"),
                     ("Ctrl+Shift+L", "Bring Lockin back from the tray"),
+                    ("Ctrl+Shift+M", "Show or hide the mini widget"),
                     ("Ctrl+K", "Command palette"),
                     ("1-6", "Jump between pages"),
                     ("Esc", "Close the open dialog"),
@@ -1121,7 +1134,11 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             ui.label(strong("Lockin", 19.0, c_text()));
-                            widgets::badge(ui, "v4.0.0", c_accent());
+                            widgets::badge(
+                                ui,
+                                &format!("v{}", env!("CARGO_PKG_VERSION")),
+                                c_accent(),
+                            );
                         });
                         ui.label(label("Windows native desktop", 11.5, c_muted()));
                     });

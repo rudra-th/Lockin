@@ -54,6 +54,15 @@ final class WidgetSurface {
 
     /** Open Lockin on a given in-app route, e.g. "/schedule". */
     static void open(Context ctx, RemoteViews views, String route) {
+        views.setOnClickPendingIntent(R.id.widget_root, pending(ctx, route));
+    }
+
+    /** Open a route from one view inside a widget (a quick-action tile). */
+    static void openAt(Context ctx, RemoteViews views, int viewId, String route) {
+        views.setOnClickPendingIntent(viewId, pending(ctx, route));
+    }
+
+    private static PendingIntent pending(Context ctx, String route) {
         Intent open = new Intent(ctx, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (route != null && !route.isEmpty()) open.putExtra("openRoute", route);
@@ -61,8 +70,7 @@ final class WidgetSurface {
            identity, so sharing a request code would let one widget's tap
            overwrite another's destination. */
         int request = route == null || route.isEmpty() ? 0 : route.hashCode();
-        PendingIntent pending = PendingIntent.getActivity(ctx, request, open,
+        return PendingIntent.getActivity(ctx, request, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.widget_root, pending);
     }
 }

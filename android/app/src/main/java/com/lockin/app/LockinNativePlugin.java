@@ -653,6 +653,47 @@ public class LockinNativePlugin extends Plugin {
                 }
             }
 
+            /* Exam countdown: the date is the fact; the widget resolves days. */
+            snapshot.examDate = input.optString("examDate", "");
+            snapshot.examName = input.optString("examName", "");
+            snapshot.examWhen = input.optString("examWhen", "");
+
+            /* Phone screen time today, last pushed (the widget reads live
+               usage when it is allowed to, and falls back to this). */
+            snapshot.screenDay = input.optString("screenDay", "");
+            snapshot.screenMinutes = Math.max(0, Math.min(1440,
+                    input.optInt("screenMinutes", 0)));
+            JSONObject screen = input.optJSONObject("screen");
+            if (screen != null) {
+                String day = screen.optString("day", "");
+                if (!day.isEmpty()) snapshot.screenDay = day;
+                snapshot.screenMinutes = Math.max(0, Math.min(1440,
+                        screen.optInt("minutes", snapshot.screenMinutes)));
+            }
+
+            /* Focus session facts: phase, clock instant and banked time. */
+            snapshot.sessionPhase = input.optString("sessionPhase", "");
+            snapshot.sessionMode = input.optString("sessionMode", "");
+            snapshot.pausedAt = Math.max(0L, input.optLong("sessionPausedAt", 0L));
+            snapshot.startedAt = Math.max(0L, input.optLong("sessionStartedAt", 0L));
+            snapshot.elapsedMs = Math.max(0L, input.optLong("sessionElapsedMs", 0L));
+            snapshot.round = Math.max(0, input.optInt("sessionRound", 0));
+            snapshot.rounds = Math.max(0, input.optInt("sessionRounds", 0));
+            snapshot.breakMin = Math.max(0, input.optInt("sessionBreakMin", 0));
+
+            /* Today's tasks, in the order the app keeps them. */
+            JSONArray tasks = input.optJSONArray("tasks");
+            if (tasks != null) {
+                for (int i = 0; i < tasks.length() && snapshot.tasks.size() < 12; i += 1) {
+                    JSONObject item = tasks.optJSONObject(i);
+                    if (item == null) continue;
+                    WidgetStore.Task task = new WidgetStore.Task();
+                    task.title = item.optString("title", "");
+                    task.done = item.optBoolean("done", false);
+                    if (!task.title.isEmpty()) snapshot.tasks.add(task);
+                }
+            }
+
             /* Legacy answer, still stored for one release. */
             snapshot.next = input.optString("next", "");
 
@@ -668,6 +709,8 @@ public class LockinNativePlugin extends Plugin {
         LockinWidgetProvider.refreshAll(getContext());
         WidgetTicker.schedule(getContext());
         WidgetTicker.scheduleTimetable(getContext());
+        WidgetTicker.scheduleFocus(getContext());
+        WidgetTicker.scheduleNext(getContext());
         call.resolve();
     }
 
@@ -732,10 +775,22 @@ public class LockinNativePlugin extends Plugin {
         }
         String kind = call.getString("kind", "today");
         Class<?> providerClass;
-        if ("week".equals(kind)) {
+        if ("week".equals(kind) || "streak".equals(kind)) {
             providerClass = WeekWidgetProvider.class;
         } else if ("timetable".equals(kind) || "plan".equals(kind)) {
             providerClass = TimetableWidgetProvider.class;
+        } else if ("exam".equals(kind)) {
+            providerClass = ExamWidgetProvider.class;
+        } else if ("next".equals(kind)) {
+            providerClass = NextWidgetProvider.class;
+        } else if ("screen".equals(kind)) {
+            providerClass = ScreenTimeWidgetProvider.class;
+        } else if ("focus".equals(kind)) {
+            providerClass = FocusWidgetProvider.class;
+        } else if ("tasks".equals(kind)) {
+            providerClass = TasksWidgetProvider.class;
+        } else if ("actions".equals(kind) || "quick".equals(kind)) {
+            providerClass = QuickActionsWidgetProvider.class;
         } else {
             providerClass = LockinWidgetProvider.class;
         }

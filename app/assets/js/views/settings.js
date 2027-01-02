@@ -29,6 +29,7 @@ import { ensureExtKey } from '../pairing.js';
 import { spaceStatus, revokeDevice } from '../space.js';
 import { isTrial, resetTrial } from '../trial.js';
 import { RUNNING, checkForUpdate, lastCheck, showUpdateSheet } from '../update.js';
+import { feedbackSection, feedTeaser } from '../feedback-ui.js';
 import {
   STUDY_CHANNELS, STUDY_FLOOR_MIN, STUDY_FLOOR_MAX, addStudyChannel, removeStudyChannel,
   normalizeStudy, studySummary,
@@ -61,6 +62,7 @@ const SECTIONS = [
   { id: 'plan', label: 'Plan', icon: 'calendar' },
   { id: 'android', label: 'Android', icon: 'phone' },
   { id: 'account', label: 'Account', icon: 'cloud' },
+  { id: 'feedback', label: 'Feedback', icon: 'message' },
   { id: 'data', label: 'Data', icon: 'copy' },
   { id: 'beta', label: 'Beta features', icon: 'flask' },
   { id: 'about', label: 'About', icon: 'refresh' },
@@ -663,25 +665,10 @@ function nativeCard(opts = {}) {
   onCleanup(() => removeEventListener('visibilitychange', onVisible));
   setTimeout(refresh, 0); // the card is appended right after this returns
 
-  const widgets = [
-    { kind: 'today', label: 'Today' },
-    { kind: 'timetable', label: 'Plan' },
-    { kind: 'week', label: 'Week' },
-  ];
   const widgetBtn = el('button', {
     class: 'btn btn-subtle btn-sm',
-    onclick: () => openSheet('Home-screen widgets', (close) => widgets.map((w) => el('button', {
-      class: 'menu-row', type: 'button',
-      onclick: async () => {
-        close();
-        const res = await requestWidgetPin(w.kind);
-        if (res.requested) hint('Place the widget wherever you want it');
-        else hint('Long-press the home screen → Widgets → Lockin');
-      },
-    },
-      el('span', { class: 'menu-txt' }, el('b', {}, w.label)),
-    ))),
-  }, 'Pin widget');
+    onclick: () => openWidgetGallery(),
+  }, 'Browse');
 
   return el('div', { class: 'card' },
     opts.head !== false ? el('h2', {}, 'Android') : null,
@@ -694,10 +681,156 @@ function nativeCard(opts = {}) {
     setrow('Usage access',
       'Reads per-app foreground time for screen time.',
       el('div', { class: 'native-ctrl' }, usagePill, usageBtn)),
-    setrow('Home screen',
-      'Pin a widget to the home screen.',
+    setrow('Home screen widgets',
+      'Nine live widgets — preview each one and add it straight to your home screen.',
       el('div', { class: 'native-ctrl' }, widgetBtn)),
   );
+}
+
+/* ---------- home-screen widget gallery ---------- */
+
+/* Miniature HTML previews of the real Android widgets, drawn from the same
+   palette and sample values as the launcher previews. Every Add button asks
+   the native side to pin the matching provider. */
+function wgHead(left, right) {
+  return el('div', { class: 'wg-ph' },
+    el('span', { class: 'wg-pt' }, left),
+    right ? el('span', { class: 'wg-pbadge' }, right) : null);
+}
+
+function wgBar(percent) {
+  return el('div', { class: 'wg-pbar' }, el('i', { style: `width:${percent}%` }));
+}
+
+function wgKick(text) {
+  return el('div', { class: 'wg-pk' }, text);
+}
+
+function wgPrev(shape, ...kids) {
+  return el('div', { class: `wg-prev ${shape}` }, ...kids);
+}
+
+function wgWeekBars() {
+  const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const values = [100, 62, 100, 48, 100, 80, 70];
+  return el('div', { class: 'wg-week' }, labels.map((label, i) => el('div', {
+    class: `wg-wd${i === labels.length - 1 ? ' now' : ''}`,
+  }, el('span', {}, label), el('div', { class: 'wg-wbar' }, el('i', { style: `width:${values[i]}%` })))));
+}
+
+function wgTaskRow(open, title) {
+  return el('div', { class: `wg-task${open ? '' : ' done'}` },
+    el('b', {}, open ? '○' : '✓'), el('span', {}, title));
+}
+
+function wgLine(time, name) {
+  return el('div', { class: 'wg-line' }, el('span', { class: 'wg-ltime' }, time), el('span', {}, name));
+}
+
+const WIDGET_GROUPS = [
+  {
+    title: 'Daily',
+    items: [
+      {
+        kind: 'today', name: 'Today', shape: 'wide', desc: 'Focus time against your target, plus the next block and streak.',
+        render: () => wgPrev('wide', wgHead('Lockin', '12-day streak'),
+          el('div', { class: 'wg-pb' }, '2h 15m / 3h'), wgBar(75), wgKick('Next · Deep work · 14:00')),
+      },
+      {
+        kind: 'focus', name: 'Focus now', shape: 'square', desc: 'A live timer or stopwatch that keeps ticking on the home screen.',
+        render: () => wgPrev('square', wgHead('Focus now', 'Focusing'),
+          el('div', { class: 'wg-pb' }, '24:18'), wgBar(64), wgKick('Round 2 of 4')),
+      },
+      {
+        kind: 'week', name: 'Streak & week', shape: 'wide', desc: 'Your streak and the last seven days, one bar per day.',
+        render: () => wgPrev('wide', wgHead('Streak & week', '5 of 7 on target'),
+          el('div', { class: 'wg-streak' }, el('b', {}, '12'), el('span', {}, 'day streak')),
+          wgWeekBars()),
+      },
+      {
+        kind: 'tasks', name: 'Today’s tasks', shape: 'wide', desc: 'What is left today, with a one-tap door to add a task.',
+        render: () => wgPrev('wide', wgHead('Tasks', '2 left'),
+          wgTaskRow(true, 'Physics revision notes'), wgTaskRow(true, 'Maths past paper'),
+          el('div', { class: 'wg-tadd' }, '+ Add task')),
+      },
+    ],
+  },
+  {
+    title: 'Plan & study',
+    items: [
+      {
+        kind: 'timetable', name: 'Plan', shape: 'square', desc: 'Today’s schedule, the current block lit, what comes next.',
+        render: () => wgPrev('square', wgHead('Plan', 'Today'),
+          el('div', { class: 'wg-pb' }, '14:00'), wgKick('Deep work'), wgBar(60),
+          wgLine('15:30', 'Maths paper')),
+      },
+      {
+        kind: 'next', name: 'Next block', shape: 'wide', desc: 'The next thing on your schedule and when it ends.',
+        render: () => wgPrev('wide', wgHead('Next block', 'to 15:30'),
+          el('div', { class: 'wg-pb' }, '14:00'), wgKick('Deep work')),
+      },
+      {
+        kind: 'exam', name: 'Exam countdown', shape: 'square', desc: 'Days left until the exam you set in Lockin.',
+        render: () => wgPrev('square', wgHead('Exam', '12 Mar'),
+          el('div', { class: 'wg-pb' }, '24'), wgKick('Physics finals')),
+      },
+    ],
+  },
+  {
+    title: 'Glance & shortcuts',
+    items: [
+      {
+        kind: 'screen', name: 'Screen time', shape: 'square', desc: 'Today’s screen time and the apps behind it.',
+        render: () => wgPrev('square', wgHead('Screen time', 'today'),
+          el('div', { class: 'wg-pb' }, '3h 42m'), wgKick('4 apps today'),
+          wgLine('YouTube', '1h 20m'), wgLine('Chrome', '48m')),
+      },
+      {
+        kind: 'actions', name: 'Quick actions', shape: 'square', desc: 'Four one-tap doors: Focus, Plan, Progress and Screen time.',
+        render: () => wgPrev('square', el('div', { class: 'wg-qa' },
+          [['play', 'Focus'], ['calendar', 'Plan'], ['chart', 'Progress'], ['phone', 'Screen']]
+            .map(([icon, label]) => el('div', { class: 'wg-qtile' },
+              svg(icon, 10), el('span', {}, label))))),
+      },
+    ],
+  },
+];
+
+function widgetTile(def, close) {
+  const add = el('button', { class: 'btn btn-subtle btn-sm wg-add', type: 'button' },
+    svg('plus', 13), 'Add');
+  add.addEventListener('click', async () => {
+    if (add.disabled) return;
+    add.disabled = true;
+    const res = await requestWidgetPin(def.kind);
+    if (res.requested) {
+      close();
+      hint('Place the widget wherever you like on your home screen.');
+      return;
+    }
+    add.disabled = false;
+    hint(res.supported
+      ? 'No room on this page — try another home screen page.'
+      : 'Long-press the home screen → Widgets → Lockin');
+  });
+  return el('article', { class: 'wg-tile' },
+    el('div', { class: `wg-stage ${def.shape}` }, def.render()),
+    el('h4', { class: 'wg-name' }, def.name),
+    el('p', { class: 'wg-desc' }, def.desc),
+    add);
+}
+
+function openWidgetGallery() {
+  openSheet('Home-screen widgets', (close) => [
+    el('p', { class: 'sheet-lede wg-lede' },
+      'Live cards that update without opening Lockin. Pick a preview to add it to your home screen.'),
+    ...WIDGET_GROUPS.map((group) => [
+      el('p', { class: 'wg-sec' }, group.title),
+      el('div', { class: 'wg-grid' }, group.items.map((def) => widgetTile(def, close))),
+    ]),
+    el('p', { class: 'wg-foot' },
+      'Widgets follow your app look, accent and dim setting, and on Android 12+ match your wallpaper colors. You can also long-press the home screen → Widgets → Lockin.'),
+  ]);
 }
 
 /* The browser build has no usage or accessibility access; say that plainly
@@ -1444,6 +1577,7 @@ function updatesCard() {
       : 'Updates when the page reloads.'),
     button,
     status,
+    feedTeaser(),
   );
 }
 
@@ -1485,6 +1619,7 @@ function hub() {
   const groups = [
     { label: 'This room', ids: ['appearance', 'focus', 'plan'] },
     { label: 'The handset', ids: ['android'] },
+    { label: 'Talk to us', ids: ['feedback'] },
     { label: 'The record', ids: ['account', 'data', 'beta', 'about'] },
   ].map((group) => el('section', { class: 'you-group' },
     el('h2', { class: 'you-label' }, group.label),
@@ -1508,6 +1643,7 @@ function sectionScreen(meta) {
     plan: [planCard({ head: false })],
     android: isNative ? [nativeCard({ head: false }), nfcCard(), keepInstalledCard()] : [webDeviceCard()],
     account: [accountCard({ head: false })],
+    feedback: feedbackSection(onCleanup),
     data: [dataCard()],
     beta: [betaCard({ head: false })],
     about: [updatesCard(), aboutCard()],

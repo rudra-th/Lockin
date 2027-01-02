@@ -212,6 +212,8 @@ pub struct App {
     // Desktop shell: tray, global shortcuts, close-to-tray
     shell: Option<crate::shell::Shell>,
     allow_quit: bool,
+    // Always-on-top mini widget (desktop-only preference)
+    pub mini: crate::mini::Mini,
     // Launch splash (shown until state is ready / timed out)
     splash: Option<crate::splash::Splash>,
     // Headless QA: close after N ms (`LOCKIN_QUIT_MS`) and/or capture (`LOCKIN_SHOT`)
@@ -290,6 +292,12 @@ impl App {
             &st.settings.accent,
             st.settings.dim,
         );
+        let mut prefs = store::load_prefs();
+        if let Ok(v) = std::env::var("LOCKIN_MINI") {
+            prefs.mini = !(v == "0" || v.eq_ignore_ascii_case("false"));
+        }
+        let mini = crate::mini::Mini::new(prefs.mini, prefs.mini_pos);
+        let mini_open = mini.open;
         let mut app = Self {
             st,
             demo,
@@ -343,8 +351,10 @@ impl App {
             shell: Some(crate::shell::Shell::start(
                 &_cc.egui_ctx,
                 demo || crate::shell::headless(),
+                mini_open,
             )),
             allow_quit: false,
+            mini,
             splash,
             quit_at,
             shot,
@@ -362,17 +372,51 @@ impl App {
                     id: "desk_demo".into(),
                     kind: "desktop".into(),
                     name: "Desktop".into(),
-                    app_version: "4.0.0".into(),
+                    app_version: env!("CARGO_PKG_VERSION").into(),
                     last_seen: now,
                 },
                 crate::sync::Device {
                     id: "phone_demo".into(),
                     kind: "phone".into(),
                     name: "Phone".into(),
-                    app_version: "4.0.0".into(),
+                    app_version: env!("CARGO_PKG_VERSION").into(),
                     last_seen: now - 600_000,
                 },
             ];
+        }
+        if demo {
+            // QA hook: render the mini widget in a live / paused / stopwatch state.
+            match std::env::var("LOCKIN_MINI_SESSION").unwrap_or_default().as_str() {
+                "focus" => {
+                    app.st
+                        .start_session("timer", 25, 5, 1, "Deep work", vec![], now - 7 * 60_000);
+                }
+                "pomo" => {
+                    app.st.start_session("pomo", 25, 5, 4, "", vec![], now - 2 * 60_000);
+                }
+                "stop" => {
+                    app.st
+                        .start_session("stop", 0, 5, 1, "", vec![], now - 13 * 60_000);
+                }
+                "paused" => {
+                    app.st
+                        .start_session("timer", 45, 5, 1, "Design review", vec![], now - 11 * 60_000);
+                    if let Some(s) = app.st.session.as_mut() {
+                        s.paused_at = now;
+                    }
+                }
+                "break" => {
+                    app.st.start_session("pomo", 25, 5, 4, "", vec![], now - 30 * 60_000);
+                    if let Some(s) = app.st.session.as_mut() {
+                        s.phase = "break".into();
+                        s.break_ends_at = now + 4 * 60_000 + 20_000;
+                    }
+                }
+                _ => {}
+            }
+            if std::env::var("LOCKIN_MINI_STREAK").is_ok() {
+                app.st.settings.goal_min = 60;
+            }
         }
         match std::env::var("LOCKIN_DIALOG").unwrap_or_default().as_str() {
             "activity" => app.show_activity = true,
@@ -416,6 +460,44 @@ impl App {
         self.toast_text = text.into();
         self.toast_until = Some(Instant::now() + Duration::from_millis(2500));
         self.toast_started = Some(Instant::now());
+    }
+
+    /// True while a headless QA capture is running.
+    pub fn is_capturing(&self) -> bool {
+        self.shot.is_some()
+    }
+
+    /// Persist desktop-only preferences (mini widget state and position).
+    pub fn persist_prefs(&self) {
+        if self.demo {
+            return;
+        }
+        let _ = store::save_prefs(&store::DesktopPrefs {
+            mini: self.mini.open,
+            mini_pos: self.mini.pos,
+        });
+    }
+
+    /// Show or hide the always-on-top mini widget, keeping the tray in sync.
+    pub fn set_mini(&mut self, on: bool) {
+        if self.mini.open == on {
+            return;
+        }
+        self.mini.open = on;
+        self.mini.reset_placement();
+        self.persist_prefs();
+        if let Some(sh) = &self.shell {
+            sh.set_mini_checked(on);
+        }
+        self.toast(if on {
+            "Mini widget shown"
+        } else {
+            "Mini widget hidden"
+        });
+    }
+
+    pub fn toggle_mini(&mut self) {
+        self.set_mini(!self.mini.open);
     }
 
     /// Switch screens with a short rise/fade transition.
@@ -1007,7 +1089,11 @@ impl App {
             );
             bottom_ui.spacing_mut().item_spacing.y = 8.0;
             bottom_ui.horizontal(|ui| {
-                ui.label(theme::label("v4.0.0 · runs in your tray", 10.2, c_dim()));
+                ui.label(theme::label(
+                    &format!("v{} · runs in your tray", env!("CARGO_PKG_VERSION")),
+                    10.2,
+                    c_dim(),
+                ));
             });
 
             // Profile card
@@ -1283,6 +1369,7 @@ impl App {
                     self.quick_focus(now_ms());
                     self.go(View::Focus);
                 }
+                crate::shell::ShellEvent::ToggleMini => self.toggle_mini(),
                 crate::shell::ShellEvent::Quit => {
                     self.allow_quit = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1512,6 +1599,8 @@ impl eframe::App for App {
         let account_wait = self.tick_account(ui.ctx());
         let base_wait = if self.st.session.is_some() {
             Duration::from_millis(250)
+        } else if self.mini.open {
+            Duration::from_secs(1)
         } else if (self.st.settings.guard_on && self.guard.is_some())
             || (self.st.settings.notify && self.st.schedules.iter().any(|s| s.enabled))
         {
@@ -1606,6 +1695,7 @@ impl eframe::App for App {
         }
         self.toast_overlay(ui.ctx());
         self.palette_overlay(ui.ctx());
+        self.show_mini(ui.ctx());
         if let Some(shot) = &self.shot {
             if !shot.done.load(std::sync::atomic::Ordering::Relaxed) {
                 ui.ctx().request_repaint();
@@ -1619,6 +1709,7 @@ impl eframe::App for App {
         }
         if !self.demo {
             let _ = store::save(&self.st);
+            self.persist_prefs();
         }
     }
 

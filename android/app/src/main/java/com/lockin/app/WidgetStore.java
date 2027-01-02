@@ -132,6 +132,12 @@ final class WidgetStore {
         String kind = "other";
     }
 
+    /** One task for the snapshot's day. Just a title and whether it is done. */
+    static final class Task {
+        String title = "";
+        boolean done;
+    }
+
     static final class Snapshot {
         /* facts */
         String day = "";
@@ -144,6 +150,28 @@ final class WidgetStore {
         boolean session;
         long until;
         long updatedAt;
+
+        /* exam countdown */
+        String examDate = "";
+        String examName = "";
+        String examWhen = "";
+
+        /* phone screen time today */
+        String screenDay = "";
+        int screenMinutes;
+
+        /* focus session facts */
+        String sessionPhase = "";
+        String sessionMode = "";
+        long pausedAt;
+        long startedAt;
+        long elapsedMs;
+        int round;
+        int rounds;
+        int breakMin;
+
+        /* today's tasks, as pushed */
+        List<Task> tasks = new ArrayList<>();
 
         /* legacy answer-shaped field, kept so an older APK still draws */
         String next = "";
@@ -236,6 +264,112 @@ final class WidgetStore {
             Row row = rowOn(key);
             return row == null ? 0 : row.min;
         }
+
+        /** Last seven days oldest first, with today resolved fresh. */
+        List<Row> weekRows(long now) {
+            List<Row> out = new ArrayList<>();
+            for (int i = 6; i >= 0; i -= 1) {
+                String key = GlanceMath.shift(GlanceMath.todayKey(now), -i);
+                Row row = new Row();
+                row.day = key;
+                if (i == 0) {
+                    row.min = minutesToday(now);
+                    row.goal = goalToday(now);
+                } else {
+                    Row stored = rowOn(key);
+                    row.min = stored == null ? 0 : stored.min;
+                    row.goal = stored == null
+                            ? GlanceMath.goalFor(key, goalWeek, goal)
+                            : stored.goal;
+                }
+                out.add(row);
+            }
+            return out;
+        }
+
+        int examDaysLeft(long now) {
+            if (examDate == null || examDate.isEmpty()) return -1;
+            return GlanceMath.daysUntil(examDate, now);
+        }
+
+        int screenMinutesToday(long now) {
+            return GlanceMath.isToday(screenDay, now) ? Math.max(0, screenMinutes) : 0;
+        }
+
+        /* ---------- focus session, resolved at draw time ---------- */
+
+        boolean hasFocus() {
+            return sessionPhase != null && !sessionPhase.isEmpty() && updatedAt > 0;
+        }
+
+        boolean focusPaused() {
+            return "paused".equals(sessionPhase);
+        }
+
+        boolean focusStopwatch() {
+            return "stop".equals(sessionMode);
+        }
+
+        boolean focusBreak() {
+            return "break".equals(sessionPhase);
+        }
+
+        /** Live until its planned end; a paused session never expires on the wall clock. */
+        boolean focusLive(long now) {
+            if (!hasFocus()) return false;
+            if (focusPaused()) return true;
+            if (focusStopwatch()) return true;
+            return until > now;
+        }
+
+        /** A timer or break that reached zero while the app stayed closed. */
+        boolean focusFinished(long now) {
+            return hasFocus() && !focusLive(now);
+        }
+
+        long focusLeft(long now) {
+            if (!focusLive(now) || focusStopwatch()) return 0;
+            long ref = focusPaused() ? (pausedAt > 0 ? pausedAt : now) : now;
+            return Math.max(0, until - ref);
+        }
+
+        long focusElapsed(long now) {
+            if (focusStopwatch()) {
+                long base = Math.max(0, elapsedMs);
+                return focusPaused() ? base : base + Math.max(0, now - updatedAt);
+            }
+            if (focusPaused()) return Math.max(0, elapsedMs);
+            if (focusBreak()) {
+                long total = Math.max(0, breakMin) * 60000L;
+                return Math.max(0, Math.min(total, now - (until - total)));
+            }
+            return Math.max(0, now - startedAt);
+        }
+
+        long focusTotal() {
+            if (focusStopwatch()) return 0;
+            if (focusBreak()) return Math.max(0, breakMin) * 60000L;
+            return Math.max(0, until - startedAt);
+        }
+
+        int focusPercent(long now) {
+            long total = focusTotal();
+            if (total <= 0) return 0;
+            return (int) Math.max(0, Math.min(100, Math.round(focusElapsed(now) * 100.0 / total)));
+        }
+
+        /** Today's tasks, open ones first, in their original order. */
+        List<Task> tasksForToday(long now) {
+            List<Task> out = new ArrayList<>();
+            if (!GlanceMath.isToday(day, now)) return out;
+            for (Task task : tasks) {
+                if (!task.done) out.add(task);
+            }
+            for (Task task : tasks) {
+                if (task.done) out.add(task);
+            }
+            return out;
+        }
     }
 
     static void write(Context ctx, Snapshot snapshot) {
@@ -251,6 +385,20 @@ final class WidgetStore {
                 .putLong("until", snapshot.until)
                 .putLong("updatedAt", snapshot.updatedAt)
                 .putString("next", snapshot.next == null ? "" : snapshot.next)
+                .putString("examDate", snapshot.examDate == null ? "" : snapshot.examDate)
+                .putString("examName", snapshot.examName == null ? "" : snapshot.examName)
+                .putString("examWhen", snapshot.examWhen == null ? "" : snapshot.examWhen)
+                .putString("screenDay", snapshot.screenDay == null ? "" : snapshot.screenDay)
+                .putInt("screenMinutes", snapshot.screenMinutes)
+                .putString("sessionPhase", snapshot.sessionPhase == null ? "" : snapshot.sessionPhase)
+                .putString("sessionMode", snapshot.sessionMode == null ? "" : snapshot.sessionMode)
+                .putLong("sessionPausedAt", snapshot.pausedAt)
+                .putLong("sessionStartedAt", snapshot.startedAt)
+                .putLong("sessionElapsedMs", snapshot.elapsedMs)
+                .putInt("sessionRound", snapshot.round)
+                .putInt("sessionRounds", snapshot.rounds)
+                .putInt("sessionBreakMin", snapshot.breakMin)
+                .putString("tasks", tasksJson(snapshot.tasks).toString())
                 .apply();
     }
 
@@ -268,6 +416,20 @@ final class WidgetStore {
         snapshot.until = prefs.getLong("until", 0L);
         snapshot.updatedAt = prefs.getLong("updatedAt", 0L);
         snapshot.next = prefs.getString("next", "");
+        snapshot.examDate = prefs.getString("examDate", "");
+        snapshot.examName = prefs.getString("examName", "");
+        snapshot.examWhen = prefs.getString("examWhen", "");
+        snapshot.screenDay = prefs.getString("screenDay", "");
+        snapshot.screenMinutes = Math.max(0, prefs.getInt("screenMinutes", 0));
+        snapshot.sessionPhase = prefs.getString("sessionPhase", "");
+        snapshot.sessionMode = prefs.getString("sessionMode", "");
+        snapshot.pausedAt = Math.max(0L, prefs.getLong("sessionPausedAt", 0L));
+        snapshot.startedAt = Math.max(0L, prefs.getLong("sessionStartedAt", 0L));
+        snapshot.elapsedMs = Math.max(0L, prefs.getLong("sessionElapsedMs", 0L));
+        snapshot.round = Math.max(0, prefs.getInt("sessionRound", 0));
+        snapshot.rounds = Math.max(0, prefs.getInt("sessionRounds", 0));
+        snapshot.breakMin = Math.max(0, prefs.getInt("sessionBreakMin", 0));
+        snapshot.tasks = readTasks(prefs.getString("tasks", ""));
 
         /* A 1.19.x snapshot has answers but no facts. Keep the day it describes
            so today's numbers still resolve until the app is opened once. */
@@ -316,6 +478,41 @@ final class WidgetStore {
                 continue;
             }
             out.put(item);
+        }
+        return out;
+    }
+
+    private static JSONArray tasksJson(List<Task> tasks) {
+        JSONArray out = new JSONArray();
+        if (tasks == null) return out;
+        for (Task task : tasks) {
+            if (task == null || task.title == null || task.title.isEmpty()) continue;
+            JSONObject item = new JSONObject();
+            try {
+                item.put("t", task.title);
+                item.put("d", task.done);
+            } catch (JSONException ignored) {
+                continue;
+            }
+            out.put(item);
+        }
+        return out;
+    }
+
+    private static List<Task> readTasks(String json) {
+        List<Task> out = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(json);
+            for (int i = 0; i < array.length() && out.size() < 12; i += 1) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                Task task = new Task();
+                task.title = item.optString("t", "");
+                task.done = item.optBoolean("d", false);
+                if (!task.title.isEmpty()) out.add(task);
+            }
+        } catch (JSONException ignored) {
+            /* unset */
         }
         return out;
     }

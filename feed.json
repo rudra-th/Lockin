@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "what-next-2027",
+      "type": "question",
+      "title": "What should Lockin build next?",
+      "body": "Tell us the one change that would make Lockin work better for you. We read every reply.",
+      "startsAt": "2027-01-01T00:00:00Z"
+    }
+  ]
+}

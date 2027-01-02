@@ -1,11 +1,9 @@
 package com.lockin.app;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.RemoteViews;
 
 /**
@@ -24,6 +22,12 @@ public class LockinWidgetProvider extends AppWidgetProvider {
         for (int id : ids) update(ctx, manager, id);
         WeekWidgetProvider.refreshAll(ctx);
         TimetableWidgetProvider.refreshAll(ctx);
+        ExamWidgetProvider.refreshAll(ctx);
+        NextWidgetProvider.refreshAll(ctx);
+        ScreenTimeWidgetProvider.refreshAll(ctx);
+        FocusWidgetProvider.refreshAll(ctx);
+        TasksWidgetProvider.refreshAll(ctx);
+        QuickActionsWidgetProvider.refreshAll(ctx);
         FocusTileService.requestUpdate(ctx);
     }
 
@@ -90,11 +94,7 @@ public class LockinWidgetProvider extends AppWidgetProvider {
         }
         views.setTextViewText(R.id.widget_badge, badge);
 
-        Intent open = new Intent(ctx, MainActivity.class);
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pending = PendingIntent.getActivity(ctx, 0, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.widget_root, pending);
+        WidgetSurface.open(ctx, views);
 
         manager.updateAppWidget(id, views);
     }

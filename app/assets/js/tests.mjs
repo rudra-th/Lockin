@@ -85,7 +85,7 @@ import {
 import {
   b64urlEncode, b64urlDecode, encodePlan, decodePlan, parsePlanToken, buildPlanLink, planFromParams,
 } from '../../shared/core/plan-link.js';
-import { goalWeek, days7, blockFacts, glanceFacts } from '../../shared/core/glance.js';
+import { goalWeek, days7, blockFacts, glanceFacts, focusFacts, cleanTasks } from '../../shared/core/glance.js';
 import { resolveAppearance } from './appearance.js';
 import { utf8Bytes, utf8Text, bytesToBase64, base64ToBytes } from '../../shared/core/pdf/base64.js';
 import { pdfModel } from '../../shared/core/pdf/model.js';
@@ -97,6 +97,14 @@ import { mapImport } from '../../shared/core/pdf/import.js';
 import {
   parseVersion, compareVersions, isNewer, normalizeManifest, normalizeSha256, fileSize,
 } from '../../shared/core/update.js';
+import {
+  FEED_ROUTES, normalizeFeed, normalizeFeedItem, cleanAction, parseAction, feedFor,
+  cleanAnswer, cleanName, tallyVotes, votePercent,
+} from '../../shared/core/feed.js';
+import {
+  buildRequest, requestPlatform, requestTime, sortRequests,
+  MAX_EMAIL, MAX_VERSION, MAX_PLATFORM, MAX_ITEM_ID,
+} from '../../shared/core/requests.js';
 import { versionCodeOf } from '../../../tools/version-code.mjs';
 import {
   SPACE_VERSION, blankSpace, blankPolicy, migrateSpace, spaceIdFor, normalizePolicy,
@@ -547,6 +555,75 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(facts.examDate, '2026-12-18');
     eq(facts.examDays, 30);           // legacy field
     eq(facts.next, 'Morning · 06:30'); // legacy field
+    eq(facts.session, false);
+    eq(facts.tasks, []);
+    eq(facts.screenMinutes, 0);
+  });
+  test('glanceFacts carries screen time, tasks and focus facts', () => {
+    const now = new Date(2026, 10, 18, 12, 0);
+    const startedAt = now.getTime() - 5 * 60000;
+    const facts = glanceFacts({
+      now,
+      goalForDay: () => 120,
+      screenMinutes: 2000,
+      tasks: [{ title: '  Read chapter 3  ', done: false }, { title: 'Submit form', doneAt: 7 }, { title: '   ' }],
+      focus: {
+        phase: 'running', cfg: { mode: 'timer', rounds: 4 }, plannedEnd: now.getTime() + 10 * 60000,
+        startedAt, roundIdx: 2, breakKind: null, pausedAt: 0, savedMs: 0,
+      },
+    });
+    eq(facts.screenDay, '2026-11-18');
+    eq(facts.screenMinutes, 1440);
+    eq(facts.tasks, [{ title: 'Read chapter 3', done: false }, { title: 'Submit form', done: true }]);
+    eq(facts.session, true);
+    eq(facts.sessionPhase, 'running');
+    eq(facts.sessionMode, 'timer');
+    eq(facts.until, now.getTime() + 10 * 60000);
+    eq(facts.sessionElapsedMs, 5 * 60000);
+    eq(facts.sessionRound, 2);
+    eq(facts.sessionRounds, 4);
+  });
+  test('focusFacts keeps a paused or stopwatch session live and drops an expired timer', () => {
+    const now = new Date(2026, 10, 18, 12, 0);
+    const at = now.getTime();
+    const running = focusFacts({
+      phase: 'running', cfg: { mode: 'timer', rounds: 2 }, plannedEnd: at + 60000, startedAt: at - 60000,
+    }, now);
+    eq(running.live, true);
+    eq(running.until, at + 60000);
+    const expired = focusFacts({
+      phase: 'running', cfg: { mode: 'timer', rounds: 2 }, plannedEnd: at - 1, startedAt: at - 60000,
+    }, now);
+    eq(expired.live, false);
+    eq(expired.phase, '');
+    const paused = focusFacts({
+      phase: 'paused', cfg: { mode: 'timer' }, plannedEnd: at - 1000, pausedAt: at - 30000, startedAt: at - 90000,
+    }, now);
+    eq(paused.live, true);
+    eq(paused.phase, 'paused');
+    eq(paused.elapsedMs, 60000);
+    const stop = focusFacts({
+      phase: 'running', cfg: { mode: 'stop' }, plannedEnd: Infinity, startedAt: at - 20000, watchStart: at - 60000, savedMs: 40000,
+    }, now);
+    eq(stop.live, true);
+    eq(stop.until, 0);
+    eq(stop.elapsedMs, 60000);
+    const breakFact = focusFacts({
+      phase: 'break', cfg: { mode: 'timer', rounds: 3 }, plannedEnd: at + 240000, breakKind: 5, startedAt: at - 600000,
+      roundIdx: 1,
+    }, now);
+    eq(breakFact.live, true);
+    eq(breakFact.elapsedMs, 60000); // one minute into a five-minute break
+    eq(focusFacts({ phase: 'armed' }, now).live, false);
+    eq(focusFacts(null, now).live, false);
+  });
+  test('cleanTasks trims, drops blanks and caps the list', () => {
+    const tasks = Array.from({ length: 20 }, (_, i) => ({ title: `Task ${i}`, done: i % 2 === 0 }));
+    const cleaned = cleanTasks(tasks);
+    eq(cleaned.length, 12);
+    eq(cleaned[0], { title: 'Task 0', done: true });
+    eq(cleanTasks([{ title: '   ' }, null, {}]), []);
+    eq(cleanTasks('nope'), []);
   });
 
   group('Appearance');
@@ -619,6 +696,173 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(normalizeSha256('a'.repeat(63)), '');
     eq(normalizeManifest({ version: '1.23.0', apkSha256: digest }).apkSha256, digest);
     eq(normalizeManifest({ version: '1.23.0' }).apkSha256, '');
+  });
+
+  group('Live feed');
+  test('normalizeFeed rejects a payload that is not a feed', () => {
+    eq(normalizeFeed(null), null);
+    eq(normalizeFeed([]), null);
+    eq(normalizeFeed({}), null);
+    eq(normalizeFeed({ version: 1, items: 'nope' }), null);
+    eq(normalizeFeed({ version: 1, items: [] }), { version: 1, items: [] });
+  });
+  test('normalizeFeed drops malformed items and keeps good ones', () => {
+    const feed = normalizeFeed({
+      version: 1,
+      items: [
+        { id: 'q1', type: 'question', title: '**Hello**  world', body: 'line `x`\nnext' },
+        { id: 'Bad ID', type: 'notice', title: 'no' },
+        { id: 'p1', type: 'promo', title: 'unknown type' },
+        { id: 'n1', type: 'notice', title: '   ' },
+        { id: 'q1', type: 'question', title: 'duplicate id' },
+        { id: 'n2', type: 'notice', title: 'Ship day', cta: { label: 'Tell us', action: 'open:feedback' } },
+        { id: 'n3', type: 'notice', title: 'Bad link', cta: { label: 'Go', action: 'javascript:alert(1)' } },
+        { id: 'n4', type: 'notice', title: 'Web', cta: { label: 'Read', action: 'https://example.com/notes' } },
+      ],
+    });
+    eq(feed.items.map((item) => item.id), ['q1', 'n2', 'n3', 'n4']);
+    eq(feed.items[0].title, 'Hello world');
+    eq(feed.items[0].body, 'line x next');
+    eq(feed.items[0].options, []);
+    eq(feed.items[0].cta, null);
+    eq(feed.items[1].cta, { label: 'Tell us', action: 'open:feedback' });
+    eq(feed.items[2].cta, null);
+    eq(feed.items[3].cta, { label: 'Read', action: 'https://example.com/notes' });
+  });
+  test('a poll needs at least two distinct options', () => {
+    const poll = (options) => normalizeFeedItem({ id: 'p1', type: 'poll', title: 'Next?', options });
+    eq(poll(['Widgets']), null);
+    eq(poll(['Widgets', ' widgets ', '', 'Widgets']), null);
+    eq(poll(['Widgets', 'Themes', 'Themes', 'A', 'B', 'C', 'D']).options,
+      ['Widgets', 'Themes', 'A', 'B', 'C', 'D']);
+    eq(normalizeFeedItem({ id: 'p1', type: 'poll', title: 'Next?', options: ['A', 'B'] }).cta, null);
+  });
+  test('CTAs only point at known routes or https pages', () => {
+    eq(cleanAction('open:feedback'), 'open:feedback');
+    eq(cleanAction('open:settings'), 'open:settings');
+    eq(cleanAction('open:nowhere'), '');
+    eq(cleanAction('http://example.com'), '');
+    eq(cleanAction('javascript:alert(1)'), '');
+    eq(cleanAction('https://example.com/a'), 'https://example.com/a');
+    eq(parseAction('open:feedback'), {
+      kind: 'route', route: 'feedback', href: FEED_ROUTES.feedback,
+    });
+    eq(parseAction('https://example.com/a'), { kind: 'url', href: 'https://example.com/a' });
+    eq(parseAction('open:nowhere'), null);
+    eq(normalizeFeedItem({
+      id: 'n1', type: 'notice', title: 'x', cta: { label: 'x', action: 'open:nowhere' },
+    }).cta, null);
+  });
+  test('feedFor respects version bounds', () => {
+    const feed = normalizeFeed({
+      items: [
+        { id: 'all', type: 'notice', title: 'All' },
+        { id: 'new', type: 'notice', title: 'New', minVersion: '4.1.0' },
+        { id: 'old', type: 'notice', title: 'Old', maxVersion: '4.0.0' },
+        { id: 'window', type: 'notice', title: 'Window', minVersion: '4.0.0', maxVersion: '4.1.0' },
+        { id: 'bad', type: 'notice', title: 'Bad', minVersion: 'latest' },
+        { id: 'gone', type: 'notice', title: 'Gone', maxVersion: '3.9.0' },
+      ],
+    });
+    const ids = (running) => feedFor(feed, { running, now: 0 }).map((item) => item.id);
+    eq(ids('4.0.0'), ['all', 'old', 'window', 'bad']);
+    eq(ids('4.1.0'), ['all', 'new', 'window', 'bad']);
+    eq(ids('4.0.1'), ['all', 'window', 'bad']);
+    eq(ids(''), ['all', 'bad']);
+  });
+  test('feedFor respects the time window', () => {
+    const feed = normalizeFeed({
+      items: [
+        { id: 'open', type: 'notice', title: 'Open' },
+        { id: 'timed', type: 'notice', title: 'Timed', startsAt: '2027-01-01T00:00:00Z', endsAt: '2027-01-10T00:00:00Z' },
+        { id: 'broken', type: 'notice', title: 'Broken', startsAt: 'soon', endsAt: 42 },
+      ],
+    });
+    const at = (iso) => feedFor(feed, { running: '4.1.0', now: Date.parse(iso) }).map((item) => item.id);
+    eq(at('2026-12-31T23:59:59Z'), ['open', 'broken']);
+    eq(at('2027-01-01T00:00:00Z'), ['open', 'timed', 'broken']);
+    eq(at('2027-01-09T23:59:59Z'), ['open', 'timed', 'broken']);
+    eq(at('2027-01-10T00:00:00Z'), ['open', 'broken']);
+  });
+  test('answers and shared names are cleaned and bounded', () => {
+    eq(cleanAnswer('  hi\r\nthere  \n\n\n\nmore  '), 'hi\nthere\n\nmore');
+    eq(cleanAnswer('abcdef', 4), 'abcd');
+    eq(cleanAnswer('   ', 10), '');
+    eq(cleanAnswer(null), '');
+    eq(cleanName('  Rudra   Thorat \n'), 'Rudra Thorat');
+    eq(cleanName('abcdefgh', 5), 'abcde');
+    eq(cleanName(42), '42');
+    eq(cleanName('   '), '');
+  });
+  test('vote tallies count valid picks only', () => {
+    eq(tallyVotes(3, [0, 2, 2, 9, -1, '1', 1.5]), [1, 0, 2]);
+    eq(tallyVotes(2, null), [0, 0]);
+    eq(tallyVotes(0, [0]), []);
+    eq(tallyVotes(9, []), [0, 0, 0, 0, 0, 0]);
+    eq(votePercent(1, 3), 33);
+    eq(votePercent(3, 3), 100);
+    eq(votePercent(0, 0), 0);
+  });
+
+  group('Feedback requests');
+  test('buildRequest keeps the account and cleans the shared name', () => {
+    const req = buildRequest({
+      uid: 'u1', name: '  Rudra   Thorat ', email: ' a@b.co ', text: '  Add widgets!\r\n please ',
+      version: '4.0.0', platform: 'android', source: 'feed', itemId: 'what-next-2027',
+    });
+    eq(req, {
+      uid: 'u1', name: 'Rudra Thorat', email: 'a@b.co', text: 'Add widgets!\nplease',
+      version: '4.0.0', platform: 'android', source: 'feed', itemId: 'what-next-2027',
+    });
+  });
+  test('unticking share my name sends it anonymously but keeps the uid', () => {
+    const req = buildRequest({ uid: 'u1', name: 'Rudra', shareName: false, text: 'Hello' });
+    eq(req.name, '');
+    eq(req.uid, 'u1');
+    eq(req.source, 'app');
+    eq(req.itemId, '');
+    eq(req.version, '');
+  });
+  test('buildRequest refuses what cannot be sent', () => {
+    eq(buildRequest({ text: 'no uid' }), null);
+    eq(buildRequest({ uid: 'u1', text: '   ' }), null);
+    eq(buildRequest({ uid: 'u1', text: ' x ' }), null);
+    eq(buildRequest({ uid: 'u1', text: 'ok', source: 'evil' }).source, 'app');
+  });
+  test('buildRequest bounds every field', () => {
+    const req = buildRequest({
+      uid: 'u'.repeat(300), name: 'n'.repeat(80), email: 'e'.repeat(300),
+      text: 't'.repeat(900), version: 'v'.repeat(40), platform: 'p'.repeat(40),
+      itemId: 'i'.repeat(80), shareName: true,
+    });
+    eq(req.uid.length, 128);
+    eq(req.name.length, 40);
+    eq(req.email.length, MAX_EMAIL);
+    eq(req.text.length, 600);
+    eq(req.version.length, MAX_VERSION);
+    eq(req.platform.length, MAX_PLATFORM);
+    eq(req.itemId.length, MAX_ITEM_ID);
+    eq(buildRequest({ uid: 'u1', text: 'ok' }).name, '');
+  });
+  test('requestPlatform names the shell that sent it', () => {
+    eq(requestPlatform({ native: true, ua: 'Mozilla/5.0 Android' }), 'android');
+    eq(requestPlatform({ native: false, ua: 'Mozilla/5.0 (Linux; Android 14)' }), 'android');
+    eq(requestPlatform({ native: false, ua: 'Mozilla/5.0 LockinDesktop/4.0.0' }), 'desktop');
+    eq(requestPlatform({ native: false, ua: 'Mozilla/5.0 (Windows NT 10.0)' }), 'web');
+    eq(requestPlatform(), 'web');
+  });
+  test('sortRequests is newest first and tolerates every createdAt shape', () => {
+    const list = [
+      { id: 'old', createdAt: { seconds: 1, nanoseconds: 0 } },
+      { id: 'new', createdAt: { toMillis: () => 5000 } },
+      { id: 'mid', createdAt: 2000 },
+      { id: 'none' },
+    ];
+    eq(sortRequests(list).map((r) => r.id), ['new', 'mid', 'old', 'none']);
+    eq(list.map((r) => r.id), ['old', 'new', 'mid', 'none']);
+    eq(requestTime({ createdAt: { seconds: 3 } }), 3000);
+    eq(requestTime(null), 0);
+    eq(sortRequests(null), []);
   });
 
   group('Session rules');

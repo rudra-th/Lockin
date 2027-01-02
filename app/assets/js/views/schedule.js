@@ -22,7 +22,7 @@ import {
   planDayCommit,
 } from '../util.js';
 import { svg } from '../icons.js';
-import { taskList } from '../tasks.js';
+import { taskList, openTaskComposer } from '../tasks.js';
 import { openSheet, hint, isSheetOpen } from '../ui.js';
 import { toggle, stepper, setrow, timeField, padHour } from '../controls.js';
 import { ensureNotifyPermission } from '../nudge.js';
@@ -1001,6 +1001,7 @@ function tasksSection() {
         emptyText: 'No tasks for this day yet.',
         placeholder: today ? 'Add a task for today…' : `Add a task for ${dayTitle(selected)}…`,
         onChange: repaint,
+        onAdd: () => openTaskComposer({ day: selected, onChange: repaint }),
       })));
 }
 
@@ -1217,6 +1218,15 @@ function mount(host, params = {}) {
     try { history.replaceState(null, '', '#/schedule'); } catch (_) { /* the sheet still opens */ }
     setTimeout(() => {
       if (Router.parse().path === '/schedule') openImportPlan(shared.schedules);
+    }, 0);
+  }
+  if (params.add === 'task') {
+    /* The Tasks widget's "+ Add task" lands straight in the composer. */
+    try { history.replaceState(null, '', '#/schedule'); } catch (_) { /* the sheet still opens */ }
+    setTimeout(() => {
+      if (Router.parse().path === '/schedule' && !isSheetOpen()) {
+        openTaskComposer({ day: selected, onChange: repaint });
+      }
     }, 0);
   }
 }

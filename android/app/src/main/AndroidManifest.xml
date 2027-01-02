@@ -244,6 +244,84 @@
                 android:resource="@xml/lockin_timetable_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget: days left until the exam. -->
+        <receiver
+            android:name=".ExamWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_exam_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_exam_widget_info" />
+        </receiver>
+
+        <!-- Home-screen widget: the next block on the schedule. -->
+        <receiver
+            android:name=".NextWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_next_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_next_widget_info" />
+        </receiver>
+
+        <!-- Home-screen widget: today's screen time. -->
+        <receiver
+            android:name=".ScreenTimeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_screen_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_screen_widget_info" />
+        </receiver>
+
+        <!-- Home-screen widget: the live focus timer. -->
+        <receiver
+            android:name=".FocusWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_focus_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_focus_widget_info" />
+        </receiver>
+
+        <!-- Home-screen widget: today's tasks. -->
+        <receiver
+            android:name=".TasksWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_tasks_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_tasks_widget_info" />
+        </receiver>
+
+        <!-- Home-screen widget: four quick actions. -->
+        <receiver
+            android:name=".QuickActionsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_actions_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lockin_actions_widget_info" />
+        </receiver>
+
         <!-- Quick Settings tile: opens Focus setup, never a silent session. -->
         <service
             android:name=".FocusTileService"

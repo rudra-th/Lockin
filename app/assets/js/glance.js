@@ -20,8 +20,8 @@ let lastSignature = '';
 /** What the widget stores: facts, plus legacy answers for an older APK. */
 function snapshot() {
   const now = new Date();
-  const session = Store.state?.session;
-  const live = Boolean(session && ['running', 'break', 'paused'].includes(session.phase));
+  const today = dateKey(now);
+  const session = Store.state?.session || null;
 
   return {
     ...glanceFacts({
@@ -32,8 +32,9 @@ function snapshot() {
       goalForDay: (day) => Store.goalFor(day),
       streak: Store.goalStreak(),
       profile: Store.state.profile || {},
-      session: live,
-      until: live ? Number(session.plannedEnd) || 0 : 0,
+      focus: session,
+      screenMinutes: Store.screenDay(today)?.mins || 0,
+      tasks: Store.tasksOn(today).map((t) => ({ title: t.title, done: Boolean(t.doneAt) })),
     }),
     /* Widgets follow Settings → Appearance; resolved here so a sync carries it. */
     appearance: (() => {

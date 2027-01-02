@@ -20,11 +20,11 @@ import {
 import {
   isNewer, normalizeManifest, fileSize,
 } from '../../shared/core/update.js';
+import { attachFeedCard, openComposerSheet } from './feedback-ui.js';
+import { RUNNING } from './build.js';
 
-/** The build this copy of the app is: kept in sync by tools/version.mjs. */
-export const RUNNING = (
-  document.querySelector('meta[name="app-version"]')?.content || ''
-).trim();
+/* The build this copy of the app is: kept in sync by tools/version.mjs. */
+export { RUNNING };
 
 const MANIFEST_URL = 'https://lockin.surge.sh/downloads/site.json';
 const PREFS_KEY = 'lockin.updates.v1';
@@ -137,12 +137,39 @@ function absolute(path) {
 
 /* ---------- the sheet ---------- */
 
-function notesList(manifest) {
-  if (!manifest.notes.length) {
-    return el('p', { class: 'muted' }, 'A newer build is on the download page.');
+function noteList(notes) {
+  return el('ul', { class: 'upd-list' }, notes.map((note) => el('li', {},
+    el('span', { class: 'upd-tick', innerHTML: svg('check', 13) }),
+    el('span', { class: 'upd-notetext' }, note))));
+}
+
+/** Release notes as one tidy card: three at a glance, the rest a tap away. */
+function notesBlock(manifest) {
+  const notes = manifest.notes;
+  if (!notes.length) {
+    return el('p', { class: 'upd-empty muted' }, 'A newer build is on the download page.');
   }
-  return el('ul', { class: 'upd-notes' },
-    manifest.notes.map((note) => el('li', {}, note)));
+  const first = notes.slice(0, 3);
+  const rest = notes.slice(3);
+  const card = el('div', { class: 'upd-card' }, noteList(first));
+  if (!rest.length) return card;
+
+  let open = false;
+  const extra = noteList(rest);
+  extra.hidden = true;
+  const moreLabel = el('span', {}, `Show all ${notes.length} changes`);
+  const more = el('button', {
+    class: 'upd-more', type: 'button', 'aria-expanded': 'false',
+    onclick: () => {
+      open = !open;
+      extra.hidden = !open;
+      more.setAttribute('aria-expanded', open ? 'true' : 'false');
+      more.classList.toggle('is-open', open);
+      moreLabel.textContent = open ? 'Show fewer' : `Show all ${notes.length} changes`;
+    },
+  }, moreLabel, el('span', { class: 'upd-more-ico', innerHTML: svg('caret', 15) }));
+  card.append(extra, more);
+  return card;
 }
 
 /** Open the release sheet for a successful check that found something newer. */
@@ -152,14 +179,15 @@ export function showUpdateSheet(result) {
 
   const apkUrl = manifest.apk ? absolute(manifest.apk) : absolute('/downloads/lockin.apk');
   const size = fileSize(manifest.apkBytes);
+  const feedSlot = el('div', { class: 'fb-slot' });
 
-  openSheet(`Lockin ${manifest.version}`, (close) => {
+  openSheet('What’s new', (close) => {
     /* The browser's downloader is the path that actually reaches the
        installer: it keeps the file in Downloads and Android opens it from the
        notification. The in-app manager is offered second for people who have
        allowed Lockin to install apps. */
     const fromBrowser = el('button', {
-      class: 'btn btn-primary btn-block', type: 'button',
+      class: 'btn btn-primary btn-block upd-primary', type: 'button',
       onclick: () => {
         if (!isNative) {
           close();
@@ -171,7 +199,7 @@ export function showUpdateSheet(result) {
         hint('Opening the download in your browser');
       },
     }, svg(isNative ? 'download' : 'refresh', 17),
-    isNative ? 'Install from browser' : 'Reload to update');
+    isNative ? 'Install update' : 'Reload to update');
 
     const here = el('button', {
       class: 'btn btn-subtle btn-block', type: 'button',
@@ -185,34 +213,49 @@ export function showUpdateSheet(result) {
         if (started) hint('Downloading — the installer opens when it finishes');
         else { openExternal(apkUrl); hint('Opening the download in your browser'); }
       },
-    }, svg('download', 17), 'Install here');
+    }, svg('download', 17), 'Install inside Lockin');
+
+    const later = el('button', {
+      class: 'upd-quiet', type: 'button',
+      onclick: () => {
+        remember({ laterAt: Date.now(), laterVersion: manifest.version });
+        close();
+      },
+    }, 'Later');
+
+    const idea = el('button', {
+      class: 'upd-quiet', type: 'button',
+      onclick: () => openComposerSheet({ source: 'app' }),
+    }, el('span', { class: 'upd-quiet-ico', innerHTML: svg('message', 15) }), 'Have an idea? Tell us');
 
     return [
-      el('p', { class: 'upd-lead' },
-        result.running
-          ? `You're on ${result.running}. This one is ready.`
-          : 'A newer Lockin is ready.'),
-      manifest.title ? el('h4', { class: 'upd-title' }, manifest.title) : null,
-      notesList(manifest),
-      el('p', { class: 'upd-meta' },
-        (isNative && size ? `APK ${size} · ` : '') + 'Installs over this build — nothing is lost.'),
-      isNative
-        ? el('p', { class: 'upd-meta' },
-          'Android may warn that Lockin can take sensitive data. That is because it installs outside Play, not because of what it reads: tap More details, then Install anyway. If that button is missing, turn off Scan apps with Play Protect for this install, then turn it back on.')
-        : null,
-      el('div', { class: 'btn-stack', style: 'margin-top:14px' },
-        fromBrowser,
-        isNative ? here : null,
-        el('button', {
-          class: 'btn btn-subtle btn-block', type: 'button',
-          onclick: () => {
-            remember({ laterAt: Date.now(), laterVersion: manifest.version });
-            close();
-          },
-        }, 'Later'),
+      el('div', { class: 'upd-hero' },
+        el('div', { class: 'upd-eyebrow-row' },
+          el('span', { class: 'upd-eyebrow' },
+            el('span', { class: 'upd-live-dot' }), 'New version'),
+          result.running ? el('span', { class: 'upd-was' }, `You’re on ${result.running}`) : null,
+        ),
+        el('div', { class: 'upd-ver' }, manifest.version),
+        manifest.title ? el('p', { class: 'upd-release' }, manifest.title) : null,
       ),
+      notesBlock(manifest),
+      el('div', { class: 'upd-actions' }, fromBrowser, isNative ? here : null),
+      el('div', { class: 'upd-quiet-row' }, later, idea),
+      el('p', { class: 'upd-meta' },
+        isNative
+          ? (size ? `APK ${size} · ` : '') + 'Installs over this build — nothing is lost.'
+          : 'Reloads into the new build — nothing is lost.'),
+      isNative
+        ? el('details', { class: 'upd-help' },
+          el('summary', {}, 'Install help'),
+          el('p', {},
+            'Android may warn that Lockin can take sensitive data. That is because it installs outside Play, not because of what it reads: tap More details, then Install anyway. If that button is missing, turn off Scan apps with Play Protect for this install, then turn it back on.'))
+        : null,
+      feedSlot,
     ];
   });
+
+  attachFeedCard(feedSlot).catch(() => {});
 }
 
 /* ---------- the quiet background check ---------- */

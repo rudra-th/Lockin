@@ -12,10 +12,10 @@ RequestExecutionLevel user
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "4.0.0"
+  !define VERSION "4.1.0"
 !endif
 !ifndef FILEVERSION
-  !define FILEVERSION "4.0.0.0"
+  !define FILEVERSION "4.1.0.0"
 !endif
 !ifndef EXE
   !define EXE "..\target\release\lockin-desktop.exe"

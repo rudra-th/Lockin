@@ -20,6 +20,7 @@ import { resolveAppearance } from './appearance.js';
 import { startGlance } from './glance.js';
 import { startUsageSnapshots } from './usage.js';
 import { startUpdateWatch } from './update.js';
+import { startFeedWatch } from './feedback-ui.js';
 import { initAccount } from './account.js';
 import { bindBack } from './back.js';
 import { prewarmShare } from './share.js';
@@ -181,6 +182,7 @@ startNative();
 startGlance(); // Android only; mirrors today to the widget and tile
 startUsageSnapshots(); // Android only; folds usage into the synced store
 startUpdateWatch(); // one throttled check; speaks only when a newer build exists
+startFeedWatch(); // a live question or poll, once per account, only on a free screen
 initAccount(); // only touches the network when the user asked for the cloud
 prewarmShare(); // fonts + logo + today's card, so Share opens with an image
 

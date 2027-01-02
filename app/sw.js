@@ -1,7 +1,7 @@
 /* Lockin service worker — precache the offline shell, runtime-cache the rest.
    Bump VERSION whenever shipped files change; old caches are purged on activate. */
 
-const VERSION = 'lockin.v4.0.0';
+const VERSION = 'lockin.v4.1.0';
 const CORE = `${VERSION}-core`;
 const RUNTIME = `${VERSION}-runtime`;
 const BASE = new URL('./', self.location).pathname;
@@ -25,6 +25,7 @@ const PRECACHE = [
   './shared/core/day-poster.js',
   './shared/core/day.js',
   './shared/core/enforce.js',
+  './shared/core/feed.js',
   './shared/core/glance.js',
   './shared/core/goal.js',
   './shared/core/ics.js',
@@ -37,6 +38,7 @@ const PRECACHE = [
   './shared/core/palette.js',
   './shared/core/plan-ai.js',
   './shared/core/plan-link.js',
+  './shared/core/requests.js',
   './shared/core/rules.js',
   './shared/core/schedule.js',
   './shared/core/session-notes.js',
@@ -59,10 +61,13 @@ const PRECACHE = [
   './assets/js/appearance.js',
   './assets/js/appsearch.js',
   './assets/js/back.js',
+  './assets/js/build.js',
   './assets/js/controls.js',
   './assets/js/day-image.js',
   './assets/js/distractions.js',
   './assets/js/exams.js',
+  './assets/js/feedback-ui.js',
+  './assets/js/feedback.js',
   './assets/js/firebase.js',
   './assets/js/glance.js',
   './assets/js/icons.js',

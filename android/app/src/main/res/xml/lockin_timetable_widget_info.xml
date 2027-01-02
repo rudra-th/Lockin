@@ -5,7 +5,7 @@
     android:initialLayout="@layout/widget_timetable"
     android:minWidth="180dp"
     android:minHeight="180dp"
-    android:previewLayout="@layout/widget_timetable"
+    android:previewLayout="@layout/widget_preview_plan"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="4"
     android:targetCellWidth="4"

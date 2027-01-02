@@ -38,6 +38,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/spaces/$(spaceId)/private/pair).data;
     }
 
+    // The owner's account uid lives in one private document, never in this
+    // public file. Only that account can read it (the app uses that read to
+    // decide whether to show the inbox).
+    function isOwner() {
+      return signedIn()
+        && get(/databases/$(database)/documents/config/owner).data.uid == request.auth.uid;
+    }
+
     // The account's private archive. One release of dual-write keeps this
     // tree alive beside the space; it is still the only copy of the email
     // and the append-only session rows.
@@ -86,6 +94,51 @@ service cloud.firestore {
       allow create, update: if request.resource.data.kind == 'browser'
         && tokenHash == privatePair(spaceId).extTokenHash;
       allow get, list, delete: if owns(spaceId);
+    }
+
+    match /config/owner {
+      allow get: if signedIn() && request.auth.uid == resource.data.uid;
+      allow write: if false;
+    }
+
+    // Feedback requests. A signed-in account writes its own request, may read
+    // it back, and the owner can read every request. Nothing is editable:
+    // words sent once stay as sent.
+    match /requests/{id} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+          ['uid', 'name', 'email', 'text', 'version', 'platform', 'source', 'itemId', 'createdAt'])
+        && request.resource.data.uid is string
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 2 && request.resource.data.text.size() <= 600
+        && request.resource.data.version is string && request.resource.data.version.size() <= 20
+        && request.resource.data.platform is string && request.resource.data.platform.size() <= 20
+        && request.resource.data.source in ['app', 'feed']
+        && request.resource.data.itemId is string && request.resource.data.itemId.size() <= 41
+        && request.resource.data.createdAt == request.time;
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isOwner());
+      allow update, delete: if false;
+    }
+
+    // Poll votes: one document per account, changeable by that account only.
+    // Any signed-in user can read the tally after voting.
+    match /polls/{pollId} {
+      allow read, write: if false;
+
+      match /votes/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['option', 'at'])
+          && request.resource.data.option is int
+          && request.resource.data.option >= 0 && request.resource.data.option <= 5
+          && request.resource.data.at == request.time;
+        allow delete: if false;
+      }
     }
 
     // Nothing else is readable or writable.

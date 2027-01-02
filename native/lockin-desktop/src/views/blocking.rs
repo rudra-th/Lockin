@@ -1144,9 +1144,10 @@ impl App {
                 self.save();
             }
             if open_release {
-                let _ = crate::auth::open_in_browser(
-                    "https://github.com/rudra-th/Lockin/releases/tag/v4.0.0",
-                );
+                let _ = crate::auth::open_in_browser(&format!(
+                    "https://github.com/rudra-th/Lockin/releases/tag/v{}",
+                    env!("CARGO_PKG_VERSION")
+                ));
                 self.toast("Opening the Lockin release page.");
             }
 

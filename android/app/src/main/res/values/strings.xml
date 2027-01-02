@@ -63,10 +63,87 @@
     <string name="widget_now">Now</string>
 
     <string name="widget_week_name">Lockin week</string>
-    <string name="widget_week_desc">Focus time this week and days on target.</string>
-    <string name="widget_week_title">Week</string>
+    <string name="widget_week_desc">Your focus streak and the last seven days at a glance.</string>
+    <string name="widget_week_title">Streak &amp; week</string>
     <string name="widget_week_caption">This week</string>
     <string name="widget_week_days">%1$d of 7 on target</string>
+    <string name="widget_week_streak_unit">day streak</string>
+    <string name="widget_week_total">%1$s this week</string>
+
+    <string name="widget_exam_name">Lockin exam</string>
+    <string name="widget_exam_desc">Days left until your exam.</string>
+    <string name="widget_exam_title">Exam</string>
+    <string name="widget_exam_unset">Set your exam in Lockin</string>
+    <string name="widget_exam_days">days left</string>
+    <string name="widget_exam_today">today</string>
+    <string name="widget_exam_tomorrow">tomorrow</string>
+    <string name="widget_exam_passed">passed</string>
+
+    <string name="widget_next_name">Lockin next</string>
+    <string name="widget_next_desc">The next block on your schedule.</string>
+    <string name="widget_next_title">Next block</string>
+    <string name="widget_next_none">Nothing scheduled</string>
+    <string name="widget_next_to">to %1$s</string>
+
+    <string name="widget_screen_name">Lockin screen time</string>
+    <string name="widget_screen_desc">Today’s screen time, the apps behind it, in your app’s look.</string>
+    <string name="widget_screen_title">Screen time</string>
+    <string name="widget_screen_today">today</string>
+    <string name="widget_screen_most">Mostly %1$s</string>
+    <string name="widget_screen_unset">Open Lockin to allow usage</string>
+
+    <string name="widget_focus_name">Lockin focus</string>
+    <string name="widget_focus_desc">Live focus timer, break and round at a glance.</string>
+    <string name="widget_focus_title">Focus now</string>
+    <string name="widget_focus_start">Start focus</string>
+    <string name="widget_focus_hint">Tap to choose a timer</string>
+    <string name="widget_focus_done">Session done</string>
+    <string name="widget_focus_done_hint">Tap to open Lockin</string>
+    <string name="widget_focus_on">Focusing</string>
+    <string name="widget_focus_break">Break</string>
+    <string name="widget_focus_paused">Paused</string>
+    <string name="widget_focus_stopwatch">Stopwatch</string>
+    <string name="widget_focus_round">Round %1$d of %2$d</string>
+
+    <string name="widget_tasks_name">Lockin tasks</string>
+    <string name="widget_tasks_desc">Today’s tasks and what is still open.</string>
+    <string name="widget_tasks_title">Tasks</string>
+    <string name="widget_tasks_left">%1$d left</string>
+    <string name="widget_tasks_empty">No tasks today</string>
+    <string name="widget_tasks_done">All done</string>
+    <string name="widget_tasks_add">+ Add task</string>
+
+    <string name="widget_actions_name">Lockin quick actions</string>
+    <string name="widget_actions_desc">One-tap doors to Focus, Plan, Progress and Screen time.</string>
+    <string name="widget_action_focus">Focus</string>
+    <string name="widget_action_plan">Plan</string>
+    <string name="widget_action_progress">Progress</string>
+    <string name="widget_action_screen">Screen</string>
+
+    <string name="widget_preview_today_big">2h 15m / 3h</string>
+    <string name="widget_preview_today_kicker">Next · Deep work · 14:00</string>
+    <string name="widget_preview_today_badge">12-day streak</string>
+    <string name="widget_preview_week_big">12</string>
+    <string name="widget_preview_week_unit">day streak</string>
+    <string name="widget_preview_week_kicker">9h 20m this week</string>
+    <string name="widget_preview_week_badge">5 of 7 on target</string>
+    <string name="widget_preview_exam_big">24</string>
+    <string name="widget_preview_exam_kicker">Physics finals</string>
+    <string name="widget_preview_exam_badge">12 Mar</string>
+    <string name="widget_preview_next_big">14:00</string>
+    <string name="widget_preview_next_kicker">Deep work</string>
+    <string name="widget_preview_next_badge">to 15:30</string>
+    <string name="widget_preview_focus_big">24:18</string>
+    <string name="widget_preview_focus_kicker">Round 2 of 4</string>
+    <string name="widget_preview_focus_badge">Focusing</string>
+    <string name="widget_preview_screen_big">3h 42m</string>
+    <string name="widget_preview_screen_kicker">4 apps today</string>
+    <string name="widget_preview_screen_badge">today</string>
+    <string name="widget_preview_tasks_badge">2 left</string>
+    <string name="widget_preview_tasks_1">Physics revision notes</string>
+    <string name="widget_preview_tasks_2">Maths past paper</string>
+    <string name="widget_preview_tasks_3">Read chapter 4</string>
+    <string name="widget_preview_tasks_4">Send essay draft</string>
 
     <string name="widget_timetable_name">Lockin plan</string>
     <string name="widget_timetable_desc">Today\u2019s plan, the current block lit, and what comes next.</string>
@@ -111,4 +188,9 @@
     <string name="live_stop">Stop</string>
     <string name="live_pause">Pause</string>
     <string name="live_resume">Resume</string>
+
+    <plurals name="widget_screen_apps">
+        <item quantity="one">%1$d app today</item>
+        <item quantity="other">%1$d apps today</item>
+    </plurals>
 </resources>

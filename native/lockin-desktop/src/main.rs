@@ -9,6 +9,7 @@ mod auth;
 mod cloud;
 mod sync;
 mod guard;
+mod mini;
 mod shell;
 mod splash;
 mod store;

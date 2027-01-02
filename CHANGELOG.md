@@ -4,7 +4,46 @@ All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
 
-## Unreleased
+## 4.1.0 - 2027-01-02
+
+### Feedback, requests and the update sheet
+
+- **Tell us what to build next.** You → Feedback opens a composer for ideas,
+  bugs and requests: a written note, an optional "Share my name" tick
+  (prefilled from your profile, off means anonymous while the request stays
+  linked to your account), and a live list of what you have sent.
+- **One feed for everyone.** A public `feed.json` powers the What's New sheet
+  and the feed question "What should Lockin build next?", with one-tap
+  answers, live result bars, and vote/ask cards backed by Firestore
+  (`requests/{id}`, `polls/{pollId}/votes/{uid}`). Security rules only let you
+  write your own votes and requests; deleting stays with the owner.
+- **A private inbox for the owner.** Signed in as the owner, You → Feedback
+  adds an Inbox of every request with device, platform, app version and name
+  choice. A Cloudflare Worker (`workers/bridge`) mirrors new requests to
+  Telegram as a notify-only ping; no secrets live in the app or this repo.
+
+### Android: nine widgets, real previews and an in-app gallery
+
+- **Restored and expanded.** Today, Plan and Streak & week now sit beside the
+  returning Exam countdown, Next block and Screen time, plus three new
+  widgets: Focus now (live countdown with start/pause), Today's tasks (tick
+  tasks off from the home screen) and Quick actions (start focus, stopwatch,
+  break and more). All nine share the Material You-aware surface, rounded
+  corners and live refresh.
+- **Proper previews.** Every widget has a dedicated preview layout so the
+  launcher preview matches what you get, and You → Android → Home screen
+  widgets is a gallery of scaled live previews with a single Add button per
+  widget that pins it straight to the home screen.
+- **Everyday tasks from the widget.** The Tasks widget reads the same cleaned
+  task list as the app, marks done in place, and refreshes on the next tick.
+
+### Plan: add tasks without hunting for the field
+
+- **Always-there "+ Add task" row.** The Plan day list ends with a quiet
+  "+ Add task" row that opens a composer (title, day picker for the next
+  seven days, up to 12 optional steps, Add task or Add another). The composer
+  also opens from `/schedule?add=task`, and tasks appear in the chosen day
+  immediately with the same sync path as before.
 
 ### Native desktop: shared Rust core and egui shell
 
@@ -17,7 +56,15 @@ the Android shell follows once it ships.
   Settings), onboarding, the Plan paint/erase/move/resize editor and dialogs.
   State is saved atomically to `%APPDATA%\Lockin\state.json` in the existing
   camelCase shape. Build with `npm run native:build` →
-  `dist/Lockin-Native-4.0.0.exe` and `dist/Lockin-Setup-4.0.0.exe`.
+  `dist/Lockin-Native-4.1.0.exe` and `dist/Lockin-Setup-4.1.0.exe`.
+- **Always-on-top mini widget.** A frameless, transparent card floats above
+  other windows with today's progress ring, streak pill, and either the live
+  focus countdown (focus, break, paused, stopwatch) or the next scheduled
+  block with a relative countdown. Click it to open Lockin (Focus when a
+  session is live, Today otherwise), drag to move it (position remembered in
+  `%APPDATA%\Lockin\desktop.json`), or close it with the ×. Show or hide it
+  from Settings → Desktop behaviour, the tray menu's Mini widget check item,
+  or `Ctrl+Shift+M`; it is on by default.
 - **Native desktop guard.** The one rule engine now lives in
   `lockin-core::enforce` (manual locks, schedule occurrences including
   overnight blocks, focus/session blocks with paused/stopwatch behavior,
@@ -55,7 +102,7 @@ the Android shell follows once it ships.
   skips it after 180 ms, it finishes automatically at 1.25 s, and
   `LOCKIN_SPLASH`, `LOCKIN_NO_SPLASH` and `LOCKIN_REDUCED_MOTION` control QA
   and accessibility. `npm run native:build` also compiles a per-user NSIS
-  installer (`dist/Lockin-Setup-4.0.0.exe`): `%LOCALAPPDATA%\Lockin` install,
+  installer (`dist/Lockin-Setup-4.1.0.exe`): `%LOCALAPPDATA%\Lockin` install,
   Start Menu entry, optional Desktop shortcut, Apps & Features uninstall
   entry and uninstaller, closes a running Lockin before install/uninstall, and
   removes the install directory while leaving user data in
@@ -102,9 +149,9 @@ the Android shell follows once it ships.
   screen-time controls in the same single-column layout, Progress joins the
   stack, and recall notes show in the session log. Core tests grow to 41 and
   desktop tests to 22.
-- The v4.0.0 release and the Tauri desktop build it shipped remain in place;
-  the native shell now matches the Tauri feature set and is ready to replace
-  it in the next desktop release.
+- **Native desktop replaces Tauri.** The v4.1.0 Windows download is the
+  no-WebView Rust shell (`Lockin-Native-4.1.0.exe` / `Lockin-Setup-4.1.0.exe`);
+  the v4.0.0 release and its Tauri build remain available on the release page.
 
 ## 4.0.0 - 2026-12-30
 

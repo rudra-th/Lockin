@@ -16,7 +16,7 @@ use eframe::egui;
 use eframe::egui::ViewportCommand;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 const INSTANCE_ADDR: &str = "127.0.0.1:48732";
@@ -41,13 +41,26 @@ pub fn splash_enabled(demo: bool) -> bool {
 pub enum ShellEvent {
     Show,
     Focus,
+    ToggleMini,
     Quit,
 }
 
 pub struct Shell {
     pub rx: Receiver<ShellEvent>,
+    mini_item: Option<CheckMenuItem>,
     _tray: Option<TrayIcon>,
     _hotkeys: Option<GlobalHotKeyManager>,
+}
+
+impl Shell {
+    /// Keep the tray check mark in sync with the mini widget's real state.
+    pub fn set_mini_checked(&self, on: bool) {
+        if let Some(item) = &self.mini_item {
+            if item.is_checked() != on {
+                item.set_checked(on);
+            }
+        }
+    }
 }
 
 fn pending_listener() -> &'static Mutex<Option<TcpListener>> {
@@ -101,9 +114,10 @@ fn tray_icon_from_png() -> Option<tray_icon::Icon> {
 impl Shell {
     /// Start the desktop shell pieces. `qa` (headless screenshot / quit timer)
     /// skips the tray, hotkeys and listener so parallel QA runs never collide.
-    pub fn start(ctx: &egui::Context, qa: bool) -> Self {
+    pub fn start(ctx: &egui::Context, qa: bool, mini_on: bool) -> Self {
         let (tx, rx) = mpsc::channel::<ShellEvent>();
         let mut tray = None;
+        let mut mini_item = None;
         let mut hotkeys = None;
         if !qa {
             /* ----- single-instance listener ----- */
@@ -124,14 +138,22 @@ impl Shell {
             /* ----- tray icon ----- */
             let open = MenuItem::with_id("show", "Open Lockin", true, None::<tray_icon::menu::accelerator::Accelerator>);
             let focus = MenuItem::with_id("focus", "Start 25-minute focus", true, None::<tray_icon::menu::accelerator::Accelerator>);
+            let mini = CheckMenuItem::with_id(
+                "mini",
+                "Mini widget",
+                true,
+                mini_on,
+                None::<tray_icon::menu::accelerator::Accelerator>,
+            );
             let quit = MenuItem::with_id("quit", "Quit Lockin", true, None::<tray_icon::menu::accelerator::Accelerator>);
-            if let Ok(menu) = Menu::with_items(&[&open, &focus, &quit]) {
+            if let Ok(menu) = Menu::with_items(&[&open, &focus, &mini, &quit]) {
                 let menu_tx = tx.clone();
                 let menu_ctx = ctx.clone();
                 MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
                     let ev = match event.id.0.as_str() {
                         "show" => ShellEvent::Show,
                         "focus" => ShellEvent::Focus,
+                        "mini" => ShellEvent::ToggleMini,
                         "quit" => ShellEvent::Quit,
                         _ => return,
                     };
@@ -159,19 +181,25 @@ impl Shell {
                     builder = builder.with_icon(icon);
                 }
                 match builder.build() {
-                    Ok(t) => tray = Some(t),
+                    Ok(t) => {
+                        tray = Some(t);
+                        mini_item = Some(mini);
+                    }
                     Err(e) => eprintln!("[lockin] tray icon failed: {e}"),
                 }
             }
 
-            /* ----- global shortcuts: Ctrl+Shift+L show, Ctrl+Shift+F focus ----- */
+            /* ----- global shortcuts: Ctrl+Shift+L show, Ctrl+Shift+F focus, Ctrl+Shift+M mini ----- */
             if let Ok(manager) = GlobalHotKeyManager::new() {
                 let show_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyL);
                 let focus_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyF);
+                let mini_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyM);
                 let show_id = show_key.id();
                 let focus_id = focus_key.id();
+                let mini_id = mini_key.id();
                 let _ = manager.register(show_key);
                 let _ = manager.register(focus_key);
+                let _ = manager.register(mini_key);
                 let hk_tx = tx.clone();
                 let hk_ctx = ctx.clone();
                 GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
@@ -182,6 +210,8 @@ impl Shell {
                         ShellEvent::Show
                     } else if event.id() == focus_id {
                         ShellEvent::Focus
+                    } else if event.id() == mini_id {
+                        ShellEvent::ToggleMini
                     } else {
                         return;
                     };
@@ -193,6 +223,7 @@ impl Shell {
         }
         Self {
             rx,
+            mini_item,
             _tray: tray,
             _hotkeys: hotkeys,
         }
@@ -201,9 +232,10 @@ impl Shell {
 
 /// Bring the main window back from hidden-to-tray or minimized.
 pub fn show_window(ctx: &egui::Context) {
-    ctx.send_viewport_cmd(ViewportCommand::Visible(true));
-    ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
-    ctx.send_viewport_cmd(ViewportCommand::Focus);
+    let root = egui::ViewportId::ROOT;
+    ctx.send_viewport_cmd_to(root, ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd_to(root, ViewportCommand::Minimized(false));
+    ctx.send_viewport_cmd_to(root, ViewportCommand::Focus);
 }
 
 /// Native system notification, truncated like the Tauri command.

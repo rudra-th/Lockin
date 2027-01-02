@@ -19,6 +19,24 @@ final class WidgetTicker {
     private static final String ACTION = "com.lockin.app.WIDGET_TICK";
     private static final int REQUEST = 0x5EED;
 
+    /* The screen-time widget reads live usage, so it needs a heartbeat of its
+       own while it is placed. Inexact and batched: this is a home-screen
+       number, not an alarm. */
+    private static final String SCREEN_ACTION = "com.lockin.app.SCREENTIME_TICK";
+    private static final int SCREEN_REQUEST = 0x5EEE;
+    private static final long SCREEN_INTERVAL = 15 * 60 * 1000L;
+
+    /* A live focus session moves every second; the Focus widget draws that
+       with a Chronometer, but it still needs a minute tick to keep the
+       progress bar and the phase honest, and one last tick when a timer runs
+       out while Lockin stays closed. */
+    static final String FOCUS_ACTION = "com.lockin.app.FOCUS_TICK";
+    private static final int FOCUS_REQUEST = 0x5EEF;
+
+    /* The next block flips from "coming up" to "now" at its start instant. */
+    static final String NEXT_ACTION = "com.lockin.app.NEXT_TICK";
+    private static final int NEXT_REQUEST = 0x5EED2;
+
     private WidgetTicker() {}
 
     static void schedule(Context ctx) {
@@ -106,5 +124,105 @@ final class WidgetTicker {
         AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
         if (alarms == null) return;
         alarms.cancel(timetablePending(ctx));
+    }
+
+    /* ---------- the next block boundary ---------- */
+
+    static void scheduleNext(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent pending = nextPending(ctx);
+        alarms.cancel(pending);
+
+        WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
+        long next = 0L;
+        for (WidgetStore.Block block : snapshot.blocks) {
+            if (block.start > now && (next == 0L || block.start < next)) next = block.start;
+            if (block.end > now && (next == 0L || block.end < next)) next = block.end;
+        }
+        if (next <= now) return;
+        try {
+            alarms.set(AlarmManager.RTC, Math.max(now + 1000L, next + 1000L), pending);
+        } catch (RuntimeException ignored) {
+            /* the launcher still redraws on the next app write */
+        }
+    }
+
+    private static PendingIntent nextPending(Context ctx) {
+        Intent intent = new Intent(ctx, NextWidgetProvider.class).setAction(NEXT_ACTION);
+        return PendingIntent.getBroadcast(ctx, NEXT_REQUEST, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void cancelNext(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        alarms.cancel(nextPending(ctx));
+    }
+
+    /* ---------- the focus minute tick ---------- */
+
+    static void scheduleFocus(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent pending = focusPending(ctx);
+        alarms.cancel(pending);
+
+        WidgetStore.Snapshot snapshot = WidgetStore.read(ctx);
+        long now = System.currentTimeMillis();
+        if (!snapshot.focusLive(now) || snapshot.focusPaused()) return;
+
+        long next = ((now / 60000L) + 1L) * 60000L + 1000L;
+        if (!snapshot.focusStopwatch() && snapshot.until > now) {
+            next = Math.min(next, snapshot.until + 1000L);
+        }
+        if (next <= now) return;
+        try {
+            alarms.set(AlarmManager.RTC, next, pending);
+        } catch (RuntimeException ignored) {
+            /* the launcher still redraws on the next app write */
+        }
+    }
+
+    private static PendingIntent focusPending(Context ctx) {
+        Intent intent = new Intent(ctx, FocusWidgetProvider.class).setAction(FOCUS_ACTION);
+        return PendingIntent.getBroadcast(ctx, FOCUS_REQUEST, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void cancelFocus(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        alarms.cancel(focusPending(ctx));
+    }
+
+    /* ---------- the screen-time heartbeat ---------- */
+
+    static void scheduleScreen(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent pending = screenPending(ctx);
+        try {
+            alarms.setInexactRepeating(
+                    AlarmManager.RTC,
+                    System.currentTimeMillis() + SCREEN_INTERVAL,
+                    SCREEN_INTERVAL,
+                    pending);
+        } catch (RuntimeException ignored) {
+            /* The launcher still redraws on APPWIDGET_UPDATE. */
+        }
+    }
+
+    static void cancelScreen(Context ctx) {
+        AlarmManager alarms = ctx.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        alarms.cancel(screenPending(ctx));
+    }
+
+    private static PendingIntent screenPending(Context ctx) {
+        Intent intent = new Intent(ctx, ScreenTimeWidgetProvider.class).setAction(SCREEN_ACTION);
+        return PendingIntent.getBroadcast(ctx, SCREEN_REQUEST, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 }
