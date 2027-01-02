@@ -8,7 +8,7 @@ use eframe::egui::{
 };
 use lockin_core::*;
 
-use crate::app::{App, BlockDrag, BlockDragMode, DragMode, EditBlock, PlanDrag};
+use crate::app::{App, BlockDrag, BlockDragMode, DragMode, EditBlock, PlanDrag, View};
 use crate::theme::*;
 use crate::views::empty;
 use crate::widgets;
@@ -87,7 +87,7 @@ fn legend_item(ui: &mut Ui, color: Color32, text: &str) {
             CornerRadius::same(2),
             color,
         );
-        ui.label(label(text, 11.0, MUTED));
+        ui.label(label(text, 11.0, c_muted()));
     });
 }
 
@@ -96,7 +96,7 @@ fn brush_chip(ui: &mut Ui, text: &str, color: Color32, selected: bool, erase: bo
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
         widgets::font_id(12.0, selected),
-        MUTED,
+        c_muted(),
     );
     let pad = 12.0;
     let dot = 9.0;
@@ -124,7 +124,7 @@ fn brush_chip(ui: &mut Ui, text: &str, color: Color32, selected: bool, erase: bo
     let stroke = if selected {
         alpha(color, 140)
     } else {
-        mix(BORDER, BORDER_HI, hov)
+        mix(c_border(), c_border_hi(), hov)
     };
     p.rect_filled(rect, rr, fill);
     p.rect_stroke(rect, rr, Stroke::new(1.0, stroke), StrokeKind::Inside);
@@ -148,12 +148,12 @@ fn brush_chip(ui: &mut Ui, text: &str, color: Color32, selected: bool, erase: bo
     }
     let text_col = if selected {
         if erase {
-            mix(TEXT, RED, 0.25)
+            mix(c_text(), RED, 0.25)
         } else {
-            TEXT
+            c_text()
         }
     } else {
-        mix(MUTED, TEXT, hov)
+        mix(c_muted(), c_text(), hov)
     };
     p.text(
         Pos2::new(rect.left() + pad + dot + gap, rect.center().y),
@@ -168,7 +168,7 @@ fn brush_chip(ui: &mut Ui, text: &str, color: Color32, selected: bool, erase: bo
 fn add_chip(ui: &mut Ui, text: &str) -> egui::Response {
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), widgets::font_id(12.0, false), MUTED);
+        .layout_no_wrap(text.to_owned(), widgets::font_id(12.0, false), c_muted());
     let pad = 12.0;
     let plus = 11.0;
     let gap = 6.0;
@@ -195,7 +195,7 @@ fn add_chip(ui: &mut Ui, text: &str) -> egui::Response {
     p.rect_stroke(
         rect,
         rr,
-        Stroke::new(1.0, mix(BORDER, BORDER_HI, hov)),
+        Stroke::new(1.0, mix(c_border(), c_border_hi(), hov)),
         StrokeKind::Inside,
     );
     widgets::paint_icon(
@@ -203,14 +203,14 @@ fn add_chip(ui: &mut Ui, text: &str) -> egui::Response {
         "plus",
         Pos2::new(rect.left() + pad + plus * 0.5, rect.center().y),
         plus,
-        LIME,
+        c_accent(),
     );
     p.text(
         Pos2::new(rect.left() + pad + plus + gap, rect.center().y),
         Align2::LEFT_CENTER,
         text,
         widgets::font_id(12.0, false),
-        mix(MUTED, TEXT, hov),
+        mix(c_muted(), c_text(), hov),
     );
     resp
 }
@@ -219,14 +219,14 @@ fn hint_footer(ui: &mut Ui, text: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
     let p = ui.painter();
     let rr = CornerRadius::same(R_SM);
-    p.rect_filled(rect, rr, PANEL);
-    p.rect_stroke(rect, rr, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+    p.rect_filled(rect, rr, c_panel());
+    p.rect_stroke(rect, rr, Stroke::new(1.0, c_border()), StrokeKind::Inside);
     widgets::paint_icon(
         p,
         "spark",
         Pos2::new(rect.left() + 16.0, rect.center().y),
         13.0,
-        alpha(LIME, 190),
+        alpha(c_accent(), 190),
     );
     let clip = Rect::from_min_max(
         Pos2::new(rect.left() + 28.0, rect.top()),
@@ -237,8 +237,39 @@ fn hint_footer(ui: &mut Ui, text: &str) {
         Align2::LEFT_CENTER,
         text,
         FontId::proportional(11.5),
-        MUTED,
+        c_muted(),
     );
+}
+
+/// Human-readable week plan for sharing (copy to clipboard).
+fn plan_summary_text(schedules: &[Schedule], dates: &[NaiveDate]) -> String {
+    let mut out = format!(
+        "Lockin plan · {}\n",
+        week_range_label(dates[0], dates[6])
+    );
+    for d in dates {
+        let occs = occurrences_on(schedules, *d);
+        let mins = planned_minutes(&occs);
+        out.push_str(&format!(
+            "\n{} · {}\n",
+            long_date(*d),
+            if occs.is_empty() {
+                "rest".to_string()
+            } else {
+                format!("{} blocks · {}", occs.len(), fmt_hm(mins))
+            }
+        ));
+        for o in occs {
+            out.push_str(&format!(
+                "  {} - {}  {} ({})\n",
+                o.start.format("%H:%M"),
+                o.end.format("%H:%M"),
+                o.name,
+                kind_label(&o.kind)
+            ));
+        }
+    }
+    out
 }
 
 impl App {
@@ -266,25 +297,68 @@ impl App {
             .and_then(|id| brushes.iter().find(|b| &b.id == id))
             .cloned();
 
-        // ----- Week dates (range preview for the nav; dates recomputed after the header)
         let ws = week_start_date(today, self.st.settings.week_start);
-        let preview_week0 = ws + Duration::days(self.plan_week * 7);
-        let preview_range = week_range_label(preview_week0, preview_week0 + Duration::days(6));
+        let week0 = ws + Duration::days(self.plan_week * 7);
+        let dates: Vec<NaiveDate> = (0..7).map(|i| week0 + Duration::days(i)).collect();
         let this_week = self.plan_week == 0;
+        let preview_range = week_range_label(dates[0], dates[6]);
+        let range_label = preview_range.clone();
 
-        // ----- Header
+        // Day tools target: today when this week is on screen, else the first day.
+        let default_anchor = if dates.contains(&today) { today } else { dates[0] };
+        let anchor_key = ui.data_mut(|d| {
+            let v = d.get_temp_mut_or_default::<String>(egui::Id::new("plan_anchor"));
+            if parse_date(v).map(|d| !dates.contains(&d)).unwrap_or(true) {
+                *v = date_key(default_anchor);
+            }
+            v.clone()
+        });
+        let anchor = parse_date(&anchor_key).unwrap_or(default_anchor);
+        let mut copy_mask: u8 =
+            ui.data_mut(|d| *d.get_temp_mut_or_default::<u8>(egui::Id::new("plan_copy_mask")));
+
+        let grid_start = dates[0].and_hms_opt(0, 0, 0).unwrap();
+        let grid_end = grid_start + Duration::days(7);
+        let week_occs = occurrences_between(&self.st.schedules, grid_start, grid_end);
+        let planned_min = planned_minutes(&week_occs);
+        let study_min = kind_minutes(&week_occs, KIND_STUDY);
+        let mut rotation: Vec<String> = Vec::new();
+        for occ in &week_occs {
+            if !rotation.contains(&occ.schedule_id) {
+                rotation.push(occ.schedule_id.clone());
+            }
+        }
+        let active_count = rotation.len();
+        let planned_h = fmt_hm(planned_min);
+        let study_h = fmt_hm(study_min);
+        let anchor_occs = occurrences_on(&self.st.schedules, anchor);
+        let anchor_mins = planned_minutes(&anchor_occs);
+        let sleep_mins = kind_minutes(&anchor_occs, KIND_SLEEP);
+        let study_anchor_mins = kind_minutes(&anchor_occs, KIND_STUDY);
+        let minimums_on = self.st.settings.minimums.on;
+        let minimums_sleep = self.st.settings.minimums.sleep;
+        let minimums_study = self.st.settings.minimums.study;
+
         let mut do_new = false;
         let mut do_ai_plan = false;
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                widgets::page_header_full(
-                    ui,
-                    Some("Timetable"),
-                    "The shape of your week.",
-                    "Blocks become guard rails: while a block runs, your listed sites stay shut.",
-                );
-            });
-            widgets::right(ui, |ui| {
+        let mut go_settings = false;
+        let mut apply_copy: Option<Vec<NaiveDate>> = None;
+        let mut apply_weekly = false;
+        let mut apply_all = false;
+        let mut apply_undo = false;
+        let mut do_share = false;
+        let mut do_export = false;
+
+        widgets::scroll(ui, |ui| {
+            widgets::page_header_full(
+                ui,
+                Some("Plan"),
+                "The shape of your week.",
+                "Blocks become guard rails: while a block runs, your listed sites stay shut.",
+            );
+            ui.add_space(12.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
                 if widgets::primary(ui, "+ New block", true).clicked() {
                     do_new = true;
                 }
@@ -292,8 +366,8 @@ impl App {
                     do_ai_plan = true;
                 }
                 Frame::new()
-                    .fill(PANEL)
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .fill(c_panel())
+                    .stroke(Stroke::new(1.0, c_border()))
                     .corner_radius(CornerRadius::same(13))
                     .inner_margin(Margin::symmetric(6, 4))
                     .show(ui, |ui| {
@@ -305,7 +379,7 @@ impl App {
                             {
                                 self.plan_week -= 1;
                             }
-                            if widgets::toggle_chip(ui, "Today", this_week, LIME)
+                            if widgets::toggle_chip(ui, "Today", this_week, c_accent())
                                 .on_hover_text("Jump to this week")
                                 .clicked()
                             {
@@ -325,189 +399,368 @@ impl App {
                                 "calendar",
                                 ir.center(),
                                 13.0,
-                                alpha(MUTED, 190),
+                                alpha(c_muted(), 190),
                             );
-                            ui.label(label(&preview_range, 12.0, MUTED));
+                            ui.label(label(&preview_range, 12.0, c_muted()));
                         });
                     });
             });
-        });
-        ui.add_space(12.0);
+            ui.add_space(12.0);
 
-        // ----- Week dates
-        let week0 = ws + Duration::days(self.plan_week * 7);
-        let dates: Vec<NaiveDate> = (0..7).map(|i| week0 + Duration::days(i)).collect();
-        let grid_start = dates[0].and_hms_opt(0, 0, 0).unwrap();
-        let grid_end = grid_start + Duration::days(7);
-        let occs = occurrences_between(&self.st.schedules, grid_start, grid_end);
-        let mut planned_min: i64 = 0;
-        let mut study_min: i64 = 0;
-        let mut rotation: Vec<String> = Vec::new();
-        for occ in &occs {
-            let mins = (occ.end - occ.start).num_minutes().max(0);
-            planned_min += mins;
-            if kind_of(&occ.kind) == KIND_STUDY {
-                study_min += mins;
-            }
-            if !rotation.contains(&occ.schedule_id) {
-                rotation.push(occ.schedule_id.clone());
-            }
-        }
-        let active_count = rotation.len();
-        let range_label = week_range_label(dates[0], dates[6]);
-
-        // ----- Stats row
-        let avail = ui.available_width();
-        let gap = 12.0;
-        let stat_w = ((avail - gap * 3.0) / 4.0).max(140.0);
-        let planned_h = (planned_min as f64 / 60.0).round() as i64;
-        let study_h = (study_min as f64 / 60.0).round() as i64;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            crate::views::column(ui, stat_w, |ui| {
-                widgets::stat_card_icon(
-                    ui,
-                    "Planned this week",
-                    &format!("{planned_h}h"),
-                    &range_label,
-                    BLUE,
-                    "chart",
-                );
-            });
-            crate::views::column(ui, stat_w, |ui| {
-                widgets::stat_card_icon(
-                    ui,
-                    "Study blocks",
-                    &format!("{study_h}h"),
-                    "deep work + classes",
-                    LIME,
-                    "book",
-                );
-            });
-            crate::views::column(ui, stat_w, |ui| {
-                widgets::stat_card_icon(
-                    ui,
-                    "Blocks in rotation",
-                    &format!("{active_count}"),
-                    "active this week",
-                    VIOLET,
-                    "plan",
-                );
-            });
-            crate::views::column(ui, stat_w, |ui| {
-                widgets::panel(ui, R_MD, Margin::same(14), CARD, |ui| {
-                    ui.set_min_width(128.0);
-                    ui.set_min_height(50.0);
-                    ui.horizontal(|ui| {
-                        widgets::tile(ui, "plan", LIME, 24.0);
-                        ui.label(strong(&range_label, 12.5, TEXT));
+            // ----- Week at a glance
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.label(kicker("Week at a glance"));
+                        ui.label(strong(&range_label, 17.0, c_text()));
                     });
-                    ui.add_space(4.0);
+                    widgets::right(ui, |ui| {
+                        widgets::badge(ui, &format!("{active_count} in rotation"), c_accent());
+                    });
+                });
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    ui.label(num(&planned_h, 28.0, c_text()));
+                    ui.label(label("planned", 12.5, c_muted()));
+                    ui.label(label("·", 12.5, c_dim()));
+                    ui.label(num(&study_h, 28.0, c_text()));
+                    ui.label(label("study", 12.5, c_muted()));
+                });
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(10.0, 4.0);
+                    for (k, lbl, _) in kind_list() {
+                        legend_item(ui, crate::theme::kind_color(k), lbl);
+                    }
+                });
+            });
+            ui.add_space(12.0);
+
+            // ----- Daily minimums line for the anchor day
+            if minimums_on {
+                widgets::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(kicker(&format!(
+                            "Minimums · {}",
+                            weekday_full(anchor.weekday().num_days_from_sunday() as u8)
+                        )));
+                        widgets::right(ui, |ui| {
+                            if widgets::ghost(ui, "Adjust").clicked() {
+                                go_settings = true;
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 4.0);
-                        for (k, lbl, _) in kind_list() {
-                            legend_item(ui, crate::theme::kind_color(k), lbl);
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        for (name, minutes, floor) in [
+                            ("Sleep", sleep_mins, minimums_sleep),
+                            ("Study", study_anchor_mins, minimums_study),
+                        ] {
+                            let met = minutes >= floor;
+                            ui.label(label(name, 12.5, c_muted()));
+                            ui.label(strong(
+                                &fmt_hm(minutes),
+                                13.0,
+                                if met { GOOD } else { c_text() },
+                            ));
+                            ui.label(label(&format!("of {}", fmt_hm(floor)), 12.0, c_dim()));
+                            if met {
+                                ui.label(strong("met", 11.5, GOOD));
+                            }
+                        }
+                    });
+                    ui.add_space(2.0);
+                    ui.label(label(
+                        "A floor, not a target. Counts blocks tagged Sleep or Study.",
+                        11.5,
+                        c_dim(),
+                    ));
+                });
+                ui.add_space(12.0);
+            }
+
+            // ----- Palette
+            let mut pick_brush: Option<String> = None;
+            let mut toggle_erase = false;
+            let mut open_activity = false;
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (ir, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+                    widgets::paint_icon(
+                        ui.painter(),
+                        "grid",
+                        ir.center(),
+                        14.0,
+                        alpha(c_accent(), 210),
+                    );
+                    ui.label(kicker("Activity presets"));
+                    widgets::right(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if self.erase {
+                            ui.label(label("Erase mode", 12.0, RED));
+                        } else if let Some(b) = &active_brush {
+                            ui.label(strong(&b.name, 12.0, crate::theme::kind_color(&b.kind)));
+                            ui.label(label("Painting", 12.0, c_dim()));
+                        } else {
+                            ui.label(label(
+                                "Pick a brush, then drag on the grid.",
+                                11.5,
+                                c_dim(),
+                            ));
                         }
                     });
                 });
-            });
-        });
-        ui.add_space(12.0);
-
-        // ----- Palette
-        let mut pick_brush: Option<String> = None;
-        let mut toggle_erase = false;
-        let mut open_activity = false;
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                let (ir, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-                widgets::paint_icon(ui.painter(), "grid", ir.center(), 14.0, alpha(LIME, 210));
-                ui.label(kicker("Activity presets"));
-                widgets::right(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    if self.erase {
-                        ui.label(label("Erase mode", 12.0, RED));
-                    } else if let Some(b) = &active_brush {
-                        ui.label(strong(&b.name, 12.0, crate::theme::kind_color(&b.kind)));
-                        ui.label(label("Painting", 12.0, DIM));
-                    } else {
-                        ui.label(label("Pick a brush, then drag on the grid.", 11.5, DIM));
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(7.0, 7.0);
+                    for b in &brushes {
+                        let on = !self.erase && self.brush_id.as_deref() == Some(b.id.as_str());
+                        if brush_chip(ui, &b.name, crate::theme::kind_color(&b.kind), on, false)
+                            .on_hover_text(format!("Paint {}", b.name))
+                            .clicked()
+                        {
+                            pick_brush = Some(b.id.clone());
+                        }
+                    }
+                    if brush_chip(ui, "Erase", RED, self.erase, true)
+                        .on_hover_text("Drag over blocks to erase them")
+                        .clicked()
+                    {
+                        toggle_erase = true;
+                    }
+                    if add_chip(ui, "New activity")
+                        .on_hover_text("Add a new activity preset")
+                        .clicked()
+                    {
+                        open_activity = true;
                     }
                 });
             });
-            ui.add_space(3.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(7.0, 7.0);
-                for b in &brushes {
-                    let on = !self.erase && self.brush_id.as_deref() == Some(b.id.as_str());
-                    if brush_chip(ui, &b.name, crate::theme::kind_color(&b.kind), on, false)
-                        .on_hover_text(format!("Paint {}", b.name))
-                        .clicked()
-                    {
-                        pick_brush = Some(b.id.clone());
+            if let Some(id) = pick_brush {
+                self.brush_id = Some(id);
+                self.erase = false;
+            }
+            if toggle_erase {
+                self.erase = !self.erase;
+            }
+            if open_activity {
+                self.show_activity = true;
+                self.activity_error.clear();
+                self.last_removed_activity = None;
+            }
+            ui.add_space(12.0);
+
+            // ----- Day tools: copy, repeat, share
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.label(kicker("Day tools"));
+                        ui.label(strong("Copy, repeat, share", 17.0, c_text()));
+                    });
+                    widgets::right(ui, |ui| {
+                        widgets::badge(
+                            ui,
+                            &format!(
+                                "{} block{} · {}",
+                                anchor_occs.len(),
+                                if anchor_occs.len() == 1 { "" } else { "s" },
+                                fmt_hm(anchor_mins)
+                            ),
+                            if anchor_occs.is_empty() { c_dim() } else { c_accent() },
+                        );
+                    });
+                });
+                ui.add_space(8.0);
+                ui.label(label("Start from", 11.5, c_muted()));
+                ui.add_space(2.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                    for d in &dates {
+                        let on = *d == anchor;
+                        let today_mark = if *d == today { " · today" } else { "" };
+                        let txt = format!(
+                            "{} {}{}",
+                            weekday_min_sun0(d.weekday().num_days_from_sunday() as u8),
+                            d.day(),
+                            today_mark
+                        );
+                        if widgets::small_chip(ui, &txt, on).clicked() {
+                            ui.data_mut(|m| {
+                                m.insert_temp(egui::Id::new("plan_anchor"), date_key(*d))
+                            });
+                        }
                     }
-                }
-                if brush_chip(ui, "Erase", RED, self.erase, true)
-                    .on_hover_text("Drag over blocks to erase them")
-                    .clicked()
-                {
-                    toggle_erase = true;
-                }
-                if add_chip(ui, "New activity")
-                    .on_hover_text("Add a new activity preset")
-                    .clicked()
-                {
-                    open_activity = true;
-                }
+                });
+                ui.add_space(8.0);
+                ui.label(label("Copy these blocks to", 11.5, c_muted()));
+                ui.add_space(2.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                    for d in &dates {
+                        if *d == anchor {
+                            continue;
+                        }
+                        let wd = d.weekday().num_days_from_sunday() as u8;
+                        let bit = 1u8 << wd;
+                        let on = copy_mask & bit != 0;
+                        if widgets::small_chip(
+                            ui,
+                            &format!("{} {}", weekday_min_sun0(wd), d.day()),
+                            on,
+                        )
+                        .clicked()
+                        {
+                            copy_mask ^= bit;
+                        }
+                    }
+                });
+                let target_dates: Vec<NaiveDate> = dates
+                    .iter()
+                    .filter(|d| {
+                        let wd = d.weekday().num_days_from_sunday() as u8;
+                        copy_mask & (1u8 << wd) != 0 && **d != anchor
+                    })
+                    .copied()
+                    .collect();
+                let can_copy = !anchor_occs.is_empty() && !target_dates.is_empty();
+                let copy_label = if target_dates.is_empty() {
+                    "Copy to selected days".to_string()
+                } else {
+                    format!(
+                        "Copy to {} day{}",
+                        target_dates.len(),
+                        if target_dates.len() == 1 { "" } else { "s" }
+                    )
+                };
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                    if widgets::primary(ui, &copy_label, can_copy).clicked() && can_copy {
+                        apply_copy = Some(target_dates.clone());
+                    }
+                    if widgets::ghost(ui, "Repeat weekly").clicked() && !anchor_occs.is_empty() {
+                        apply_weekly = true;
+                    }
+                    if widgets::ghost(ui, "Same every day").clicked() && !anchor_occs.is_empty() {
+                        apply_all = true;
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
+                    if widgets::ghost(ui, "Copy summary").clicked() {
+                        do_share = true;
+                    }
+                    if widgets::ghost(ui, "Export JSON").clicked() {
+                        do_export = true;
+                    }
+                    if self.plan_undo.is_some() && widgets::ghost(ui, "Undo").clicked() {
+                        apply_undo = true;
+                    }
+                });
+                ui.add_space(2.0);
+                ui.label(label(
+                    "Blocks only. Tasks stay put. Existing blocks win over a copy.",
+                    11.5,
+                    c_dim(),
+                ));
             });
+            ui.add_space(12.0);
+
+            // ----- Board (its own scroll region, opened at ~06:30)
+            let hint = if self.erase {
+                "Erase mode: drag over blocks to trim them, or click a block to remove it."
+                    .to_string()
+            } else if let Some(b) = &active_brush {
+                format!(
+                    "Painting \"{}\": drag on the grid (across days too). Click a block to edit, drag its edges to resize.",
+                    b.name
+                )
+            } else {
+                "Drag on the grid to add a block, or pick a brush above.".to_string()
+            };
+            widgets::card(ui, |ui| {
+                board(self, ui, &dates, active_brush.as_ref(), now);
+            });
+            ui.add_space(8.0);
+            hint_footer(ui, &hint);
+            ui.add_space(10.0);
         });
-        if let Some(id) = pick_brush {
-            self.brush_id = Some(id);
-            self.erase = false;
-        }
-        if toggle_erase {
-            self.erase = !self.erase;
-        }
-        if open_activity {
-            self.show_activity = true;
-            self.activity_error.clear();
-            self.last_removed_activity = None;
-        }
-        ui.add_space(10.0);
+
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("plan_copy_mask"), copy_mask));
 
         if do_new {
             let wd = today.weekday().num_days_from_sunday() as u8;
             self.edit = Some(EditBlock::new_default(wd, 9 * 60, 10 * 60));
         }
-
-        // ----- Board (its own scroll region, opened at ~06:30)
-        let hint = if self.erase {
-            "Erase mode: drag over blocks to trim them, or click a block to remove it.".to_string()
-        } else if let Some(b) = &active_brush {
-            format!(
-                "Painting \"{}\": drag on the grid (across days too). Click a block to edit, drag its edges to resize.",
-                b.name
-            )
-        } else {
-            "Drag on the grid to add a block, or pick a brush above.".to_string()
-        };
-        let avail_h = (ui.available_height() - 46.0).max(200.0);
-        let mut sa = egui::ScrollArea::vertical()
-            .id_salt("plan-board")
-            .auto_shrink([false, false])
-            .max_height(avail_h);
-        if !self.plan_scroll_ready {
-            self.plan_scroll_ready = true;
-            sa = sa.vertical_scroll_offset(HEAD_H + 6.5 * HOUR_H);
-        }
-        sa.show(ui, |ui| {
-            board(self, ui, &dates, active_brush.as_ref(), now);
-        });
-        ui.add_space(8.0);
-        hint_footer(ui, &hint);
         if do_ai_plan {
             let ws = self.st.settings.week_start;
             self.ai_state.open_plan(self.plan_week, ws);
+        }
+        if apply_undo {
+            if let Some(snapshot) = self.plan_undo.take() {
+                self.st.schedules = snapshot;
+                self.save();
+                self.toast("Plan change undone.");
+            }
+        }
+        if apply_weekly {
+            self.plan_undo = Some(self.st.schedules.clone());
+            let n = repeat_day_weekly(&mut self.st.schedules, anchor);
+            self.save();
+            self.toast(format!(
+                "Repeating {} every week · {n} block{}.",
+                weekday_full(anchor.weekday().num_days_from_sunday() as u8),
+                if n == 1 { "" } else { "s" }
+            ));
+        }
+        if apply_all {
+            self.plan_undo = Some(self.st.schedules.clone());
+            let n = repeat_day_every_day(&mut self.st.schedules, anchor);
+            self.save();
+            self.toast(format!(
+                "Using this day for all seven days · {n} block{}.",
+                if n == 1 { "" } else { "s" }
+            ));
+        }
+        if let Some(targets) = apply_copy {
+            self.plan_undo = Some(self.st.schedules.clone());
+            let drafts = copy_day_blocks(&self.st.schedules, anchor, &targets);
+            let added = drafts.len();
+            self.st.schedules.extend(drafts);
+            self.save();
+            let n = targets.len();
+            self.toast(format!(
+                "Copied {added} block{} to {n} day{}.",
+                if added == 1 { "" } else { "s" },
+                if n == 1 { "" } else { "s" }
+            ));
+        }
+        if do_share {
+            let text = plan_summary_text(&self.st.schedules, &dates);
+            ui.ctx().copy_text(text);
+            self.toast("Plan summary copied to clipboard.");
+        }
+        if do_export {
+            let path = crate::store::data_dir().join("lockin-plan.json");
+            match serde_json::to_string_pretty(&self.st.schedules)
+                .map_err(|e| e.to_string())
+                .and_then(|raw| {
+                    if let Some(dir) = path.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    std::fs::write(&path, raw).map_err(|e| e.to_string())
+                }) {
+                Ok(()) => self.toast(format!("Plan exported to {}", path.display())),
+                Err(e) => self.toast(format!("Could not export plan: {e}")),
+            }
+        }
+        if go_settings {
+            self.go(View::Settings);
         }
     }
 }
@@ -854,7 +1107,7 @@ fn board(
     painter.rect_stroke(
         rect,
         CornerRadius::same(14),
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, c_border()),
         StrokeKind::Inside,
     );
 
@@ -872,7 +1125,7 @@ fn board(
             gp.rect_filled(
                 Rect::from_min_size(Pos2::new(cx, y0), Vec2::new(col_w, 24.0 * HOUR_H)),
                 CornerRadius::ZERO,
-                alpha(LIME, 7),
+                alpha(c_accent(), 7),
             );
         } else if is_weekend {
             gp.rect_filled(
@@ -910,7 +1163,7 @@ fn board(
                 Align2::RIGHT_TOP,
                 format!("{h:02}:00"),
                 FontId::proportional(10.0),
-                DIM,
+                c_dim(),
             );
         }
     }
@@ -943,7 +1196,7 @@ fn board(
         let color = if erase {
             RED
         } else {
-            active_brush.map(|b| crate::theme::kind_color(&b.kind)).unwrap_or(LIME)
+            active_brush.map(|b| crate::theme::kind_color(&b.kind)).unwrap_or(c_accent())
         };
         let label = if erase {
             "Erase".to_string()
@@ -1002,7 +1255,7 @@ fn board(
                 Align2::LEFT_TOP,
                 &orig.name,
                 FontId::proportional(12.0),
-                TEXT,
+                c_text(),
             );
             if h >= 34.0 {
                 p.text(
@@ -1010,7 +1263,7 @@ fn board(
                     Align2::LEFT_TOP,
                     format!("{}–{}", hm_label(bd.new_start % 1440), hm_label(bd.new_end % 1440)),
                     FontId::proportional(10.5),
-                    MUTED,
+                    c_muted(),
                 );
             }
         }
@@ -1067,17 +1320,17 @@ fn board(
             sw: 0,
             se: 0,
         },
-        PANEL,
+        c_panel(),
     );
     for i in 0..=7 {
         let x = x0 + i as f32 * col_w;
         let is_today_edge = today_idx == Some(i);
         let sep_col = if i == 0 || i == 7 {
-            alpha(BORDER, 210)
+            alpha(c_border(), 210)
         } else if is_today_edge {
-            alpha(LIME, 48)
+            alpha(c_accent(), 48)
         } else {
-            alpha(BORDER, 170)
+            alpha(c_border(), 170)
         };
         painter.line_segment(
             [Pos2::new(x, head_top + 1.0), Pos2::new(x, hy - 1.0)],
@@ -1096,7 +1349,7 @@ fn board(
                     Pos2::new(cell_x + col_w - 1.0, hy),
                 ),
                 CornerRadius::ZERO,
-                alpha(LIME, 8),
+                alpha(c_accent(), 8),
             );
         }
         painter.text(
@@ -1104,17 +1357,17 @@ fn board(
             Align2::CENTER_CENTER,
             weekday_short_sun0(d.weekday().num_days_from_sunday() as u8).to_uppercase(),
             FontId::monospace(9.5),
-            if is_today { LIME } else if is_weekend { DIM } else { MUTED },
+            if is_today { c_accent() } else if is_weekend { c_dim() } else { c_muted() },
         );
         if is_today {
             let pill = Rect::from_center_size(Pos2::new(cx, hy - 11.5), Vec2::splat(22.0));
-            painter.rect_filled(pill, CornerRadius::same(99), LIME);
+            painter.rect_filled(pill, CornerRadius::same(99), c_accent());
             painter.text(
                 pill.center(),
                 Align2::CENTER_CENTER,
                 format!("{}", d.day()),
                 widgets::font_id(12.0, true),
-                INK,
+                c_ink(),
             );
         } else {
             painter.text(
@@ -1122,13 +1375,13 @@ fn board(
                 Align2::CENTER_CENTER,
                 format!("{}", d.day()),
                 FontId::proportional(13.0),
-                if is_weekend { MUTED } else { TEXT },
+                if is_weekend { c_muted() } else { c_text() },
             );
         }
     }
     painter.line_segment(
         [Pos2::new(rect.left(), hy), Pos2::new(rect.right(), hy)],
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, c_border()),
     );
 
     if resp.hovered() && (app.drag.is_none() && app.block_drag.is_none()) {
@@ -1189,7 +1442,7 @@ fn paint_block(
     let bar = Rect::from_min_max(r.min, Pos2::new(r.left() + 3.5, r.bottom()));
     painter.rect_filled(bar, CornerRadius::same(2), alpha(color, if enabled { 230 } else { 110 }));
     let p = painter.with_clip_rect(*r);
-    let text_color = if enabled { TEXT } else { MUTED };
+    let text_color = if enabled { c_text() } else { c_muted() };
     if r.width() > 42.0 {
         p.text(
             Pos2::new(r.left() + 9.0, r.top() + 5.0),
@@ -1205,7 +1458,7 @@ fn paint_block(
             Align2::LEFT_TOP,
             format!("{start_label}–{end_label}"),
             FontId::monospace(9.5),
-            if live { color } else { MUTED },
+            if live { color } else { c_muted() },
         );
     }
     if live {
@@ -1230,8 +1483,8 @@ fn backdrop(ctx: &egui::Context, id: &str) {
 
 fn modal_frame() -> Frame {
     Frame::new()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0, BORDER_HI))
+        .fill(c_card())
+        .stroke(Stroke::new(1.0, c_border_hi()))
         .corner_radius(CornerRadius::same(18))
         .inner_margin(Margin::same(22))
         .shadow(egui::Shadow {
@@ -1331,20 +1584,20 @@ pub fn edit_block_dialog(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.set_width(456.0);
             ui.horizontal(|ui| {
-                widgets::tile(ui, if is_new { "plus" } else { "edit" }, LIME, 32.0);
+                widgets::tile(ui, if is_new { "plus" } else { "edit" }, c_accent(), 32.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(kicker(if is_new { "New block" } else { "Edit block" }));
-                    ui.label(strong(if is_new { "Add to your week" } else { "Shape this block" }, 20.0, TEXT));
+                    ui.label(strong(if is_new { "Add to your week" } else { "Shape this block" }, 20.0, c_text()));
                 });
             });
             ui.add_space(8.0);
 
-            ui.label(label("Name", 11.5, MUTED));
+            ui.label(label("Name", 11.5, c_muted()));
             let _ = widgets::text_input(ui, &mut edit.name, "e.g. Deep work");
             ui.add_space(6.0);
 
-            ui.label(label("Kind", 11.5, MUTED));
+            ui.label(label("Kind", 11.5, c_muted()));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(7.0, 7.0);
                 for (k, lbl, _) in kind_list() {
@@ -1361,23 +1614,23 @@ pub fn edit_block_dialog(app: &mut App, ctx: &egui::Context) {
             };
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(label("Starts", 11.5, MUTED));
+                    ui.label(label("Starts", 11.5, c_muted()));
                     let _ = widgets::text_input_sized(ui, &mut edit.start, "06:30", 118.0);
                 });
                 ui.vertical(|ui| {
-                    ui.label(label("Ends", 11.5, MUTED));
+                    ui.label(label("Ends", 11.5, c_muted()));
                     let _ = widgets::text_input_sized(ui, &mut edit.end, "08:00", 118.0);
                 });
                 ui.vertical(|ui| {
-                    ui.label(label("Duration", 11.5, MUTED));
+                    ui.label(label("Duration", 11.5, c_muted()));
                     ui.add_space(9.0);
                     match dur {
                         Some((mins, over)) => {
-                            let accent = if over { VIOLET } else { LIME };
+                            let accent = if over { VIOLET } else { c_accent() };
                             let _ = widgets::badge(ui, &format!("{} block", fmt_hm(mins)), accent);
                         }
                         None => {
-                            ui.label(label("Set a start and an end", 11.5, DIM));
+                            ui.label(label("Set a start and an end", 11.5, c_dim()));
                         }
                     }
                 });
@@ -1393,7 +1646,7 @@ pub fn edit_block_dialog(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
 
             ui.horizontal(|ui| {
-                ui.label(label("Days", 11.5, MUTED));
+                ui.label(label("Days", 11.5, c_muted()));
                 widgets::right(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     if widgets::small_chip(ui, "Clear", false).clicked() {
@@ -1419,7 +1672,7 @@ pub fn edit_block_dialog(app: &mut App, ctx: &egui::Context) {
             });
             ui.add_space(6.0);
 
-            ui.label(label("One-off date (optional, YYYY-MM-DD — overrides repeat days)", 11.5, MUTED));
+            ui.label(label("One-off date (optional, YYYY-MM-DD — overrides repeat days)", 11.5, c_muted()));
             let mut date_val = edit.date.clone().unwrap_or_default();
             if widgets::text_input(ui, &mut date_val, "Leave blank for a weekly block").changed() {
                 edit.date = if date_val.trim().is_empty() { None } else { Some(date_val) };
@@ -1428,20 +1681,20 @@ pub fn edit_block_dialog(app: &mut App, ctx: &egui::Context) {
 
             Frame::new()
                 .fill(alpha(Color32::WHITE, 3))
-                .stroke(Stroke::new(1.0, BORDER))
+                .stroke(Stroke::new(1.0, c_border()))
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(12, 10))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
-                        if widgets::toggle_chip(ui, "Alarm at start", edit.alarm, LIME).clicked() {
+                        if widgets::toggle_chip(ui, "Alarm at start", edit.alarm, c_accent()).clicked() {
                             edit.alarm = !edit.alarm;
                         }
-                        if widgets::toggle_chip(ui, "End alert", edit.end_alert, LIME).clicked() {
+                        if widgets::toggle_chip(ui, "End alert", edit.end_alert, c_accent()).clicked() {
                             edit.end_alert = !edit.end_alert;
                         }
                         let remind_on = edit.remind > 0;
-                        if widgets::toggle_chip(ui, "Heads-up before", remind_on, LIME).clicked() {
+                        if widgets::toggle_chip(ui, "Heads-up before", remind_on, c_accent()).clicked() {
                             edit.remind = if remind_on { 0 } else { 5 };
                         }
                         if remind_on {
@@ -1454,7 +1707,7 @@ pub fn edit_block_dialog(app: &mut App, ctx: &egui::Context) {
                     });
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(label("During this block", 11.5, MUTED));
+                        ui.label(label("During this block", 11.5, c_muted()));
                         for (val, lbl) in [("off", "No lock"), ("apps", "Block apps"), ("phone", "Lock sites")] {
                             if widgets::small_chip(ui, lbl, edit.lock == val).clicked() {
                                 edit.lock = val.to_string();
@@ -1565,24 +1818,24 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.set_width(436.0);
             ui.horizontal(|ui| {
-                widgets::tile(ui, "spark", LIME, 32.0);
+                widgets::tile(ui, "spark", c_accent(), 32.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(kicker("New activity"));
-                    ui.label(strong("Activity presets", 20.0, TEXT));
+                    ui.label(strong("Activity presets", 20.0, c_text()));
                 });
             });
             ui.add_space(4.0);
             ui.label(label(
                 "Name it once, then paint it across your week like any other block. Removing a preset never touches blocks already on the grid.",
                 12.0,
-                MUTED,
+                c_muted(),
             ));
             ui.add_space(10.0);
-            ui.label(label("Name", 11.5, MUTED));
+            ui.label(label("Name", 11.5, c_muted()));
             let _ = widgets::text_input(ui, &mut app.activity_name, "e.g. Gym, Revision, Mock test");
             ui.add_space(6.0);
-            ui.label(label("Kind", 11.5, MUTED));
+            ui.label(label("Kind", 11.5, c_muted()));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(7.0, 7.0);
                 for (k, lbl, _) in kind_list() {
@@ -1592,7 +1845,7 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
                 }
             });
             ui.add_space(6.0);
-            form_note(ui, "Kind sets the colour and how the block counts toward your day.", MUTED);
+            form_note(ui, "Kind sets the colour and how the block counts toward your day.", c_muted());
             if !app.activity_error.is_empty() {
                 ui.add_space(6.0);
                 form_note(ui, &app.activity_error, RED);
@@ -1601,11 +1854,11 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
             widgets::hline(ui);
             ui.horizontal(|ui| {
                 let (ir, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
-                widgets::paint_icon(ui.painter(), "list", ir.center(), 13.0, alpha(MUTED, 190));
+                widgets::paint_icon(ui.painter(), "list", ir.center(), 13.0, alpha(c_muted(), 190));
                 ui.label(kicker("Your activities"));
                 widgets::right(ui, |ui| {
                     if !saved.is_empty() {
-                        let _ = widgets::badge(ui, &saved.len().to_string(), MUTED);
+                        let _ = widgets::badge(ui, &saved.len().to_string(), c_muted());
                     }
                 });
             });
@@ -1617,7 +1870,7 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
                     let kc = crate::theme::kind_color(&a.kind);
                     Frame::new()
                         .fill(alpha(Color32::WHITE, 4))
-                        .stroke(Stroke::new(1.0, alpha(BORDER, 220)))
+                        .stroke(Stroke::new(1.0, alpha(c_border(), 220)))
                         .corner_radius(CornerRadius::same(10))
                         .inner_margin(Margin::symmetric(10, 6))
                         .show(ui, |ui| {
@@ -1625,7 +1878,7 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 8.0;
                                 crate::views::dot(ui, kc, 12.0);
-                                ui.label(strong(&a.name, 13.0, TEXT));
+                                ui.label(strong(&a.name, 13.0, c_text()));
                                 let _ = widgets::badge(ui, kind_label(&a.kind), kc);
                                 widgets::right(ui, |ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -1651,7 +1904,7 @@ pub fn activity_dialog(app: &mut App, ctx: &egui::Context) {
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(label(&format!("Removed \"{}\"", a.name), 12.0, MUTED));
+                            ui.label(label(&format!("Removed \"{}\"", a.name), 12.0, c_muted()));
                             widgets::right(ui, |ui| {
                                 if widgets::small_chip(ui, "Undo", false).clicked() {
                                     undo = true;

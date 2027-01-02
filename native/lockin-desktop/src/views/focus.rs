@@ -10,29 +10,43 @@ use lockin_core::*;
 
 use crate::app::{mode_label, App, View};
 use crate::theme::*;
-use crate::views::{column, empty, field};
+use crate::views::{empty, field};
 use crate::widgets;
+
+/// Seconds the start dial must be held, per the saved hold mode.
+fn hold_seconds(mode: &str) -> f32 {
+    if mode == "room" {
+        1.4
+    } else {
+        0.9
+    }
+}
+
+/// Only sessions longer than 15 minutes invite a recall note.
+fn recall_eligible(sec: i64) -> bool {
+    sec > 900
+}
 
 fn stepper_row(ui: &mut Ui, label_txt: &str, value: i64, unit: &str, minus: bool, plus: bool) -> (bool, bool) {
     let mut m = false;
     let mut p = false;
     let _ = Frame::new()
         .fill(alpha(Color32::BLACK, 70))
-        .stroke(Stroke::new(1.0, BORDER))
+        .stroke(Stroke::new(1.0, c_border()))
         .corner_radius(CornerRadius::same(R_SM))
         .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                ui.label(label(label_txt, 12.0, MUTED));
+                ui.label(label(label_txt, 12.0, c_muted()));
                 widgets::right(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if widgets::step_button(ui, "−", minus).clicked() && minus {
+                    if widgets::step_button(ui, "-", minus).clicked() && minus {
                         m = true;
                     }
-                    ui.label(strong(&format!("{value}"), 15.5, TEXT));
-                    ui.label(label(unit, 11.0, MUTED));
+                    ui.label(strong(&format!("{value}"), 15.5, c_text()));
+                    ui.label(label(unit, 11.0, c_muted()));
                     if widgets::step_button(ui, "+", plus).clicked() && plus {
                         p = true;
                     }
@@ -45,7 +59,7 @@ fn stepper_row(ui: &mut Ui, label_txt: &str, value: i64, unit: &str, minus: bool
 fn soft_panel(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     let _ = Frame::new()
         .fill(alpha(Color32::WHITE, 4))
-        .stroke(Stroke::new(1.0, BORDER))
+        .stroke(Stroke::new(1.0, c_border()))
         .corner_radius(CornerRadius::same(R_MD))
         .inner_margin(Margin::same(14))
         .show(ui, |ui| {
@@ -124,7 +138,7 @@ fn round_step(ui: &mut Ui, icon: &str, enabled: bool, accent: Color32) -> bool {
     p.circle_filled(
         r.center(),
         radius,
-        mix(CARD_HI, Color32::from_rgb(32, 38, 50), hov),
+        mix(c_card_hi(), Color32::from_rgb(32, 38, 50), hov),
     );
     p.circle_stroke(
         r.center(),
@@ -132,16 +146,16 @@ fn round_step(ui: &mut Ui, icon: &str, enabled: bool, accent: Color32) -> bool {
         Stroke::new(
             1.0,
             if !enabled {
-                BORDER
+                c_border()
             } else {
-                mix(BORDER, mix(BORDER_HI, accent, 0.35), hov)
+                mix(c_border(), mix(c_border_hi(), accent, 0.35), hov)
             },
         ),
     );
     let col = if !enabled {
-        alpha(MUTED, 110)
+        alpha(c_muted(), 110)
     } else {
-        mix(TEXT, accent, hov * 0.35)
+        mix(c_text(), accent, hov * 0.35)
     };
     widgets::paint_icon(p, icon, r.center(), 15.0, col);
     resp.clicked()
@@ -154,7 +168,7 @@ fn section_head(ui: &mut Ui, icon: &str, accent: Color32, text: &str, hint: Opti
         ui.label(kicker(text));
         if let Some(h) = hint {
             widgets::right(ui, |ui| {
-                ui.label(label(h, 11.0, DIM));
+                ui.label(label(h, 11.0, c_dim()));
             });
         }
     });
@@ -165,7 +179,7 @@ fn badge_width(ui: &Ui, text: &str) -> f32 {
         .layout_no_wrap(
             text.to_uppercase(),
             FontId::new(10.0, bold_family()),
-            TEXT,
+            c_text(),
         )
         .size()
         .x
@@ -176,7 +190,7 @@ fn list_divider(ui: &mut Ui) {
     ui.add_space(8.0);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter()
-        .rect_filled(rect, CornerRadius::same(0), alpha(BORDER_HI, 130));
+        .rect_filled(rect, CornerRadius::same(0), alpha(c_border_hi(), 130));
     ui.add_space(8.0);
 }
 
@@ -184,13 +198,13 @@ fn pick_row(ui: &mut Ui, text: &str, picked: bool) -> bool {
     let id = ui.next_auto_id();
     let frame = Frame::new()
         .fill(if picked {
-            alpha(LIME, 14)
+            alpha(c_accent(), 14)
         } else {
             alpha(Color32::WHITE, 4)
         })
         .stroke(Stroke::new(
             1.0,
-            if picked { alpha(LIME, 85) } else { BORDER },
+            if picked { alpha(c_accent(), 85) } else { c_border() },
         ))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::symmetric(10, 8));
@@ -204,7 +218,7 @@ fn pick_row(ui: &mut Ui, text: &str, picked: bool) -> bool {
                 box_rect,
                 CornerRadius::same(5),
                 if picked {
-                    LIME
+                    c_accent()
                 } else {
                     alpha(Color32::BLACK, 70)
                 },
@@ -212,16 +226,16 @@ fn pick_row(ui: &mut Ui, text: &str, picked: bool) -> bool {
             p.rect_stroke(
                 box_rect,
                 CornerRadius::same(5),
-                Stroke::new(1.3, if picked { LIME } else { BORDER_HI }),
+                Stroke::new(1.3, if picked { c_accent() } else { c_border_hi() }),
                 egui::StrokeKind::Inside,
             );
             if picked {
-                widgets::paint_icon(p, "check", box_rect.center(), 11.0, INK);
+                widgets::paint_icon(p, "check", box_rect.center(), 11.0, c_ink());
             }
             let col = if picked {
-                TEXT
+                c_text()
             } else {
-                mix(TEXT, MUTED, 0.30)
+                mix(c_text(), c_muted(), 0.30)
             };
             ui.add(egui::Label::new(label(text, 12.5, col)).wrap());
         });
@@ -234,7 +248,7 @@ fn pick_row(ui: &mut Ui, text: &str, picked: bool) -> bool {
             ui.painter().rect_stroke(
                 rect,
                 CornerRadius::same(10),
-                Stroke::new(1.0, BORDER_HI),
+                Stroke::new(1.0, c_border_hi()),
                 egui::StrokeKind::Inside,
             );
         }
@@ -251,7 +265,7 @@ fn deal_row(ui: &mut Ui, icon: &str, accent: Color32, text: &str, warn: bool) {
         widgets::tile(ui, icon, accent, 26.0);
         ui.vertical(|ui| {
             ui.add_space(4.0);
-            let col = if warn { AMBER } else { mix(TEXT, MUTED, 0.25) };
+            let col = if warn { AMBER } else { mix(c_text(), c_muted(), 0.25) };
             ui.add(egui::Label::new(label(text, 12.5, col)).wrap());
         });
     });
@@ -289,9 +303,9 @@ fn deal_foot(ui: &mut Ui, text: &str) {
             "lock",
             Pos2::new(rect.center().x, rect.top() + 8.0),
             13.0,
-            DIM,
+            c_dim(),
         );
-        ui.add(egui::Label::new(label(text, 11.5, DIM)).wrap());
+        ui.add(egui::Label::new(label(text, 11.5, c_dim())).wrap());
     });
 }
 
@@ -300,7 +314,7 @@ fn stage_task_pill(ui: &mut Ui, text: &str, done: bool, accent: Color32) {
         .fill(alpha(Color32::WHITE, if done { 3 } else { 6 }))
         .stroke(Stroke::new(
             1.0,
-            if done { alpha(BORDER, 170) } else { BORDER },
+            if done { alpha(c_border(), 170) } else { c_border() },
         ))
         .corner_radius(CornerRadius::same(99))
         .inner_margin(Margin::symmetric(11, 5))
@@ -309,8 +323,8 @@ fn stage_task_pill(ui: &mut Ui, text: &str, done: bool, accent: Color32) {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
                 ui.painter()
-                    .circle_filled(r.center(), 3.0, if done { DIM } else { accent });
-                let mut rt = label(text, 12.0, if done { DIM } else { mix(TEXT, MUTED, 0.15) });
+                    .circle_filled(r.center(), 3.0, if done { c_dim() } else { accent });
+                let mut rt = label(text, 12.0, if done { c_dim() } else { mix(c_text(), c_muted(), 0.15) });
                 if done {
                     rt = rt.strikethrough();
                 }
@@ -372,12 +386,12 @@ impl App {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.label(kicker_col("Stopwatch", TEAL));
-                            ui.label(strong("No timer.", 14.5, TEXT));
+                            ui.label(strong("No timer.", 14.5, c_text()));
                             ui.add(
                                 egui::Label::new(label(
                                     "The stopwatch counts up and keeps blocking up until you end it. Great for open-ended deep work.",
                                     12.0,
-                                    MUTED,
+                                    c_muted(),
                                 ))
                                 .wrap(),
                             );
@@ -386,23 +400,23 @@ impl App {
                 });
             }
             _ => {
-                section_head(ui, "timer", LIME, "Session length", Some("minutes"));
+                section_head(ui, "timer", c_accent(), "Session length", Some("minutes"));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
-                    if round_step(ui, "minus", self.st.ui.last_min > 5, LIME) {
+                    if round_step(ui, "minus", self.st.ui.last_min > 5, c_accent()) {
                         self.st.ui.last_min = (self.st.ui.last_min - 5).clamp(5, 240);
                         self.save();
                     }
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.label(strong(&format!("{}", self.st.ui.last_min), 42.0, TEXT));
+                        ui.label(strong(&format!("{}", self.st.ui.last_min), 42.0, c_text()));
                         ui.vertical(|ui| {
                             ui.add_space(24.0);
-                            ui.label(label("min", 12.0, MUTED));
+                            ui.label(label("min", 12.0, c_muted()));
                         });
                     });
-                    if round_step(ui, "plus", self.st.ui.last_min < 240, LIME) {
+                    if round_step(ui, "plus", self.st.ui.last_min < 240, c_accent()) {
                         self.st.ui.last_min = (self.st.ui.last_min + 5).clamp(5, 240);
                         self.save();
                     }
@@ -426,9 +440,9 @@ impl App {
                     }
                 }
                 ui.horizontal(|ui| {
-                    ui.label(label("5 min", 10.5, DIM));
+                    ui.label(label("5 min", 10.5, c_dim()));
                     widgets::right(ui, |ui| {
-                        ui.label(label("240 min", 10.5, DIM));
+                        ui.label(label("240 min", 10.5, c_dim()));
                     });
                 });
             }
@@ -446,13 +460,13 @@ impl App {
         let open_tasks: Vec<Task> = self.st.tasks.iter().filter(|t| !t.done).cloned().collect();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            widgets::tile(ui, "book", LIME, 24.0);
+            widgets::tile(ui, "book", c_accent(), 24.0);
             ui.label(kicker("Tasks in the room"));
             widgets::right(ui, |ui| {
                 widgets::badge(
                     ui,
                     &format!("{} picked", self.pick_tasks.len()),
-                    if self.pick_tasks.is_empty() { DIM } else { LIME },
+                    if self.pick_tasks.is_empty() { c_dim() } else { c_accent() },
                 );
             });
         });
@@ -461,8 +475,8 @@ impl App {
             soft_panel(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.label(label("No open tasks.", 12.0, MUTED));
-                    if link_button(ui, "Add one on Today", LIME) {
+                    ui.label(label("No open tasks.", 12.0, c_muted()));
+                    if link_button(ui, "Add one on Today", c_accent()) {
                         self.go(View::Today);
                     }
                 });
@@ -489,7 +503,7 @@ impl App {
         let accent = match mode.as_str() {
             "pomo" => VIOLET,
             "stop" => TEAL,
-            _ => LIME,
+            _ => c_accent(),
         };
         let clock_txt = match mode.as_str() {
             "pomo" => format!("{:02}:00", self.st.ui.last_pomo_min),
@@ -501,17 +515,19 @@ impl App {
             "stop" => "until you end it".to_string(),
             _ => format!("{} minutes of focus", self.st.ui.last_min),
         };
+        let hold_room = self.st.settings.focus_hold == "room";
+        let hold_secs = hold_seconds(&self.st.settings.focus_hold);
 
         let row_w = ui.available_width();
-        let (row, _) = ui.allocate_exact_size(Vec2::new(row_w, 268.0), Sense::hover());
-        let rect = egui::Rect::from_center_size(row.center(), Vec2::splat(264.0));
+        let (row, _) = ui.allocate_exact_size(Vec2::new(row_w, 242.0), Sense::hover());
+        let rect = egui::Rect::from_center_size(row.center(), Vec2::splat(236.0));
         let resp = ui.interact(rect, ui.scope_id().with("focus_hold_ring"), Sense::click_and_drag());
         let down = resp.is_pointer_button_down_on();
         let mut progress = 0.0_f32;
         if down {
             let start = *self.hold_start.get_or_insert_with(Instant::now);
             let e = start.elapsed();
-            progress = (e.as_secs_f32() / 0.7).clamp(0.0, 1.0);
+            progress = (e.as_secs_f32() / hold_secs).clamp(0.0, 1.0);
             if progress >= 1.0 {
                 *start_click = Some(1);
                 self.hold_start = None;
@@ -527,8 +543,8 @@ impl App {
         let hot = progress > 0.55;
         let c = rect.center();
         let painter = ui.painter_at(rect.expand(2.0));
-        let radius = 104.0 - 1.5 * press;
-        let disc_r = 95.0 - 2.0 * press;
+        let radius = 94.0 - 1.5 * press;
+        let disc_r = 86.0 - 2.0 * press;
 
         // Calm tick ring around the dial.
         let ticks = 72usize;
@@ -537,11 +553,11 @@ impl App {
                 + i as f32 / ticks as f32 * std::f32::consts::TAU;
             let dir = Vec2::new(a.cos(), a.sin());
             let major = i % 6 == 0;
-            let r0 = 115.0;
-            let r1 = if major { 120.0 } else { 117.5 };
+            let r0 = 102.0;
+            let r1 = if major { 107.5 } else { 105.0 };
             painter.line_segment(
                 [c + dir * r0, c + dir * r1],
-                Stroke::new(1.0, alpha(BORDER_HI, if major { 130 } else { 55 })),
+                Stroke::new(1.0, alpha(c_border_hi(), if major { 130 } else { 55 })),
             );
         }
 
@@ -549,40 +565,40 @@ impl App {
         painter.circle_stroke(
             c,
             disc_r,
-            Stroke::new(1.0, mix(BORDER, accent, 0.35 * hov)),
+            Stroke::new(1.0, mix(c_border(), accent, 0.35 * hov)),
         );
         let arc_col = if hot { mix(accent, Color32::WHITE, 0.22) } else { accent };
         widgets::ring_glow(&painter, c, radius, 10.0, progress, arc_col, 0.0);
 
         painter.text(
-            Pos2::new(c.x, c.y - 28.0),
+            Pos2::new(c.x, c.y - 24.0),
             Align2::CENTER_CENTER,
             &clock_txt,
-            widgets::font_id(44.0, true),
-            TEXT,
+            widgets::font_id(40.0, true),
+            c_text(),
         );
         painter.text(
-            Pos2::new(c.x, c.y + 6.0),
+            Pos2::new(c.x, c.y + 8.0),
             Align2::CENTER_CENTER,
             cap.to_uppercase(),
             FontId::new(9.5, FontFamily::Monospace),
-            MUTED,
+            c_muted(),
         );
 
         let cta_label = if progress > 0.02 {
             if progress > 0.6 {
-                "Keep holding…"
+                "Keep holding..."
             } else {
-                "Holding…"
+                "Holding..."
             }
         } else {
             "Hold to start"
         };
-        let cta_fg = if hot { INK } else { accent };
+        let cta_fg = if hot { c_ink() } else { accent };
         let galley = painter.layout_no_wrap(cta_label.to_owned(), widgets::font_id(12.5, true), cta_fg);
         let content_w = 11.0 + 6.0 + galley.size().x;
         let pill_w = (content_w + 28.0).max(128.0);
-        let pill = egui::Rect::from_center_size(Pos2::new(c.x, c.y + 48.0), Vec2::new(pill_w, 32.0));
+        let pill = egui::Rect::from_center_size(Pos2::new(c.x, c.y + 44.0), Vec2::new(pill_w, 32.0));
         let pill_fill = if hot {
             arc_col
         } else {
@@ -616,8 +632,12 @@ impl App {
         }
         ui.add_space(2.0);
         ui.vertical_centered(|ui| {
-            ui.label(label("Press and hold for a beat.", 11.5, DIM));
-            ui.label(label("Letting go early cancels.", 11.5, DIM));
+            if hold_room {
+                ui.label(label("Press and hold for 1.4s to enter the room.", 11.5, c_dim()));
+            } else {
+                ui.label(label("Press and hold for 0.9s to begin.", 11.5, c_dim()));
+            }
+            ui.label(label("Letting go early cancels.", 11.5, c_dim()));
         });
     }
 
@@ -629,126 +649,232 @@ impl App {
         }
 
         widgets::scroll(ui, |ui| {
-            widgets::page_header_full(
-                ui,
-                Some("Focus room"),
-                "Decide now. Then just start.",
-                "Pick a mode, hold the ring, and let the guard keep the web out of the way.",
-            );
-            let avail = ui.available_width();
-            let gap = 16.0;
-            let left_w = ((avail - gap) * 0.60).max(390.0);
-            let right_w = (avail - gap - left_w).max(280.0);
-            let mut goto: Option<View> = None;
-
+            let full_w = ui.available_width();
+            let col_w = full_w.min(760.0);
+            let side = ((full_w - col_w) * 0.5).max(0.0);
             ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                // ---------- Setup
-                column(ui, left_w, |ui| {
-                    let mut start_click: Option<i64> = None;
-                    widgets::card(ui, |ui| {
-                        let modes = ["Timed", "Pomodoro", "Stopwatch"];
-                        let selected = match self.focus_tab.as_str() {
-                            "pomo" => 1,
-                            "stop" => 2,
-                            _ => 0,
-                        };
-                        let accent = match selected {
-                            1 => VIOLET,
-                            2 => TEAL,
-                            _ => LIME,
-                        };
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            widgets::tile(ui, "focus", accent, 24.0);
-                            ui.label(kicker("Choose a mode"));
-                            widgets::right(ui, |ui| {
-                                ui.label(label("Hold to start when ready", 11.0, DIM));
-                            });
-                        });
-                        ui.add_space(6.0);
-                        if let Some(i) = widgets::segmented(ui, &modes, selected, accent) {
-                            if i != selected {
-                                let id = match i {
-                                    1 => "pomo",
-                                    2 => "stop",
-                                    _ => "timer",
-                                };
-                                self.focus_tab = id.to_string();
-                                self.st.ui.last_mode = id.to_string();
-                                self.save();
-                            }
-                        }
-                        ui.add_space(14.0);
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_space(side);
+                ui.vertical(|ui| {
+                    ui.set_width(col_w);
+                    self.focus_home(ui, now);
+                });
+            });
+        });
+    }
 
-                        let inner_w = ui.available_width();
-                        if inner_w >= 540.0 {
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 20.0;
-                                let ring_w = 264.0;
-                                let fields_w = (inner_w - ring_w - 20.0).max(230.0);
-                                column(ui, fields_w, |ui| {
-                                    self.focus_fields(ui);
-                                });
-                                column(ui, ring_w, |ui| {
-                                    ui.add_space(2.0);
-                                    self.focus_hold_ring(ui, &mut start_click);
-                                });
-                            });
-                        } else {
-                            self.focus_fields(ui);
-                            ui.add_space(14.0);
-                            ui.vertical_centered(|ui| {
-                                ui.label(kicker("Ready when you are"));
-                            });
-                            ui.add_space(2.0);
-                            self.focus_hold_ring(ui, &mut start_click);
+    /// Single-column phone-style Focus home, capped at 760px wide.
+    fn focus_home(&mut self, ui: &mut Ui, now: i64) {
+        widgets::page_header_full(
+            ui,
+            Some("Focus"),
+            "Decide now. Then just start.",
+            "Pick a mode, hold the ring, and the guard keeps the web out.",
+        );
+            let mut goto: Option<View> = None;
+            let today_min = self.st.today_minutes(now);
+            let goal_min = self.st.settings.goal_min.max(1);
+            let frac = (today_min as f32 / goal_min as f32).clamp(0.0, 1.0);
+            let streak = self.st.streak(now);
+
+            // ---------- Daily target meter
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    widgets::tile(ui, "target", c_accent(), 24.0);
+                    ui.label(kicker("Daily target"));
+                    widgets::right(ui, |ui| {
+                        if link_button(ui, "Open plan", c_accent()) {
+                            goto = Some(View::Plan);
                         }
                     });
-
-                    if start_click.is_some() {
-                        let mode = self.focus_tab.clone();
-                        let now2 = now_ms();
-                        let label_txt = self.label_input.trim().to_string();
-                        let picked: Vec<String> = self
-                            .pick_tasks
-                            .iter()
-                            .filter(|id| self.st.tasks.iter().any(|t| &t.id == *id && !t.done))
-                            .cloned()
-                            .collect();
-                        let ok = match mode.as_str() {
-                            "pomo" => self.st.start_session(
-                                "pomo",
-                                self.st.ui.last_pomo_min,
-                                self.st.ui.last_break_min,
-                                self.st.ui.last_rounds,
-                                &label_txt,
-                                picked,
-                                now2,
-                            ),
-                            "stop" => self.st.start_session("stop", 25, 5, 1, &label_txt, picked, now2),
-                            _ => self.st.start_session("timer", self.st.ui.last_min, 5, 1, &label_txt, picked, now2),
-                        };
-                        if ok {
-                            self.st.ui.last_mode = mode;
-                            self.hold_start = None;
-                            self.save();
-                            crate::audio::session(crate::audio::Session::Start);
-                            self.toast("Focus started. The guard is up.");
-                        }
-                    }
                 });
+                ui.add_space(6.0);
+                ui.label(strong(
+                    &format!("{} of {}", fmt_hm(today_min), fmt_hm(goal_min)),
+                    26.0,
+                    c_text(),
+                ));
+                ui.add_space(8.0);
+                widgets::thin_bar(ui, frac, c_accent(), 6.0);
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let streak_col = if streak > 0 { AMBER } else { c_dim() };
+                    ui.label(label(&format!("{streak} day streak"), 11.5, streak_col));
+                    ui.label(label("·", 11.5, c_dim()));
+                    let hint = if today_min >= goal_min {
+                        "Goal cleared. Hold the ring to go further.".to_string()
+                    } else {
+                        format!(
+                            "{} left. Hold the ring below to start.",
+                            fmt_hm(goal_min - today_min)
+                        )
+                    };
+                    ui.label(label(&hint, 11.5, c_muted()));
+                });
+            });
+            ui.add_space(12.0);
 
-                // ---------- Right column
-                column(ui, right_w, |ui| {
-                    let st = &self.st;
-                    widgets::card(ui, |ui| {
+            // ---------- Setup
+            let mut start_click: Option<i64> = None;
+            widgets::card(ui, |ui| {
+                let modes = ["Timed", "Pomodoro", "Stopwatch"];
+                let selected = match self.focus_tab.as_str() {
+                    "pomo" => 1,
+                    "stop" => 2,
+                    _ => 0,
+                };
+                let accent = match selected {
+                    1 => VIOLET,
+                    2 => TEAL,
+                    _ => c_accent(),
+                };
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    widgets::tile(ui, "focus", accent, 24.0);
+                    ui.label(kicker("Choose a mode"));
+                    widgets::right(ui, |ui| {
+                        ui.label(label("Hold to start when ready", 11.0, c_dim()));
+                    });
+                });
+                ui.add_space(6.0);
+                if let Some(i) = widgets::segmented(ui, &modes, selected, accent) {
+                    if i != selected {
+                        let id = match i {
+                            1 => "pomo",
+                            2 => "stop",
+                            _ => "timer",
+                        };
+                        self.focus_tab = id.to_string();
+                        self.st.ui.last_mode = id.to_string();
+                        self.save();
+                    }
+                }
+                ui.add_space(14.0);
+                self.focus_fields(ui);
+                ui.add_space(14.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(kicker("Ready when you are"));
+                });
+                ui.add_space(2.0);
+                self.focus_hold_ring(ui, &mut start_click);
+            });
+            if start_click.is_some() {
+                let mode = self.focus_tab.clone();
+                let now2 = now_ms();
+                let label_txt = self.label_input.trim().to_string();
+                let picked: Vec<String> = self
+                    .pick_tasks
+                    .iter()
+                    .filter(|id| self.st.tasks.iter().any(|t| &t.id == *id && !t.done))
+                    .cloned()
+                    .collect();
+                let ok = match mode.as_str() {
+                    "pomo" => self.st.start_session(
+                        "pomo",
+                        self.st.ui.last_pomo_min,
+                        self.st.ui.last_break_min,
+                        self.st.ui.last_rounds,
+                        &label_txt,
+                        picked,
+                        now2,
+                    ),
+                    "stop" => self.st.start_session("stop", 25, 5, 1, &label_txt, picked, now2),
+                    _ => self.st.start_session("timer", self.st.ui.last_min, 5, 1, &label_txt, picked, now2),
+                };
+                if ok {
+                    self.st.ui.last_mode = mode;
+                    self.hold_start = None;
+                    self.save();
+                    crate::audio::session(crate::audio::Session::Start);
+                    self.toast("Focus started. The guard is up.");
+                }
+            }
+            ui.add_space(12.0);
+
+            // ---------- Room: hold mode and soundscape
+            widgets::card(ui, |ui| {
+                section_head(ui, "moon", VIOLET, "Room", Some("hold & sound"));
+                ui.add_space(10.0);
+                let hold_room = self.st.settings.focus_hold == "room";
+                ui.horizontal(|ui| {
+                    ui.label(strong("Hold mode", 12.5, c_text()));
+                    widgets::right(ui, |ui| {
+                        ui.label(label(
+                            if hold_room { "a longer 1.4s hold" } else { "a 0.9s hold" },
+                            11.0,
+                            c_dim(),
+                        ));
+                    });
+                });
+                ui.add_space(6.0);
+                if let Some(i) = widgets::segmented(
+                    ui,
+                    &["Gentle", "Room"],
+                    if hold_room { 1 } else { 0 },
+                    c_accent(),
+                ) {
+                    let next = if i == 1 { "room" } else { "gentle" };
+                    if self.st.settings.focus_hold != next {
+                        self.st.settings.focus_hold = next.to_string();
+                        self.save();
+                    }
+                }
+                ui.add_space(14.0);
+                let sound = self.st.settings.soundscape.clone();
+                let sound_idx = match sound.as_str() {
+                    "brown" => 1,
+                    "rain" => 2,
+                    _ => 0,
+                };
+                ui.horizontal(|ui| {
+                    ui.label(strong("Soundscape", 12.5, c_text()));
+                    widgets::right(ui, |ui| {
+                        ui.label(label(
+                            match sound_idx {
+                                1 => "brown noise",
+                                2 => "rain",
+                                _ => "silent",
+                            },
+                            11.0,
+                            c_dim(),
+                        ));
+                    });
+                });
+                ui.add_space(6.0);
+                if let Some(i) =
+                    widgets::segmented(ui, &["Off", "Brown", "Rain"], sound_idx, c_accent())
+                {
+                    let next = match i {
+                        1 => "brown",
+                        2 => "rain",
+                        _ => "off",
+                    };
+                    if self.st.settings.soundscape != next {
+                        self.st.settings.soundscape = next.to_string();
+                        self.save();
+                    }
+                }
+                ui.add_space(8.0);
+                ui.label(label(
+                    "Sound plays during focus when sound is on.",
+                    11.0,
+                    c_dim(),
+                ));
+            });
+            ui.add_space(12.0);
+
+            // ---------- The deal
+            {
+                let st = &self.st;
+                widgets::card(ui, |ui| {
                         let active_sites = st.sites.values().filter(|s| s.on).count();
                         let guard_ok = st.settings.guard_on;
                         let status_col = if !guard_ok || st.settings.blackout || active_sites == 0 {
                             AMBER
                         } else {
-                            LIME
+                            c_accent()
                         };
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
@@ -767,17 +893,17 @@ impl App {
                                 } else if active_sites == 0 {
                                     widgets::badge(ui, "No sites", AMBER);
                                 } else {
-                                    widgets::badge(ui, "Guard on", LIME);
+                                    widgets::badge(ui, "Guard on", c_accent());
                                 }
                             });
                         });
                         ui.add_space(4.0);
-                        ui.label(strong("When you start", 18.0, TEXT));
+                        ui.label(strong("When you start", 18.0, c_text()));
                         ui.add_space(2.0);
                         ui.label(label(
                             "Here is what closes the moment the session begins.",
                             11.5,
-                            DIM,
+                            c_dim(),
                         ));
                         ui.add_space(4.0);
 
@@ -793,7 +919,7 @@ impl App {
                             rows.push((
                                 "shield",
                                 AMBER,
-                                "The guard is switched off — nothing blocks in the browser.".into(),
+                                "The guard is switched off - nothing blocks in the browser.".into(),
                                 true,
                                 Some(("Turn it on", View::Settings)),
                             ));
@@ -801,16 +927,16 @@ impl App {
                             rows.push((
                                 "globe",
                                 AMBER,
-                                "No sites on your list yet — nothing will block yet.".into(),
+                                "No sites on your list yet - nothing will block yet.".into(),
                                 true,
                                 Some(("Add some in Blocking", View::Blocking)),
                             ));
                         } else if st.settings.blackout {
                             rows.push((
                                 "lock",
-                                LIME,
+                                c_accent(),
                                 format!(
-                                    "Total blackout — every non-local site blocked, plus {} apps closed on start.",
+                                    "Total blackout - every non-local site blocked, plus {} apps closed on start.",
                                     st.apps.len()
                                 ),
                                 false,
@@ -819,7 +945,7 @@ impl App {
                         } else {
                             rows.push((
                                 "globe",
-                                LIME,
+                                c_accent(),
                                 format!("{active_sites} of {listed} listed sites close while you focus."),
                                 false,
                                 None,
@@ -848,7 +974,7 @@ impl App {
                                 rows.push((
                                     "plan",
                                     BLUE,
-                                    format!("{name} is active right now — blocking is already up."),
+                                    format!("{name} is active right now - blocking is already up."),
                                     false,
                                     None,
                                 ));
@@ -869,12 +995,11 @@ impl App {
                         list_divider(ui);
                         deal_foot(
                             ui,
-                            "Runs through the local proxy on 127.0.0.1, system-wide — your record stays on this machine.",
+                            "Runs through the local proxy on 127.0.0.1, system-wide - your record stays on this machine.",
                         );
                     });
                     ui.add_space(12.0);
 
-                    let today_min = st.today_minutes(now);
                     let today_key = key_of_ms(now);
                     let mut recs: Vec<FocusRecord> = st
                         .sessions
@@ -888,10 +1013,10 @@ impl App {
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0;
                                 ui.label(kicker("Today so far"));
-                                ui.label(strong(&format!("{} focused", fmt_hm(today_min)), 22.0, TEXT));
+                                ui.label(strong(&format!("{} focused", fmt_hm(today_min)), 22.0, c_text()));
                             });
                             widgets::right(ui, |ui| {
-                                if link_button(ui, "All  →", LIME) {
+                                if link_button(ui, "All ->", c_accent()) {
                                     goto = Some(View::Progress);
                                 }
                             });
@@ -902,7 +1027,7 @@ impl App {
                         if recs.is_empty() {
                             ui.vertical_centered(|ui| {
                                 ui.add_space(2.0);
-                                widgets::tile(ui, "timer", DIM, 36.0);
+                                widgets::tile(ui, "timer", c_dim(), 36.0);
                             });
                             empty(ui, "No sessions yet", "Your first hold-to-start begins the record.");
                         } else {
@@ -913,7 +1038,7 @@ impl App {
                                 let mode_accent = match r.mode.as_str() {
                                     "pomo" => VIOLET,
                                     "stop" => TEAL,
-                                    _ => LIME,
+                                    _ => c_accent(),
                                 };
                                 let accent = if r.ended_early { AMBER } else { mode_accent };
                                 let icon = match r.mode.as_str() {
@@ -932,15 +1057,15 @@ impl App {
                                         } else {
                                             r.label.clone()
                                         };
-                                        ui.add(egui::Label::new(strong(&title, 12.5, TEXT)).wrap());
+                                        ui.add(egui::Label::new(strong(&title, 12.5, c_text())).wrap());
                                         ui.horizontal(|ui| {
                                             ui.spacing_mut().item_spacing.x = 6.0;
                                             let t = chrono::DateTime::from_timestamp_millis(r.ended_at)
                                                 .map(|d| d.with_timezone(&chrono::Local).format("%H:%M").to_string())
                                                 .unwrap_or_default();
-                                            ui.label(label(&t, 11.0, MUTED));
-                                            ui.label(label("·", 11.0, DIM));
-                                            ui.label(label(mode_label(&r.mode), 11.0, MUTED));
+                                            ui.label(label(&t, 11.0, c_muted()));
+                                            ui.label(label("·", 11.0, c_dim()));
+                                            ui.label(label(mode_label(&r.mode), 11.0, c_muted()));
                                             if r.ended_early {
                                                 widgets::badge(ui, "Early", AMBER);
                                             }
@@ -950,16 +1075,77 @@ impl App {
                                         ui.label(strong(&fmt_hm(r.sec / 60), 12.5, accent));
                                     });
                                 });
+                                let show_recall = self.recall_for.as_deref() == Some(r.id.as_str())
+                                    || !r.recall.trim().is_empty()
+                                    || recall_eligible(r.sec);
+                                if show_recall {
+                                    ui.add_space(2.0);
+                                    ui.indent(("focus_recall", &r.id), |ui| {
+                                        self.focus_recall_block(ui, r);
+                                    });
+                                }
                             }
                         }
                     });
-                });
-            });
-            if let Some(v) = goto {
-                self.go(v);
             }
-            ui.add_space(8.0);
-        });
+        if let Some(v) = goto {
+            self.go(v);
+        }
+        ui.add_space(8.0);
+    }
+
+    fn focus_recall_block(&mut self, ui: &mut Ui, r: &FocusRecord) {
+        let eligible = recall_eligible(r.sec);
+        let editing = self.recall_for.as_deref() == Some(r.id.as_str());
+        let existing = r.recall.trim().to_string();
+        if editing {
+            ui.add_space(4.0);
+            ui.label(kicker("1-minute recall"));
+            ui.add_space(3.0);
+            let resp = widgets::text_input(
+                ui,
+                &mut self.recall_text,
+                "Everything you remember, in your own words...",
+            );
+            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            ui.add_space(4.0);
+            let mut save_clicked = false;
+            let mut cancel_clicked = false;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if widgets::primary(ui, "Save", true).clicked() {
+                    save_clicked = true;
+                }
+                if widgets::ghost(ui, "Cancel").clicked() {
+                    cancel_clicked = true;
+                }
+            });
+            if enter || save_clicked {
+                let text: String = self.recall_text.trim().chars().take(600).collect();
+                if let Some(rec) = self.st.sessions.iter_mut().find(|rec| rec.id == r.id) {
+                    rec.recall = text;
+                }
+                self.save();
+                self.recall_for = None;
+                self.recall_text.clear();
+            } else if cancel_clicked {
+                self.recall_for = None;
+                self.recall_text.clear();
+            }
+        } else if !existing.is_empty() {
+            ui.add_space(2.0);
+            ui.add(
+                egui::Label::new(label(&format!("\"{}\"", existing), 11.5, c_muted()).italics())
+                    .wrap(),
+            );
+            if eligible && link_button(ui, "Edit recap", c_accent()) {
+                self.recall_for = Some(r.id.clone());
+                self.recall_text = r.recall.clone();
+            }
+        } else if eligible && link_button(ui, "Add recap", c_accent()) {
+            self.recall_for = Some(r.id.clone());
+            self.recall_text = r.recall.clone();
+        }
     }
 
     fn focus_stage(&mut self, ui: &mut Ui, now: i64) {
@@ -981,7 +1167,7 @@ impl App {
         } else {
             (live as f32 / total as f32).clamp(0.0, 1.0)
         };
-        let accent = if phase_break { VIOLET } else { LIME };
+        let accent = if phase_break { VIOLET } else { c_accent() };
         let ring_col = if paused {
             Color32::from_rgb(139, 149, 163)
         } else {
@@ -1037,7 +1223,7 @@ impl App {
         };
         let mut chips: Vec<(String, Color32)> = vec![(
             blocked_txt,
-            if guard_on { LIME } else { AMBER },
+            if guard_on { c_accent() } else { AMBER },
         )];
         if guard_on && self.st.settings.blackout {
             chips.push(("Blackout".into(), AMBER));
@@ -1061,12 +1247,12 @@ impl App {
                     "Stay with it."
                 },
                 26.0,
-                TEXT,
+                c_text(),
             ));
             ui.add_space(14.0);
 
             widgets::card_frame()
-                .fill(CARD)
+                .fill(c_card())
                 .inner_margin(Margin::same(26))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width().min(720.0));
@@ -1101,11 +1287,11 @@ impl App {
                                 } else {
                                     mode_label(&sess.mode).to_string()
                                 };
-                                ui.label(strong(&mode_title, 13.5, TEXT));
+                                ui.label(strong(&mode_title, 13.5, c_text()));
                             });
                             widgets::right(ui, |ui| {
                                 if guard_on {
-                                    widgets::badge(ui, "Guard up", LIME);
+                                    widgets::badge(ui, "Guard up", c_accent());
                                 } else {
                                     widgets::badge(ui, "Guard off", AMBER);
                                 }
@@ -1133,7 +1319,7 @@ impl App {
                             let r1 = if major { 175.0 } else { 172.0 };
                             painter.line_segment(
                                 [c + dir * r0, c + dir * r1],
-                                Stroke::new(1.0, alpha(BORDER_HI, if major { 120 } else { 55 })),
+                                Stroke::new(1.0, alpha(c_border_hi(), if major { 120 } else { 55 })),
                             );
                         }
 
@@ -1153,7 +1339,7 @@ impl App {
                         painter.circle_stroke(
                             c,
                             114.0,
-                            Stroke::new(1.0, alpha(BORDER, 190)),
+                            Stroke::new(1.0, alpha(c_border(), 190)),
                         );
                         widgets::ring_glow(&painter, c, 146.0, 9.0, shown, ring_col, 0.0);
 
@@ -1162,7 +1348,7 @@ impl App {
                             Align2::CENTER_CENTER,
                             center_kicker.to_uppercase(),
                             FontId::new(10.5, FontFamily::Monospace),
-                            if paused { mix(MUTED, accent, 0.3) } else { accent },
+                            if paused { mix(c_muted(), accent, 0.3) } else { accent },
                         );
                         let clock_size = if clock_txt.len() >= 7 {
                             46.0
@@ -1176,19 +1362,19 @@ impl App {
                             Align2::CENTER_CENTER,
                             &clock_txt,
                             widgets::font_id(clock_size, true),
-                            if paused { mix(TEXT, MUTED, 0.35) } else { TEXT },
+                            if paused { mix(c_text(), c_muted(), 0.35) } else { c_text() },
                         );
                         painter.text(
                             Pos2::new(c.x, c.y + 48.0),
                             Align2::CENTER_CENTER,
                             &sub_txt,
                             FontId::proportional(12.0),
-                            MUTED,
+                            c_muted(),
                         );
 
                         ui.add_space(4.0);
                         if !sess.label.trim().is_empty() {
-                            ui.label(strong(&sess.label, 17.0, TEXT));
+                            ui.label(strong(&sess.label, 17.0, c_text()));
                         }
                         if sess.mode == "pomo" {
                             let n = sess.rounds.max(1);
@@ -1218,7 +1404,7 @@ impl App {
                             ui.label(label(
                                 &format!("Round {} of {}", sess.round, sess.rounds),
                                 12.0,
-                                MUTED,
+                                c_muted(),
                             ));
                         }
                         ui.add_space(10.0);
@@ -1226,9 +1412,9 @@ impl App {
                             ui.add(
                                 egui::Label::new(
                                     label(
-                                        "“The quality of your day is decided in the first hour you defend.”",
+                                        "\"The quality of your day is decided in the first hour you defend.\"",
                                         13.5,
-                                        MUTED,
+                                        c_muted(),
                                     )
                                     .italics(),
                                 )
@@ -1246,7 +1432,7 @@ impl App {
                                         .layout_no_wrap(
                                             t.clone(),
                                             FontId::proportional(12.0),
-                                            TEXT,
+                                            c_text(),
                                         )
                                         .size()
                                         .x
@@ -1288,13 +1474,13 @@ impl App {
                         let main_pad = if main_bold { 36.0 } else { 30.0 };
                         let main_w = ui
                             .painter()
-                            .layout_no_wrap(main_txt.to_owned(), widgets::font_id(13.0, main_bold), TEXT)
+                            .layout_no_wrap(main_txt.to_owned(), widgets::font_id(13.0, main_bold), c_text())
                             .size()
                             .x
                             + main_pad;
                         let end_w = ui
                             .painter()
-                            .layout_no_wrap("End session".to_owned(), widgets::font_id(13.0, false), TEXT)
+                            .layout_no_wrap("End session".to_owned(), widgets::font_id(13.0, false), c_text())
                             .size()
                             .x
                             + 30.0;
@@ -1340,7 +1526,7 @@ impl App {
                                     (sess.round + 1).min(sess.rounds)
                                 ),
                                 11.0,
-                                DIM,
+                                c_dim(),
                             ));
                         }
 
@@ -1366,9 +1552,9 @@ impl App {
                                 if let Some(out) = self.st.end_session(now_end) {
                                     self.save();
                                     if out.discarded {
-                                        self.toast("Session discarded — under 20 seconds.");
+                                        self.toast("Session discarded - under 20 seconds.");
                                     } else if let Some(rec) = out.record {
-                                        self.toast(format!("Session logged — {}.", fmt_hm(rec.sec / 60)));
+                                        self.toast(format!("Session logged - {}.", fmt_hm(rec.sec / 60)));
                                     }
                                 }
                             }
@@ -1377,7 +1563,7 @@ impl App {
                     });
                 });
             ui.add_space(12.0);
-            ui.label(label("The countdown follows the wall clock, so it stays right even if the window sleeps.", 11.5, DIM));
+            ui.label(label("The countdown follows the wall clock, so it stays right even if the window sleeps.", 11.5, c_dim()));
         });
     }
 }

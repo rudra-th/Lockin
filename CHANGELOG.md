@@ -87,6 +87,21 @@ the Android shell follows once it ships.
   the local server binds `127.0.0.1` and handles concurrent connections, the
   browser launches through `ShellExecuteW`, and Settings shows **Open browser
   again** and **Cancel** while sign-in is pending.
+- **Native desktop mobile-parity redesign.** The native shell now follows the
+  phone UI instead of a desktop dashboard: a slim titlebar and a bottom five-tab
+  bar (Home, Plan, Focus, Phone, You) over one centered, full-width scrolling
+  column, with live appearance controls for look (Study, Warm, Nocturne,
+  Momentum), accent (lime, brass, violet, amber, cyan, rose) and dim. Parity
+  features land across the app: the exam catalogue with a Today countdown;
+  Focus soundscapes (brown noise and rain, synthesized offline and gated by the
+  sound setting), Gentle/Room hold modes, and optional session recall notes on
+  sessions over 15 minutes; an end-of-day debrief card with mood, note, plan
+  tomorrow and replan; daily minimums in Plan and Settings; and Plan day tools
+  to copy, repeat weekly, repeat every day, copy the summary, export JSON and
+  undo. Phone keeps its guard, sites, allowances, blackout, app watchdog and
+  screen-time controls in the same single-column layout, Progress joins the
+  stack, and recall notes show in the session log. Core tests grow to 41 and
+  desktop tests to 22.
 - The v4.0.0 release and the Tauri desktop build it shipped remain in place;
   the native shell now matches the Tauri feature set and is ready to replace
   it in the next desktop release.

@@ -9,13 +9,11 @@ use lockin_core::*;
 
 use crate::app::App;
 use crate::theme::*;
-use crate::views::column;
 use crate::widgets;
 
-const SITE_ACCENTS: [Color32; 5] = [LIME, BLUE, VIOLET, TEAL, AMBER];
-
 fn site_accent(index: usize) -> Color32 {
-    SITE_ACCENTS[index % SITE_ACCENTS.len()]
+    let accents = [c_accent(), BLUE, VIOLET, TEAL, AMBER];
+    accents[index % accents.len()]
 }
 
 /// Small articulated row container: subtle fill and hairline border, no shadow.
@@ -23,7 +21,7 @@ fn site_accent(index: usize) -> Color32 {
 fn row_frame(ui: &mut Ui, tint: Option<Color32>, add: impl FnOnce(&mut Ui)) {
     let (fill, stroke) = match tint {
         Some(c) => (alpha(c, 10), alpha(c, 52)),
-        None => (alpha(Color32::WHITE, 6), alpha(BORDER, 190)),
+        None => (alpha(Color32::WHITE, 6), alpha(c_border(), 190)),
     };
     Frame::new()
         .fill(fill)
@@ -52,7 +50,7 @@ fn trash_button(ui: &mut Ui) -> egui::Response {
     if hov > 0.01 {
         p.rect_filled(rect, CornerRadius::same(8), alpha(RED, (28.0 * hov) as u8));
     }
-    widgets::paint_icon(p, "trash", rect.center(), 14.5, mix(DIM, RED, hov));
+    widgets::paint_icon(p, "trash", rect.center(), 14.5, mix(c_dim(), RED, hov));
     resp
 }
 
@@ -61,9 +59,9 @@ fn meta_item_full(ui: &mut Ui, icon_name: &str, text: &str, suffix: Option<(&str
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
-        widgets::paint_icon(ui.painter(), icon_name, rect.center(), 14.0, DIM);
+        widgets::paint_icon(ui.painter(), icon_name, rect.center(), 14.0, c_dim());
         if !text.is_empty() {
-            ui.label(label(text, 11.5, DIM));
+            ui.label(label(text, 11.5, c_dim()));
         }
         if let Some((tail, color)) = suffix {
             ui.label(strong(tail, 11.5, color));
@@ -83,7 +81,7 @@ fn note_row(ui: &mut Ui, icon_name: &str, accent: Color32, text: &str) {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
         widgets::paint_icon(ui.painter(), icon_name, rect.center(), 13.0, accent);
         ui.vertical(|ui| {
-            ui.label(label(text, 11.0, DIM));
+            ui.label(label(text, 11.0, c_dim()));
         });
     });
 }
@@ -95,7 +93,7 @@ fn rule_row(ui: &mut Ui, icon_name: &str, accent: Color32, text: &str) {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::hover());
         widgets::paint_icon(ui.painter(), icon_name, rect.center(), 14.0, accent);
         ui.vertical(|ui| {
-            ui.label(label(text, 12.0, MUTED));
+            ui.label(label(text, 12.0, c_muted()));
         });
     });
     ui.add_space(3.0);
@@ -106,8 +104,8 @@ fn empty_state(ui: &mut Ui, icon_name: &str, accent: Color32, title: &str, sub: 
         ui.add_space(10.0);
         let _ = widgets::tile(ui, icon_name, accent, 40.0);
         ui.add_space(6.0);
-        ui.label(strong(title, 14.0, TEXT));
-        ui.label(label(sub, 12.0, MUTED));
+        ui.label(strong(title, 14.0, c_text()));
+        ui.label(label(sub, 12.0, c_muted()));
         ui.add_space(10.0);
     });
 }
@@ -118,7 +116,7 @@ fn paint_radar(ui: &mut Ui, active: bool, guard_on: bool) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(184.0), Sense::hover());
     let p = ui.painter_at(rect);
     let c = rect.center();
-    let accent = if guard_on { LIME } else { MUTED };
+    let accent = if guard_on { c_accent() } else { c_muted() };
     let outer_r = 86.0;
 
     let rings: [(f32, u8); 3] = [
@@ -130,7 +128,7 @@ fn paint_radar(ui: &mut Ui, active: bool, guard_on: bool) {
         let col = if guard_on {
             alpha(accent, a)
         } else {
-            alpha(BORDER_HI, a.saturating_add(16))
+            alpha(c_border_hi(), a.saturating_add(16))
         };
         p.circle_stroke(c, radius, Stroke::new(1.0, col));
     }
@@ -147,19 +145,19 @@ fn paint_radar(ui: &mut Ui, active: bool, guard_on: bool) {
         }
         p.add(egui::Shape::convex_polygon(
             pts,
-            alpha(LIME, 16),
+            alpha(c_accent(), 16),
             Stroke::NONE,
         ));
         let tip = c + Vec2::new(ang.cos(), ang.sin()) * (outer_r - 1.0);
-        p.line_segment([c, tip], Stroke::new(1.25, alpha(LIME, 118)));
+        p.line_segment([c, tip], Stroke::new(1.25, alpha(c_accent(), 118)));
         // Single outward pulse ring.
         let wave = widgets::pulse(ui, 0.45);
         let pr = 48.0 + 34.0 * (1.0 - wave);
-        p.circle_stroke(c, pr, Stroke::new(1.0, alpha(LIME, (wave * 64.0) as u8)));
+        p.circle_stroke(c, pr, Stroke::new(1.0, alpha(c_accent(), (wave * 64.0) as u8)));
         // One faint blip.
         let ba = ang - 0.55;
         let bp = c + Vec2::new(ba.cos(), ba.sin()) * 56.0;
-        p.circle_filled(bp, 2.4, alpha(LIME, 175));
+        p.circle_filled(bp, 2.4, alpha(c_accent(), 175));
         if !reduced_motion() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(40));
@@ -169,17 +167,17 @@ fn paint_radar(ui: &mut Ui, active: bool, guard_on: bool) {
     // Core disc with vector icon: a crisp dark rim gives it lift without glow.
     let core_r = 34.0;
     p.circle_filled(c, core_r + 4.0, alpha(Color32::BLACK, 70));
-    p.circle_filled(c, core_r, if active { LIME } else { PANEL2 });
+    p.circle_filled(c, core_r, if active { c_accent() } else { c_panel2() });
     let core_stroke = if active {
-        alpha(LIME2, 200)
+        alpha(c_accent2(), 200)
     } else if guard_on {
-        alpha(LIME, 80)
+        alpha(c_accent(), 80)
     } else {
-        BORDER_HI
+        c_border_hi()
     };
     p.circle_stroke(c, core_r, Stroke::new(1.0, core_stroke));
     if active {
-        p.circle_stroke(c, core_r + 5.0, Stroke::new(1.0, alpha(LIME, 36)));
+        p.circle_stroke(c, core_r + 5.0, Stroke::new(1.0, alpha(c_accent(), 36)));
     }
     let icon = if active {
         "lock"
@@ -189,11 +187,11 @@ fn paint_radar(ui: &mut Ui, active: bool, guard_on: bool) {
         "shield"
     };
     let icon_col = if active {
-        INK
+        c_ink()
     } else if guard_on {
-        LIME
+        c_accent()
     } else {
-        MUTED
+        c_muted()
     };
     widgets::paint_icon(&p, icon, c, 30.0, icon_col);
 }
@@ -342,26 +340,26 @@ impl App {
             // ----- Page header + master guard switch
             widgets::page_header_full(
                 ui,
-                Some("Blocking"),
+                Some("Phone"),
                 "Make the internet say no for you.",
-                "One guard, enforced below the browser at the system proxy. A local PAC and HTTP proxy close listed sites during focus and plan blocks, meter daily allowances and stop watched apps.",
+                "One guard for this PC: listed sites close during focus and plan blocks, daily allowances are metered, and watched apps step away.",
             );
 
-            widgets::panel(ui, R_MD, Margin::symmetric(16, 11), CARD, |ui| {
+            widgets::panel(ui, R_MD, Margin::symmetric(16, 11), c_card(), |ui| {
                 ui.horizontal(|ui| {
                     widgets::tile(
                         ui,
                         if guard_on { "shield-check" } else { "shield" },
-                        if guard_on { LIME } else { MUTED },
+                        if guard_on { c_accent() } else { c_muted() },
                         30.0,
                     );
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(strong("Guard", 13.5, TEXT));
+                            ui.label(strong("Guard", 13.5, c_text()));
                             widgets::badge(
                                 ui,
                                 if guard_on { "On" } else { "Off" },
-                                if guard_on { LIME } else { MUTED },
+                                if guard_on { c_accent() } else { c_muted() },
                             );
                         });
                         ui.label(label(
@@ -371,11 +369,11 @@ impl App {
                                 "Blocking is disabled across the system."
                             },
                             11.5,
-                            MUTED,
+                            c_muted(),
                         ));
                     });
                     widgets::right(ui, |ui| {
-                        if widgets::switch(ui, guard_on, LIME).clicked() {
+                        if widgets::switch(ui, guard_on, c_accent()).clicked() {
                             toggle_guard = true;
                         }
                     });
@@ -394,19 +392,18 @@ impl App {
             };
             widgets::glow_card(
                 ui,
-                if active { LIME } else { MUTED },
+                if active { c_accent() } else { c_muted() },
                 guard_glow,
                 |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 22.0;
+                    ui.vertical_centered(|ui| {
                         paint_radar(ui, active, guard_on);
-
-                        ui.vertical(|ui| {
-                            ui.set_width(ui.available_width().max(200.0));
-
+                    });
+                    ui.add_space(4.0);
+                    {
+                        {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 7.0;
-                                widgets::live_dot(ui, if active { LIME } else { DIM }, active);
+                                widgets::live_dot(ui, if active { c_accent() } else { c_dim() }, active);
                                 ui.label(kicker("System-wide guard"));
                                 widgets::badge(
                                     ui,
@@ -418,11 +415,11 @@ impl App {
                                         "Standby"
                                     },
                                     if !guard_on {
-                                        DIM
+                                        c_dim()
                                     } else if active {
-                                        LIME
+                                        c_accent()
                                     } else {
-                                        MUTED
+                                        c_muted()
                                     },
                                 );
                             });
@@ -430,18 +427,18 @@ impl App {
                             ui.label(strong(
                                 &title,
                                 26.0,
-                                if guard_on { TEXT } else { MUTED },
+                                if guard_on { c_text() } else { c_muted() },
                             ));
                             ui.add_space(2.0);
-                            ui.label(label(&copy, 13.0, MUTED));
+                            ui.label(label(&copy, 13.0, c_muted()));
 
                             if let Some(end_ms) = lifts {
                                 ui.add_space(6.0);
                                 let secs = ((end_ms - now) / 1000).max(0);
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 7.0;
-                                    widgets::badge(ui, "Lifts in", LIME);
-                                    ui.label(num(&fmt_clock_secs(secs), 13.0, LIME));
+                                    widgets::badge(ui, "Lifts in", c_accent());
+                                    ui.label(num(&fmt_clock_secs(secs), 13.0, c_accent()));
                                 });
                             } else if active
                                 && session_focus
@@ -450,7 +447,7 @@ impl App {
                                     .unwrap_or(false)
                             {
                                 ui.add_space(6.0);
-                                ui.label(label("Lifts when you end the session", 12.0, MUTED));
+                                ui.label(label("Lifts when you end the session", 12.0, c_muted()));
                             }
 
                             ui.add_space(10.0);
@@ -486,7 +483,7 @@ impl App {
                                             "PAC auto-config",
                                             Some((
                                                 if g.proxy_set { "active" } else { "idle" },
-                                                if g.proxy_set { LIME } else { MUTED },
+                                                if g.proxy_set { c_accent() } else { c_muted() },
                                             )),
                                         );
                                     } else {
@@ -494,13 +491,13 @@ impl App {
                                             ui,
                                             "globe",
                                             &proxy_text,
-                                            Some(("guard off", MUTED)),
+                                            Some(("guard off", c_muted())),
                                         );
                                         meta_item_full(
                                             ui,
                                             "bolt",
                                             "PAC auto-config",
-                                            Some(("idle", DIM)),
+                                            Some(("idle", c_dim())),
                                         );
                                     }
                                 } else {
@@ -508,8 +505,8 @@ impl App {
                                 }
                                 meta_item(ui, "clock", "Resets at local midnight");
                             });
-                        });
-                    });
+                        }
+                    }
                 },
             );
 
@@ -519,7 +516,7 @@ impl App {
             let avail = ui.available_width();
             let gap = 16.0;
             let stats: [(&str, String, &str, Color32, &str); 4] = [
-                ("Sites listed", format!("{listed}"), "on the close list", LIME, "globe"),
+                ("Sites listed", format!("{listed}"), "on the close list", c_accent(), "globe"),
                 ("Apps watched", format!("{apps_n}"), "process watchdog", VIOLET, "app"),
                 ("Limits set", format!("{spent}"), "daily allowances", BLUE, "clock"),
                 (
@@ -530,47 +527,39 @@ impl App {
                     } else {
                         "nothing blocked"
                     },
-                    if blocked_now > 0 { AMBER } else { MUTED },
+                    if blocked_now > 0 { AMBER } else { c_muted() },
                     "shield-check",
                 ),
             ];
-            if avail >= 720.0 {
-                let w = ((avail - gap * 3.0) / 4.0).max(150.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    for s in &stats {
-                        column(ui, w, |ui| {
-                            widgets::stat_card_icon(ui, s.0, &s.1, s.2, s.3, s.4);
-                        });
+            widgets::card(ui, |ui| {
+                ui.label(kicker("At a glance"));
+                ui.add_space(4.0);
+                for (i, s) in stats.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(6.0);
+                        widgets::hline(ui);
+                        ui.add_space(6.0);
                     }
-                });
-            } else {
-                let w = ((avail - gap) / 2.0).max(150.0);
-                for (row_i, chunk) in stats.chunks(2).enumerate() {
-                    if row_i > 0 {
-                        ui.add_space(10.0);
-                    }
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        for s in chunk {
-                            column(ui, w, |ui| {
-                                widgets::stat_card_icon(ui, s.0, &s.1, s.2, s.3, s.4);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        widgets::tile(ui, s.4, s.3, 34.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(label(s.0, 11.5, c_muted()));
+                                ui.label(num(&s.1, 20.0, c_text()));
                             });
-                        }
+                            ui.label(label(s.2, 11.5, c_dim()));
+                        });
                     });
                 }
-            }
+            });
 
-            ui.add_space(16.0);
+            ui.add_space(14.0);
 
-            let left_w = ((avail - gap) * 0.62).max(420.0);
-            let right_w = (avail - gap - left_w).max(260.0);
-
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-
-                // ----- Sites list
-                column(ui, left_w, |ui| {
+            // ----- Sites list
+            {
                     let not_added: Vec<&str> = SITE_PRESETS
                         .iter()
                         .copied()
@@ -583,14 +572,14 @@ impl App {
                                 ui.label(kicker("The list"));
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
-                                    ui.label(strong("Sites that close", 17.0, TEXT));
+                                    ui.label(strong("Sites that close", 17.0, c_text()));
                                     widgets::badge(
                                         ui,
                                         &format!("{}", sites.len()),
                                         if active && !sites.is_empty() {
-                                            LIME
+                                            c_accent()
                                         } else {
-                                            MUTED
+                                            c_muted()
                                         },
                                     );
                                 });
@@ -599,7 +588,7 @@ impl App {
                                 let _ = widgets::tile(
                                     ui,
                                     "globe",
-                                    if active && !sites.is_empty() { LIME } else { MUTED },
+                                    if active && !sites.is_empty() { c_accent() } else { c_muted() },
                                     28.0,
                                 );
                             });
@@ -615,7 +604,7 @@ impl App {
                                 "globe",
                                 rect.center(),
                                 17.0,
-                                MUTED,
+                                c_muted(),
                             );
                             let input_w = (ui.available_width() - 100.0).max(140.0);
                             let resp = widgets::text_input_sized(
@@ -635,7 +624,7 @@ impl App {
                             ui.add_space(2.0);
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                ui.label(kicker_col("Quick add", DIM));
+                                ui.label(kicker_col("Quick add", c_dim()));
                                 for h in not_added {
                                     let short = h.strip_prefix("www.").unwrap_or(h);
                                     if widgets::small_chip(ui, &format!("+ {short}"), false)
@@ -652,7 +641,7 @@ impl App {
                             empty_state(
                                 ui,
                                 "globe",
-                                LIME,
+                                c_accent(),
                                 "No sites on the list yet",
                                 "Add the places you drift to. They close whenever focus, a plan block or a manual lock is on.",
                             );
@@ -664,7 +653,7 @@ impl App {
                                 let accent = if site.on {
                                     site_accent(idx)
                                 } else {
-                                    DIM
+                                    c_dim()
                                 };
                                 let used_m = gs
                                     .as_ref()
@@ -704,7 +693,7 @@ impl App {
                                 };
 
                                 let mark_accent = if !site.on {
-                                    DIM
+                                    c_dim()
                                 } else if let Some((_, color)) = blocked_reason {
                                     color
                                 } else {
@@ -722,26 +711,27 @@ impl App {
 
                                         let actions_w = 256.0;
                                         let copy_w = (ui.available_width() - actions_w).max(110.0);
-                                        column(ui, copy_w, |ui| {
+                                        ui.vertical(|ui| {
+                                            ui.set_width(copy_w);
                                             ui.horizontal_wrapped(|ui| {
                                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
                                                 ui.label(strong(
                                                     host,
                                                     13.0,
-                                                    if site.on { TEXT } else { MUTED },
+                                                    if site.on { c_text() } else { c_muted() },
                                                 ));
                                                 if !site.on {
-                                                    widgets::badge(ui, "Paused", DIM);
+                                                    widgets::badge(ui, "Paused", c_dim());
                                                 } else if let Some((reason, color)) = blocked_reason {
                                                     widgets::badge(ui, reason, color);
                                                 } else if limit > 0 {
                                                     widgets::badge(
                                                         ui,
                                                         &format!("{used_m} / {limit}m today"),
-                                                        if pct > 0.85 { AMBER } else { LIME },
+                                                        if pct > 0.85 { AMBER } else { c_accent() },
                                                     );
                                                 } else {
-                                                    widgets::badge(ui, "Allowed", LIME);
+                                                    widgets::badge(ui, "Allowed", c_accent());
                                                 }
                                             });
                                             let detail = if limit > 0 {
@@ -751,19 +741,19 @@ impl App {
                                             } else {
                                                 "No daily limit".to_string()
                                             };
-                                            ui.label(label(&detail, 11.5, DIM));
+                                            ui.label(label(&detail, 11.5, c_dim()));
                                             if limit > 0 {
                                                 ui.add_space(1.0);
                                                 ui.scope(|ui| {
                                                     ui.set_max_width(copy_w.min(300.0));
                                                     let bar_col = if !site.on {
-                                                        DIM
+                                                        c_dim()
                                                     } else if let Some((_, color)) = blocked_reason {
                                                         color
                                                     } else if pct > 0.85 {
                                                         AMBER
                                                     } else {
-                                                        LIME
+                                                        c_accent()
                                                     };
                                                     widgets::thin_bar(ui, pct, bar_col, 4.0);
                                                 });
@@ -825,32 +815,33 @@ impl App {
                         note_row(
                             ui,
                             "spark",
-                            DIM,
+                            c_dim(),
                             "Subdomains are covered automatically — listing youtube.com also closes music.youtube.com. A limit of 0 means block outright while active.",
                         );
                     });
-                });
 
-                // ----- Right column: blackout, apps watchdog, companion note, rules
-                column(ui, right_w, |ui| {
+            ui.add_space(12.0);
+
+            // ----- Blackout, apps watchdog, companion note, rules
                     // Total blackout setting
-                    widgets::panel(ui, R_LG, Margin::symmetric(16, 13), CARD, |ui| {
+                    widgets::panel(ui, R_LG, Margin::symmetric(16, 13), c_card(), |ui| {
                         ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = 11.0;
                             let _ = widgets::tile(
                                 ui,
                                 "lock",
-                                if blackout { AMBER } else { MUTED },
+                                if blackout { AMBER } else { c_muted() },
                                 32.0,
                             );
                             let copy_w = (ui.available_width() - 66.0).max(120.0);
-                            column(ui, copy_w, |ui| {
-                                ui.label(strong("Total blackout", 13.5, TEXT));
+                            ui.vertical(|ui| {
+                                ui.set_width(copy_w);
+                                ui.label(strong("Total blackout", 13.5, c_text()));
                                 ui.add_space(1.0);
                                 ui.label(label(
                                     "While a focus session, plan block or manual lock runs, close every non-local site — not just the list.",
                                     11.0,
-                                    MUTED,
+                                    c_muted(),
                                 ));
                             });
                             widgets::right(ui, |ui| {
@@ -875,7 +866,7 @@ impl App {
                                 ui.label(kicker("Watchdog"));
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
-                                    ui.label(strong("Apps that step away", 17.0, TEXT));
+                                    ui.label(strong("Apps that step away", 17.0, c_text()));
                                 });
                             });
                             widgets::right(ui, |ui| {
@@ -885,7 +876,7 @@ impl App {
                                 widgets::badge(
                                     ui,
                                     if block_apps { "Watching" } else { "Paused" },
-                                    if block_apps { VIOLET } else { MUTED },
+                                    if block_apps { VIOLET } else { c_muted() },
                                 );
                             });
                         });
@@ -897,7 +888,7 @@ impl App {
                                 "App blocking is off — processes are left alone."
                             },
                             12.0,
-                            MUTED,
+                            c_muted(),
                         ));
                         if let Some(g) = &gs {
                             if g.apps_blocked > 0 || g.killed > 0 {
@@ -923,7 +914,7 @@ impl App {
                                 "app",
                                 rect.center(),
                                 16.0,
-                                MUTED,
+                                c_muted(),
                             );
                             let input_w = (ui.available_width() - 76.0).max(110.0);
                             let resp = widgets::text_input_sized(
@@ -943,7 +934,7 @@ impl App {
                             ui.add_space(2.0);
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                                ui.label(kicker_col("Suggestions", DIM));
+                                ui.label(kicker_col("Suggestions", c_dim()));
                                 for name in not_added {
                                     if widgets::small_chip(ui, &format!("+ {name}"), false)
                                         .clicked()
@@ -974,18 +965,19 @@ impl App {
                                         widgets::letter_mark(ui, name, VIOLET, 30.0);
                                         let copy_w =
                                             (ui.available_width() - 44.0).max(80.0);
-                                        column(ui, copy_w, |ui| {
+                                        ui.vertical(|ui| {
+                                            ui.set_width(copy_w);
                                             ui.horizontal(|ui| {
                                                 ui.spacing_mut().item_spacing.x = 4.0;
-                                                ui.label(strong(name, 13.0, TEXT));
+                                                ui.label(strong(name, 13.0, c_text()));
                                                 if !name.to_lowercase().ends_with(".exe") {
-                                                    ui.label(label(".exe", 11.5, MUTED));
+                                                    ui.label(label(".exe", 11.5, c_muted()));
                                                 }
                                             });
                                             ui.label(label(
                                                 "Matched by process name",
                                                 11.0,
-                                                DIM,
+                                                c_dim(),
                                             ));
                                         });
                                         widgets::right(ui, |ui| {
@@ -1017,13 +1009,14 @@ impl App {
                             ui.spacing_mut().item_spacing.x = 12.0;
                             let _ = widgets::tile(ui, "bolt", VIOLET, 36.0);
                             let copy_w = ui.available_width().max(120.0);
-                            column(ui, copy_w, |ui| {
-                                ui.label(strong("Shorts & Quiet feeds", 14.0, TEXT));
+                            ui.vertical(|ui| {
+                                ui.set_width(copy_w);
+                                ui.label(strong("Shorts & Quiet feeds", 14.0, c_text()));
                                 ui.add_space(2.0);
                                 ui.label(label(
                                     "Blocking individual Shorts or hidden feeds happens inside the page, so it lives in the Lockin browser extension for Chrome and Edge. Host blocking above works without it.",
                                     11.5,
-                                    MUTED,
+                                    c_muted(),
                                 ));
                                 ui.add_space(6.0);
                                 if widgets::ghost(ui, "Get the extension").clicked() {
@@ -1043,12 +1036,12 @@ impl App {
                                 let _ = widgets::tile(ui, "spark", TEAL, 24.0);
                             });
                         });
-                        ui.label(strong("How the guard decides", 15.0, TEXT));
+                        ui.label(strong("How the guard decides", 15.0, c_text()));
                         ui.add_space(4.0);
                         rule_row(
                             ui,
                             "focus",
-                            LIME,
+                            c_accent(),
                             "Focus session running → listed sites close.",
                         );
                         rule_row(
@@ -1070,8 +1063,7 @@ impl App {
                             "Total blackout → every non-local site closes while active.",
                         );
                     });
-                });
-            });
+            }
 
             // ----- Apply interactions
             if toggle_guard {

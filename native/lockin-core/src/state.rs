@@ -52,6 +52,7 @@ pub struct State {
     pub apps: Vec<String>,
     pub session: Option<LiveSession>,
     pub fired: BTreeMap<String, serde_json::Value>,
+    pub debriefs: BTreeMap<String, Debrief>,
     pub ui: UiState,
     pub flags: Flags,
 }
@@ -72,6 +73,7 @@ impl Default for State {
             apps: Vec::new(),
             session: None,
             fired: BTreeMap::new(),
+            debriefs: BTreeMap::new(),
             ui: UiState::default(),
             flags: Flags::default(),
         }
@@ -125,6 +127,32 @@ impl State {
         }
         self.settings.week_start = if self.settings.week_start == 0 { 0 } else { 1 };
         self.settings.remind_before = self.settings.remind_before.clamp(0, 30);
+        if !matches!(
+            self.settings.look.as_str(),
+            "study" | "warm" | "nocturne" | "momentum"
+        ) {
+            self.settings.look = "study".into();
+        }
+        if !matches!(
+            self.settings.accent.as_str(),
+            "lime" | "brass" | "violet" | "amber" | "cyan" | "rose"
+        ) {
+            self.settings.accent = "lime".into();
+        }
+        if !matches!(self.settings.soundscape.as_str(), "off" | "brown" | "rain") {
+            self.settings.soundscape = "off".into();
+        }
+        if !matches!(self.settings.focus_hold.as_str(), "gentle" | "room") {
+            self.settings.focus_hold = "gentle".into();
+        }
+        let m = &mut self.settings.minimums;
+        m.sleep = (m.sleep.clamp(360, 600) / 30) * 30;
+        m.study = (m.study.clamp(60, 600) / 30) * 30;
+        for d in self.debriefs.values_mut() {
+            if d.note.chars().count() > 600 {
+                d.note = d.note.chars().take(600).collect();
+            }
+        }
 
         let schedules = std::mem::take(&mut self.schedules);
         self.schedules = schedules
@@ -346,6 +374,7 @@ impl State {
                 label: if i % 2 == 0 { "Deep work".into() } else { "Revision".into() },
                 task_ids: Vec::new(),
                 ended_early: false,
+                recall: String::new(),
             });
         }
         st.sessions.sort_by_key(|r| r.started_at);
@@ -862,6 +891,7 @@ impl State {
             label: session.label.clone(),
             task_ids: session.task_ids.clone(),
             ended_early: false,
+            recall: String::new(),
         };
         self.push_record(rec.clone());
         if session.mode == "pomo" && session.round < session.rounds.max(1) {
@@ -912,6 +942,7 @@ impl State {
             label: s.label.clone(),
             task_ids: s.task_ids.clone(),
             ended_early: true,
+            recall: String::new(),
         };
         self.push_record(rec.clone());
         Some(EndOutcome {

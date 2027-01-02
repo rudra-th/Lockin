@@ -12,7 +12,7 @@ use eframe::egui::{
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::theme;
+use crate::theme::{self, *};
 
 pub const WINDOW_W: f32 = 520.0;
 pub const WINDOW_H: f32 = 320.0;
@@ -20,7 +20,6 @@ const MIN_SHOW: Duration = Duration::from_millis(180);
 const AUTO_FINISH: Duration = Duration::from_millis(1250);
 
 const BG_TOP: Color32 = Color32::from_rgb(13, 16, 22); // #0d1016
-const LIME2: Color32 = Color32::from_rgb(217, 255, 110); // #d9ff6e
 const WORD: Color32 = Color32::from_rgb(246, 248, 250); // #f6f8fa
 const VERSION: Color32 = Color32::from_rgb(77, 85, 96); // #4d5560
 
@@ -88,7 +87,7 @@ impl Splash {
 
         let ctx = ui.ctx().clone();
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG))
+            .frame(egui::Frame::new().fill(theme::c_bg()))
             .show(ui, |ui| {
                 self.paint(ui, fade, bar);
             });
@@ -106,8 +105,8 @@ impl Splash {
         let base = mesh.vertices.len() as u32;
         mesh.colored_vertex(rect.left_top(), faded(BG_TOP, fade));
         mesh.colored_vertex(rect.right_top(), faded(BG_TOP, fade));
-        mesh.colored_vertex(egui::pos2(rect.right(), split), faded(theme::BG, fade));
-        mesh.colored_vertex(egui::pos2(rect.left(), split), faded(theme::BG, fade));
+        mesh.colored_vertex(egui::pos2(rect.right(), split), faded(theme::c_bg(), fade));
+        mesh.colored_vertex(egui::pos2(rect.left(), split), faded(theme::c_bg(), fade));
         mesh.add_triangle(base, base + 1, base + 2);
         mesh.add_triangle(base, base + 2, base + 3);
         painter.add(Shape::mesh(mesh));
@@ -153,7 +152,7 @@ impl Splash {
             0.0,
             egui::TextFormat {
                 font_id: tag_font,
-                color: faded(theme::MUTED, fade),
+                color: faded(theme::c_muted(), fade),
                 extra_letter_spacing: 13.5 * 0.02,
                 line_height: Some(17.0),
                 ..Default::default()
@@ -164,7 +163,7 @@ impl Splash {
             0.0,
             egui::TextFormat {
                 font_id: tag_bold,
-                color: faded(theme::LIME, fade),
+                color: faded(theme::c_accent(), fade),
                 extra_letter_spacing: 13.5 * 0.02,
                 line_height: Some(17.0),
                 ..Default::default()
@@ -174,7 +173,7 @@ impl Splash {
         painter.galley(
             pos2(center.x - tag.size().x * 0.5, word_top + 42.0 + 12.0),
             tag,
-            faded(theme::MUTED, fade),
+            faded(theme::c_muted(), fade),
         );
 
         // Loading bar: 148x3, bottom 26, centered.
@@ -193,7 +192,7 @@ impl Splash {
             let mut bar_mesh = Mesh::default();
             let b = bar_mesh.vertices.len() as u32;
             let left = faded(theme::VIOLET, fade);
-            let right = faded(LIME2, fade);
+            let right = faded(c_accent2(), fade);
             bar_mesh.colored_vertex(fill.left_top(), left);
             bar_mesh.colored_vertex(fill.right_top(), right);
             bar_mesh.colored_vertex(fill.right_bottom(), right);
@@ -290,9 +289,9 @@ fn paint_mark(painter: &Painter, center: Pos2, fade: f32) {
     let arc_color = |dir: Vec2| -> Color32 {
         let t = (0.5 + (dir.x + dir.y) * 0.25).clamp(0.0, 1.0);
         let c = if t < 0.65 {
-            mix(LIME2, theme::LIME, t / 0.65)
+            mix(c_accent2(), theme::c_accent(), t / 0.65)
         } else {
-            mix(theme::LIME, theme::VIOLET, (t - 0.65) / 0.35)
+            mix(theme::c_accent(), theme::VIOLET, (t - 0.65) / 0.35)
         };
         faded(c, fade)
     };
@@ -320,12 +319,12 @@ fn paint_mark(painter: &Painter, center: Pos2, fade: f32) {
     }
 
     // Center dot with its ink hole, then the bead at 12 o'clock.
-    painter.circle_filled(center, 10.5 * s, faded(theme::LIME, fade));
-    painter.circle_filled(center, 4.0 * s, faded(theme::BG, fade));
+    painter.circle_filled(center, 10.5 * s, faded(theme::c_accent(), fade));
+    painter.circle_filled(center, 4.0 * s, faded(theme::c_bg(), fade));
     painter.circle_filled(
         pos2(center.x, center.y - 46.0 * s),
         5.5 * s,
-        faded(LIME2, fade),
+        faded(c_accent2(), fade),
     );
 }
 

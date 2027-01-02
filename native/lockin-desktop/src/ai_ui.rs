@@ -120,8 +120,8 @@ pub fn week_dates_for(plan_week: i64, week_start: u8) -> Vec<chrono::NaiveDate> 
 
 fn modal_frame() -> Frame {
     Frame::new()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0, BORDER_HI))
+        .fill(c_card())
+        .stroke(Stroke::new(1.0, c_border_hi()))
         .corner_radius(CornerRadius::same(18))
         .inner_margin(Margin::same(22))
         .shadow(egui::Shadow {
@@ -152,14 +152,14 @@ fn naive_ms(dt: chrono::NaiveDateTime) -> i64 {
 }
 
 fn field_label(ui: &mut Ui, text: &str) {
-    ui.label(label(text, 11.5, MUTED));
+    ui.label(label(text, 11.5, c_muted()));
     ui.add_space(3.0);
 }
 
 fn password_input(ui: &mut Ui, value: &mut String, hint: &str) -> egui::Response {
     Frame::new()
-        .fill(CARD_HI)
-        .stroke(Stroke::new(1.0, BORDER))
+        .fill(c_card_hi())
+        .stroke(Stroke::new(1.0, c_border()))
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::symmetric(12, 9))
         .show(ui, |ui| {
@@ -167,10 +167,10 @@ fn password_input(ui: &mut Ui, value: &mut String, hint: &str) -> egui::Response
             ui.add(
                 TextEdit::singleline(value)
                     .password(true)
-                    .hint_text(RichText::new(hint).color(DIM))
+                    .hint_text(RichText::new(hint).color(c_dim()))
                     .frame(Frame::NONE)
                     .desired_width(f32::INFINITY)
-                    .text_color(TEXT),
+                    .text_color(c_text()),
             )
         })
         .inner
@@ -240,7 +240,7 @@ fn config_ui(
     ui.add_space(8.0);
     let p = ai_provider(&cfg.provider);
     ui.horizontal(|ui| {
-        ui.label(label("API key", 11.5, MUTED));
+        ui.label(label("API key", 11.5, c_muted()));
         if !p.key_url.is_empty() {
             if widgets::small_chip(ui, "Get a key →", false).clicked() {
                 *open_link = p.key_url.to_string();
@@ -258,11 +258,11 @@ fn config_ui(
     };
     if !hint.is_empty() {
         ui.add_space(4.0);
-        ui.label(label(hint, 11.5, DIM));
+        ui.label(label(hint, 11.5, c_dim()));
     }
     if !models.is_empty() {
         ui.add_space(6.0);
-        ui.label(label("Models", 11.0, DIM));
+        ui.label(label("Models", 11.0, c_dim()));
         egui::ComboBox::from_id_salt("ai-models")
             .selected_text(if cfg.model.is_empty() { "Pick a model" } else { cfg.model.as_str() })
             .width(ui.available_width())
@@ -381,12 +381,12 @@ fn setup_dialog(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.set_width(560.0);
             ui.label(kicker("Bring your own key"));
-            ui.label(strong("AI provider", 20.0, TEXT));
+            ui.label(strong("AI provider", 20.0, c_text()));
             ui.add_space(4.0);
             ui.label(label(
                 "Connect a provider you already use (or a free key) and Lockin can draft a day plan in Plan > Plan with AI. Your key stays on this device and is sent only to the provider you choose.",
                 12.0,
-                MUTED,
+                c_muted(),
             ));
             ui.add_space(12.0);
             config_ui(
@@ -399,7 +399,7 @@ fn setup_dialog(app: &mut App, ctx: &egui::Context) {
             );
             if !app.ai_state.setup_msg.is_empty() {
                 ui.add_space(8.0);
-                let color = if app.ai_state.setup_bad { RED } else { LIME };
+                let color = if app.ai_state.setup_bad { RED } else { c_accent() };
                 ui.label(label(&app.ai_state.setup_msg, 12.0, color));
             }
             ui.add_space(14.0);
@@ -624,10 +624,10 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.set_width(620.0);
             ui.label(kicker("Bring your own key"));
-            ui.label(strong("Plan with AI", 20.0, TEXT));
+            ui.label(strong("Plan with AI", 20.0, c_text()));
             ui.add_space(8.0);
 
-            ui.label(label("Day to plan", 11.5, MUTED));
+            ui.label(label("Day to plan", 11.5, c_muted()));
             ui.add_space(3.0);
             let day_text = day_label(dates[app.ai_state.day_idx]);
             egui::ComboBox::from_id_salt("ai-plan-day")
@@ -646,22 +646,22 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
                     }
                 });
             ui.add_space(8.0);
-            ui.label(label("What should this day look like?", 11.5, MUTED));
+            ui.label(label("What should this day look like?", 11.5, c_muted()));
             ui.add_space(3.0);
             Frame::new()
-                .fill(CARD_HI)
-                .stroke(Stroke::new(1.0, BORDER))
+                .fill(c_card_hi())
+                .stroke(Stroke::new(1.0, c_border()))
                 .corner_radius(CornerRadius::same(10))
                 .inner_margin(Margin::symmetric(12, 9))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let resp = ui.add(
                         TextEdit::multiline(&mut app.ai_state.description)
-                            .hint_text(RichText::new("e.g. Plan my day around coaching 5–7pm. Four hours of physics, a real lunch break, and asleep by 11.").color(DIM))
+                            .hint_text(RichText::new("e.g. Plan my day around coaching 5–7pm. Four hours of physics, a real lunch break, and asleep by 11.").color(c_dim()))
                             .frame(Frame::NONE)
                             .desired_width(f32::INFINITY)
                             .desired_rows(4)
-                            .text_color(TEXT),
+                            .text_color(c_text()),
                     );
                     if resp.changed() && app.ai_state.description.chars().count() > 700 {
                         let trimmed: String = app.ai_state.description.chars().take(700).collect();
@@ -670,7 +670,7 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
                 });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.label(label("Add to", 11.5, MUTED));
+                ui.label(label("Add to", 11.5, c_muted()));
                 for (i, wd) in DAY_ORDER.iter().enumerate() {
                     let idx = *wd as usize;
                     let on = app.ai_state.weekdays[idx];
@@ -711,8 +711,8 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
             if !app.ai_state.fitted.is_empty() {
                 ui.add_space(10.0);
                 Frame::new()
-                    .fill(alpha(TEXT, 6))
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .fill(alpha(c_text(), 6))
+                    .stroke(Stroke::new(1.0, c_border()))
                     .corner_radius(CornerRadius::same(12))
                     .inner_margin(Margin::same(12))
                     .show(ui, |ui| {
@@ -730,20 +730,20 @@ fn plan_dialog(app: &mut App, ctx: &egui::Context) {
                                 if changed { " Fitted around your existing blocks." } else { "" }
                             ),
                             12.0,
-                            LIME,
+                            c_accent(),
                         ));
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            ui.label(label("Proposed plan", 11.0, DIM));
+                            ui.label(label("Proposed plan", 11.0, c_dim()));
                             widgets::right(ui, |ui| {
-                                ui.label(label(&format!("{} blocks", app.ai_state.fitted.len()), 11.0, DIM));
+                                ui.label(label(&format!("{} blocks", app.ai_state.fitted.len()), 11.0, c_dim()));
                             });
                         });
                         for b in &app.ai_state.fitted {
                             ui.horizontal(|ui| {
-                                ui.label(strong(&format!("{}–{}", to_hm(b.start), to_hm(b.end)), 12.0, TEXT));
+                                ui.label(strong(&format!("{}–{}", to_hm(b.start), to_hm(b.end)), 12.0, c_text()));
                                 ui.add_space(6.0);
-                                ui.label(label(&b.name, 12.0, TEXT));
+                                ui.label(label(&b.name, 12.0, c_text()));
                                 widgets::right(ui, |ui| {
                                     ui.label(label(&b.kind, 11.0, crate::theme::kind_color(&b.kind)));
                                 });

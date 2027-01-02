@@ -154,16 +154,24 @@ pub struct App {
     pub view: View,
     /// When the current view was entered; drives the rise/fade transition.
     pub view_started: Instant,
+    appearance_key: String,
     pub toast_text: String,
     pub toast_until: Option<Instant>,
     toast_started: Option<Instant>,
     // Today
     pub task_input: String,
+    pub debrief_day: String,
+    pub debrief_mood: String,
+    pub debrief_note: String,
+    pub debrief_replan: bool,
+    pub debrief_edit: bool,
     // Focus
     pub focus_tab: String,
     pub label_input: String,
     pub pick_tasks: Vec<String>,
     pub hold_start: Option<Instant>,
+    pub recall_for: Option<String>,
+    pub recall_text: String,
     // Plan
     pub brush_id: Option<String>,
     pub erase: bool,
@@ -175,7 +183,7 @@ pub struct App {
     pub drag: Option<PlanDrag>,
     pub block_drag: Option<BlockDrag>,
     pub plan_week: i64,
-    pub plan_scroll_ready: bool,
+    pub plan_undo: Option<Vec<Schedule>>,
     pub last_removed_activity: Option<Activity>,
     // Blocking
     pub site_input: String,
@@ -272,18 +280,36 @@ impl App {
             .map(|ms| Instant::now() + Duration::from_millis(ms));
         let splash = crate::shell::splash_enabled(demo)
             .then(|| crate::splash::Splash::new(&_cc.egui_ctx));
+        let appearance_key = format!(
+            "{}|{}|{}",
+            st.settings.look, st.settings.accent, st.settings.dim
+        );
+        theme::set_appearance(
+            &_cc.egui_ctx,
+            &st.settings.look,
+            &st.settings.accent,
+            st.settings.dim,
+        );
         let mut app = Self {
             st,
             demo,
             view,
             view_started: Instant::now() - Duration::from_secs(1),
+            appearance_key,
             toast_text: String::new(),
             toast_until: None,
             toast_started: None,
             task_input: String::new(),
+            debrief_day: String::new(),
+            debrief_mood: String::new(),
+            debrief_note: String::new(),
+            debrief_replan: true,
+            debrief_edit: false,
             focus_tab,
             label_input: String::new(),
             pick_tasks: Vec::new(),
+            recall_for: None,
+            recall_text: String::new(),
             hold_start: None,
             brush_id: None,
             erase: false,
@@ -295,7 +321,7 @@ impl App {
             drag: None,
             block_drag: None,
             plan_week: 0,
-            plan_scroll_ready: false,
+            plan_undo: None,
             last_removed_activity: None,
             site_input: String::new(),
             app_input: String::new(),
@@ -397,7 +423,6 @@ impl App {
         if self.view != view {
             self.view = view;
             self.view_started = Instant::now();
-            self.plan_scroll_ready = false;
         }
     }
 
@@ -495,8 +520,8 @@ impl App {
             .show(ctx, |ui| {
                 ui.multiply_opacity(0.25 + 0.75 * t);
                 Frame::new()
-                    .fill(PANEL2)
-                    .stroke(Stroke::new(1.0, BORDER_HI))
+                    .fill(c_panel2())
+                    .stroke(Stroke::new(1.0, c_border_hi()))
                     .corner_radius(CornerRadius::same(12))
                     .inner_margin(Margin::symmetric(15, 10))
                     .shadow(egui::Shadow {
@@ -508,8 +533,8 @@ impl App {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                            ui.painter().circle_filled(r.center(), 3.0, LIME);
-                            ui.label(theme::label(&self.toast_text, 13.0, TEXT));
+                            ui.painter().circle_filled(r.center(), 3.0, c_accent());
+                            ui.label(theme::label(&self.toast_text, 13.0, c_text()));
                         });
                     });
             });
@@ -518,9 +543,9 @@ impl App {
     fn guard_pill(&self) -> (&'static str, Color32) {
         let now = now_ms();
         if !self.st.settings.guard_on {
-            ("Guard off", DIM)
+            ("Guard off", c_dim())
         } else if crate::views::guard_active(&self.st, now) {
-            ("Guard active", LIME)
+            ("Guard active", c_accent())
         } else {
             ("Guard on", TEAL)
         }
@@ -595,8 +620,8 @@ impl App {
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 Frame::new()
-                    .fill(PANEL2)
-                    .stroke(Stroke::new(1.0, BORDER_HI))
+                    .fill(c_panel2())
+                    .stroke(Stroke::new(1.0, c_border_hi()))
                     .corner_radius(CornerRadius::same(R_LG))
                     .inner_margin(Margin::same(14))
                     .shadow(egui::Shadow {
@@ -614,14 +639,14 @@ impl App {
                                 "search",
                                 ir.center(),
                                 15.0,
-                                MUTED,
+                                c_muted(),
                             );
                             let resp = ui.add(
                                 egui::TextEdit::singleline(&mut self.palette_query)
-                                    .hint_text(RichText::new("Jump to a view…").color(DIM))
+                                    .hint_text(RichText::new("Jump to a view…").color(c_dim()))
                                     .frame(Frame::NONE)
                                     .desired_width(f32::INFINITY)
-                                    .text_color(TEXT)
+                                    .text_color(c_text())
                                     .font(widgets::font_id(14.0, false)),
                             );
                             if !resp.has_focus() {
@@ -653,7 +678,7 @@ impl App {
                                 p.rect_stroke(
                                     rect,
                                     r,
-                                    Stroke::new(1.0, BORDER_HI),
+                                    Stroke::new(1.0, c_border_hi()),
                                     egui::StrokeKind::Inside,
                                 );
                             }
@@ -662,14 +687,14 @@ impl App {
                                 name,
                                 Pos2::new(rect.left() + 22.0, rect.center().y),
                                 16.0,
-                                if hov { LIME } else { MUTED },
+                                if hov { c_accent() } else { c_muted() },
                             );
                             p.text(
                                 Pos2::new(rect.left() + 42.0, rect.center().y),
                                 Align2::LEFT_CENTER,
                                 *name,
                                 widgets::font_id(13.5, hov),
-                                if hov { TEXT } else { MUTED },
+                                if hov { c_text() } else { c_muted() },
                             );
                             let _ = i;
                             if resp.hovered() {
@@ -681,7 +706,7 @@ impl App {
                         }
                         if !any {
                             ui.add_space(6.0);
-                            ui.label(theme::label("No view matches that.", 12.0, MUTED));
+                            ui.label(theme::label("No view matches that.", 12.0, c_muted()));
                             ui.add_space(6.0);
                         }
                     });
@@ -730,9 +755,9 @@ impl App {
         let color = if close && hovered {
             Color32::WHITE
         } else if hovered {
-            TEXT
+            c_text()
         } else {
-            MUTED
+            c_muted()
         };
         let p = ui.painter();
         let c = r.center();
@@ -775,29 +800,10 @@ impl App {
             {
                 let p = ui.painter();
                 let c = brand_rect.center();
-                widgets::ring_glow(p, c, 7.6, 2.4, 0.72, LIME, 0.0);
-                p.circle_filled(c, 2.2, LIME);
+                widgets::ring_glow(p, c, 7.6, 2.4, 0.72, c_accent(), 0.0);
+                p.circle_filled(c, 2.2, c_accent());
             }
-            ui.label(theme::strong("Lockin", 14.5, TEXT));
-            // DESKTOP badge
-            let (drect, _) = ui.allocate_exact_size(Vec2::new(58.0, 19.0), Sense::hover());
-            {
-                let p = ui.painter();
-                p.rect_filled(drect, CornerRadius::same(5), alpha(Color32::WHITE, 7));
-                p.rect_stroke(
-                    drect,
-                    CornerRadius::same(5),
-                    Stroke::new(1.0, BORDER),
-                    egui::StrokeKind::Inside,
-                );
-                p.text(
-                    drect.center(),
-                    Align2::CENTER_CENTER,
-                    "DESKTOP",
-                    egui::FontId::new(8.8, egui::FontFamily::Monospace),
-                    MUTED,
-                );
-            }
+            ui.label(theme::strong("Lockin", 15.5, c_text()));
             ui.add_space(2.0);
             // Guard status pill (click jumps to Blocking)
             let status_galley = ui.painter().layout_no_wrap(
@@ -818,7 +824,7 @@ impl App {
                 p.rect_stroke(
                     srect,
                     CornerRadius::same(99),
-                    Stroke::new(1.0, if hov { BORDER_HI } else { BORDER }),
+                    Stroke::new(1.0, if hov { c_border_hi() } else { c_border() }),
                     egui::StrokeKind::Inside,
                 );
                 p.circle_filled(
@@ -843,7 +849,7 @@ impl App {
             }
 
             let buttons_w = 38.0 * 3.0 + 16.0;
-            let cmd_w = 224.0 + 8.0;
+            let cmd_w = 190.0 + 8.0;
             let drag_w = (ui.available_width() - cmd_w - buttons_w).max(0.0);
             let (_rect, drag) = ui.allocate_exact_size(Vec2::new(drag_w, h), Sense::click_and_drag());
             if drag.drag_started() {
@@ -855,7 +861,7 @@ impl App {
             }
 
             // Command palette trigger
-            let (crect, cresp) = ui.allocate_exact_size(Vec2::new(224.0, 28.0), Sense::click());
+            let (crect, cresp) = ui.allocate_exact_size(Vec2::new(190.0, 28.0), Sense::click());
             {
                 let hov = cresp.hovered();
                 let p = ui.painter();
@@ -867,7 +873,7 @@ impl App {
                 p.rect_stroke(
                     crect,
                     CornerRadius::same(9),
-                    Stroke::new(1.0, if hov { BORDER_HI } else { BORDER }),
+                    Stroke::new(1.0, if hov { c_border_hi() } else { c_border() }),
                     egui::StrokeKind::Inside,
                 );
                 widgets::paint_icon(
@@ -875,19 +881,19 @@ impl App {
                     "search",
                     Pos2::new(crect.left() + 17.0, crect.center().y),
                     13.0,
-                    if hov { TEXT } else { MUTED },
+                    if hov { c_text() } else { c_muted() },
                 );
                 p.text(
                     Pos2::new(crect.left() + 29.0, crect.center().y),
                     Align2::LEFT_CENTER,
                     "Jump to anything",
                     widgets::font_id(12.0, false),
-                    if hov { TEXT } else { MUTED },
+                    if hov { c_text() } else { c_muted() },
                 );
                 let kg = p.layout_no_wrap(
                     "Ctrl K".to_owned(),
                     egui::FontId::new(9.5, egui::FontFamily::Monospace),
-                    MUTED,
+                    c_muted(),
                 );
                 let kw = kg.size().x + 12.0;
                 let kr = Rect::from_center_size(
@@ -898,7 +904,7 @@ impl App {
                 p.rect_stroke(
                     kr,
                     CornerRadius::same(5),
-                    Stroke::new(1.0, BORDER_HI),
+                    Stroke::new(1.0, c_border_hi()),
                     egui::StrokeKind::Inside,
                 );
                 p.galley(
@@ -907,7 +913,7 @@ impl App {
                         kr.center().y - kg.size().y * 0.5,
                     ),
                     kg,
-                    MUTED,
+                    c_muted(),
                 );
                 if cresp.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -936,7 +942,7 @@ impl App {
         );
         ui.painter().add(widgets::hairline_gradient(
             line,
-            alpha(BORDER_HI, 120),
+            alpha(c_border_hi(), 120),
         ));
         if open_palette {
             self.palette_open = true;
@@ -945,6 +951,36 @@ impl App {
         }
         if go_blocking {
             self.go(View::Blocking);
+        }
+    }
+
+    fn tabbar(&mut self, ui: &mut Ui) {
+        let tabs = [
+            (View::Today, "Today", "Home"),
+            (View::Plan, "Plan", "Plan"),
+            (View::Focus, "Focus", "Focus"),
+            (View::Blocking, "Blocking", "Phone"),
+            (View::Settings, "Settings", "You"),
+        ];
+        let mut clicked = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let avail = ui.available_width();
+            let w = ((avail - 16.0) / 5.0).max(52.0);
+            let pad = ((avail - w * 5.0 - 16.0) * 0.5).max(0.0);
+            if pad > 0.0 {
+                ui.add_space(pad);
+            }
+            for (view, icon, label) in tabs {
+                let active = self.view == view
+                    || (view == View::Today && self.view == View::Progress);
+                if widgets::tab_item(ui, icon, label, active, w).clicked() {
+                    clicked = Some(view);
+                }
+            }
+        });
+        if let Some(v) = clicked {
+            self.go(v);
         }
     }
 
@@ -957,7 +993,7 @@ impl App {
             Pos2::new(rail_rect.left() - 30.0, rail_rect.top() - 60.0),
             180.0,
             160.0,
-            LIME,
+            c_accent(),
             0.032,
         );
         // Right edge hairline.
@@ -965,7 +1001,7 @@ impl App {
             Pos2::new(rail_rect.right() - 1.0, rail_rect.top()),
             Pos2::new(rail_rect.right(), rail_rect.bottom()),
         );
-        p.rect_filled(edge, CornerRadius::ZERO, BORDER);
+        p.rect_filled(edge, CornerRadius::ZERO, c_border());
 
         ui.spacing_mut().item_spacing.y = 5.0;
         ui.add_space(2.0);
@@ -974,7 +1010,7 @@ impl App {
             ui.painter().rect_filled(
                 Rect::from_center_size(dot_rect.center(), Vec2::new(3.0, 10.0)),
                 CornerRadius::same(2),
-                LIME,
+                c_accent(),
             );
             ui.label(theme::kicker("Workspace"));
         });
@@ -1001,7 +1037,7 @@ impl App {
             );
             bottom_ui.spacing_mut().item_spacing.y = 8.0;
             bottom_ui.horizontal(|ui| {
-                ui.label(theme::label("v4.0.0 · runs in your tray", 10.2, DIM));
+                ui.label(theme::label("v4.0.0 · runs in your tray", 10.2, c_dim()));
             });
 
             // Profile card
@@ -1015,25 +1051,25 @@ impl App {
             } else {
                 self.st.profile.exam.clone()
             };
-            widgets::panel(&mut bottom_ui, R_MD, Margin::same(10), PANEL, |ui| {
+            widgets::panel(&mut bottom_ui, R_MD, Margin::same(10), c_panel(), |ui| {
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(Vec2::new(32.0, 32.0), Sense::hover());
                     let c = rect.center();
                     let p = ui.painter();
-                    p.circle_filled(c, 15.0, alpha(LIME, 22));
-                    p.circle_stroke(c, 15.0, Stroke::new(1.0, alpha(LIME, 85)));
+                    p.circle_filled(c, 15.0, alpha(c_accent(), 22));
+                    p.circle_stroke(c, 15.0, Stroke::new(1.0, alpha(c_accent(), 85)));
                     let initial = name.chars().next().unwrap_or('L').to_uppercase().to_string();
                     p.text(
                         c,
                         Align2::CENTER_CENTER,
                         initial,
                         egui::FontId::new(13.5, bold_family()),
-                        LIME,
+                        c_accent(),
                     );
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(theme::strong(&name, 12.5, TEXT));
-                        ui.label(theme::label(&sub, 10.5, MUTED));
+                        ui.label(theme::strong(&name, 12.5, c_text()));
+                        ui.label(theme::label(&sub, 10.5, c_muted()));
                     });
                 });
             });
@@ -1043,15 +1079,15 @@ impl App {
             let guard_on = self.st.settings.guard_on;
             let active = crate::views::guard_active(&self.st, now);
             let (g_title, g_col) = if !guard_on {
-                ("Guard off", DIM)
+                ("Guard off", c_dim())
             } else if active {
-                ("Guard active", LIME)
+                ("Guard active", c_accent())
             } else {
                 ("Guard on", TEAL)
             };
             let mut go_guard = false;
             {
-                let (resp, _) = widgets::panel(&mut bottom_ui, R_MD, Margin::same(10), PANEL, |ui| {
+                let (resp, _) = widgets::panel(&mut bottom_ui, R_MD, Margin::same(10), c_panel(), |ui| {
                     ui.horizontal(|ui| {
                         widgets::tile(
                             ui,
@@ -1061,7 +1097,7 @@ impl App {
                         );
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
-                            ui.label(theme::strong(g_title, 12.0, if guard_on { TEXT } else { MUTED }));
+                            ui.label(theme::strong(g_title, 12.0, if guard_on { c_text() } else { c_muted() }));
                             ui.label(theme::label(
                                 &format!(
                                     "{} sites · {} apps watched",
@@ -1069,7 +1105,7 @@ impl App {
                                     self.st.apps.len()
                                 ),
                                 10.0,
-                                MUTED,
+                                c_muted(),
                             ));
                         });
                     });
@@ -1094,7 +1130,7 @@ impl App {
                 let live = live_seconds(&sess, now);
                 let ongoing = sess.phase == "focus";
                 let is_paused = sess.paused_at > 0;
-                let accent = if ongoing { LIME } else { VIOLET };
+                let accent = if ongoing { c_accent() } else { VIOLET };
                 let time = if ongoing {
                     if sess.mode == "stop" {
                         fmt_clock_secs(live)
@@ -1127,7 +1163,7 @@ impl App {
                     &mut bottom_ui,
                     R_MD,
                     Margin::same(11),
-                    PANEL,
+                    c_panel(),
                     |ui| {
                         ui.horizontal(|ui| {
                             if is_paused {
@@ -1148,12 +1184,12 @@ impl App {
                                 accent,
                             ));
                             widgets::right(ui, |ui| {
-                                ui.label(theme::num(&time, 13.0, TEXT));
+                                ui.label(theme::num(&time, 13.0, c_text()));
                             });
                         });
                         ui.add_space(1.0);
                         if !sess.label.is_empty() {
-                            ui.label(theme::label(&sess.label, 11.0, MUTED));
+                            ui.label(theme::label(&sess.label, 11.0, c_muted()));
                         } else {
                             let round = if sess.mode == "pomo" {
                                 format!(" · {}/{}", sess.round, sess.rounds)
@@ -1163,7 +1199,7 @@ impl App {
                             ui.label(theme::label(
                                 &format!("{}{round}", mode_label(&sess.mode)),
                                 11.0,
-                                MUTED,
+                                c_muted(),
                             ));
                         }
                         ui.add_space(3.0);
@@ -1386,6 +1422,19 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.tick_shell(ui.ctx());
+        let key = format!(
+            "{}|{}|{}",
+            self.st.settings.look, self.st.settings.accent, self.st.settings.dim
+        );
+        if key != self.appearance_key {
+            self.appearance_key = key;
+            theme::set_appearance(
+                ui.ctx(),
+                &self.st.settings.look,
+                &self.st.settings.accent,
+                self.st.settings.dim,
+            );
+        }
         if ui.ctx().input(|i| i.viewport().close_requested()) && !self.allow_quit {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -1448,6 +1497,14 @@ impl eframe::App for App {
             self.st.settings.sound,
             self.demo || self.shot.is_some() || crate::shell::headless(),
         );
+        let focus_live = self.view == View::Focus
+            && self
+                .st
+                .session
+                .as_ref()
+                .map(|s| s.phase == "focus" && s.paused_at == 0)
+                .unwrap_or(false);
+        audio::soundscape(&self.st.settings.soundscape, focus_live);
         self.check_toast(ui.ctx());
         self.handle_keys(ui.ctx());
 
@@ -1500,40 +1557,39 @@ impl eframe::App for App {
         ui.ctx().request_repaint_after(wait);
 
         egui::Panel::top("titlebar")
-            .exact_size(48.0)
+            .exact_size(44.0)
             .show_separator_line(false)
-            .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(16, 0)))
+            .frame(Frame::new().fill(c_bg()).inner_margin(Margin::symmetric(14, 0)))
             .show(ui, |ui| self.titlebar(ui));
 
-        egui::Panel::left("rail")
-            .exact_size(220.0)
+        egui::Panel::bottom("tabbar")
+            .exact_size(64.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(BG2).inner_margin(Margin::symmetric(14, 14)))
-            .show(ui, |ui| self.rail(ui));
+            .frame(Frame::new().fill(c_bg2()).inner_margin(Margin::symmetric(12, 5)))
+            .show(ui, |ui| self.tabbar(ui));
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(28, 18)))
+            .frame(Frame::new().fill(c_bg()).inner_margin(Margin::symmetric(0, 14)))
             .show(ui, |ui| {
-                // Ambient aurora: three quiet blobs + faint 72px grid, as in
-                // the webview. Much lower saturation than the old neon pass.
+                // Soft phone-style aurora: quiet corner washes, no grid.
                 let rect = ui.max_rect();
                 let p = ui.painter().clone();
                 widgets::radial_glow(
                     &p,
-                    Pos2::new(rect.left() - 80.0, rect.top() - 150.0),
+                    Pos2::new(rect.left() - 60.0, rect.top() - 160.0),
                     rect.width() * 0.62,
                     rect.height() * 0.56,
-                    LIME,
-                    0.055,
+                    c_accent(),
+                    0.05,
                 );
                 widgets::radial_glow(
                     &p,
-                    Pos2::new(rect.right() + 90.0, rect.top() + rect.height() * 0.18),
+                    Pos2::new(rect.right() + 80.0, rect.top() + rect.height() * 0.16),
                     rect.width() * 0.52,
                     rect.height() * 0.50,
                     BLUE,
-                    0.028,
+                    0.024,
                 );
                 widgets::radial_glow(
                     &p,
@@ -1541,34 +1597,31 @@ impl eframe::App for App {
                     rect.width() * 0.58,
                     rect.height() * 0.46,
                     VIOLET,
-                    0.022,
+                    0.018,
                 );
-                let grid_col = Color32::from_white_alpha(5);
-                let mut gx = rect.left() + 24.0;
-                while gx < rect.right() {
-                    p.line_segment(
-                        [Pos2::new(gx, rect.top()), Pos2::new(gx, rect.bottom())],
-                        Stroke::new(1.0, grid_col),
+                let full_w = ui.available_width();
+                let col_w = full_w.min(760.0);
+                let side = ((full_w - col_w) * 0.5).max(0.0);
+                ui.horizontal_top(|ui| {
+                    if side > 0.0 {
+                        ui.add_space(side);
+                    }
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(col_w, ui.available_height()),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            // View transition: 220 ms fade + rise.
+                            let elapsed = self.view_started.elapsed().as_secs_f32();
+                            let t = widgets::ease_out((elapsed / 0.22).clamp(0.0, 1.0));
+                            if t < 1.0 && !reduced_motion() {
+                                ui.ctx().request_repaint_after(Duration::from_millis(16));
+                            }
+                            ui.multiply_opacity(0.15 + 0.85 * t);
+                            ui.add_space((1.0 - t) * 10.0);
+                            self.dispatch(ui);
+                        },
                     );
-                    gx += 72.0;
-                }
-                let mut gy = rect.top() + 24.0;
-                while gy < rect.bottom() {
-                    p.line_segment(
-                        [Pos2::new(rect.left(), gy), Pos2::new(rect.right(), gy)],
-                        Stroke::new(1.0, grid_col),
-                    );
-                    gy += 72.0;
-                }
-                // View transition: 220 ms fade + rise.
-                let elapsed = self.view_started.elapsed().as_secs_f32();
-                let t = widgets::ease_out((elapsed / 0.22).clamp(0.0, 1.0));
-                if t < 1.0 && !reduced_motion() {
-                    ui.ctx().request_repaint_after(Duration::from_millis(16));
-                }
-                ui.multiply_opacity(0.15 + 0.85 * t);
-                ui.add_space((1.0 - t) * 10.0);
-                self.dispatch(ui);
+                });
             });
 
         if self.edit.is_some() {
@@ -1600,7 +1653,7 @@ impl eframe::App for App {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        BG.to_normalized_gamma_f32()
+        c_bg().to_normalized_gamma_f32()
     }
 }
 

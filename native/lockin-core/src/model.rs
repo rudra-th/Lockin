@@ -75,6 +75,26 @@ pub struct Profile {
     pub exam_date: String,
 }
 
+/// Daily minimums: floors on the minutes planned for Sleep and Study blocks.
+/// Mirrors the mobile settings shape so the same object travels over sync.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Minimums {
+    pub on: bool,
+    pub sleep: i64,
+    pub study: i64,
+}
+
+impl Default for Minimums {
+    fn default() -> Self {
+        Self {
+            on: false,
+            sleep: 480,
+            study: 360,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -90,6 +110,12 @@ pub struct Settings {
     pub block_apps: bool,
     pub week_start: u8,
     pub remind_before: i64,
+    pub look: String,
+    pub accent: String,
+    pub dim: bool,
+    pub soundscape: String,
+    pub focus_hold: String,
+    pub minimums: Minimums,
 }
 
 impl Default for Settings {
@@ -107,6 +133,12 @@ impl Default for Settings {
             block_apps: true,
             week_start: 1,
             remind_before: 5,
+            look: "study".into(),
+            accent: "lime".into(),
+            dim: false,
+            soundscape: "off".into(),
+            focus_hold: "gentle".into(),
+            minimums: Minimums::default(),
         }
     }
 }
@@ -282,6 +314,8 @@ pub struct FocusRecord {
     #[serde(default)]
     pub task_ids: Vec<String>,
     pub ended_early: bool,
+    #[serde(default)]
+    pub recall: String,
 }
 
 impl Default for FocusRecord {
@@ -296,6 +330,17 @@ impl Default for FocusRecord {
             label: String::new(),
             task_ids: Vec::new(),
             ended_early: false,
+            recall: String::new(),
         }
     }
+}
+
+/// End-of-day check-in saved from Home, keyed by local day.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Debrief {
+    pub mood: String,
+    pub note: String,
+    pub replan: bool,
+    pub done_at: i64,
 }

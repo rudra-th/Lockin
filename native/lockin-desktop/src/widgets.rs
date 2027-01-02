@@ -137,13 +137,13 @@ fn card_shapes(rect: Rect, radius: u8, fill: Color32, accent: Color32, glow_stre
         Color32::from_black_alpha(105),
         34.0,
     );
-    let body_fill = if fill == CARD { PANEL } else { fill };
+    let body_fill = if fill == c_card() { c_panel() } else { fill };
     let body = Shape::Rect(egui::epaint::RectShape::filled(rect, rr, body_fill));
     let active = glow_strength > 0.06;
     let border_col = if active {
-        mix(BORDER, accent, 0.26)
+        mix(c_border(), accent, 0.26)
     } else {
-        BORDER
+        c_border()
     };
     let border = Shape::Rect(egui::epaint::RectShape::stroke(
         rect,
@@ -181,7 +181,7 @@ pub fn panel<R>(
     fill: Color32,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> (Response, R) {
-    panel_accent(ui, radius, margin, fill, LIME, 0.0, add)
+    panel_accent(ui, radius, margin, fill, c_accent(), 0.0, add)
 }
 
 /// Kept for call sites that pass an accent: now only tints the border and
@@ -213,7 +213,7 @@ pub fn panel_accent<R>(
 /// tinted border and hairline seam rather than a neon wash.
 pub fn glow_card(ui: &mut Ui, accent: Color32, intensity: f32, add: impl FnOnce(&mut Ui)) {
     let strength = 0.07 + 0.05 * intensity.clamp(0.0, 1.0);
-    panel_accent(ui, R_LG, Margin::same(18), CARD, accent, strength, add);
+    panel_accent(ui, R_LG, Margin::same(18), c_card(), accent, strength, add);
 }
 
 /// Draw a short vertical accent bar on the left edge of an already painted
@@ -230,13 +230,13 @@ pub fn accent_rule(ui: &mut Ui, accent: Color32, height: f32) {
 // ---------------------------------------------------------------------------
 
 pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    panel(ui, R_LG, Margin::same(18), CARD, add);
+    panel(ui, R_LG, Margin::same(18), c_card(), add);
 }
 
 pub fn card_frame() -> Frame {
     Frame::new()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0, BORDER))
+        .fill(c_card())
+        .stroke(Stroke::new(1.0, c_border()))
         .corner_radius(CornerRadius::same(R_LG))
         .inner_margin(Margin::same(18))
         .shadow(egui::Shadow {
@@ -267,11 +267,20 @@ struct BtnLook {
     radius: u8,
 }
 
-fn draw_button(ui: &mut Ui, text: &str, enabled: bool, look: BtnLook) -> Response {
+fn draw_button_in(
+    ui: &mut Ui,
+    text: &str,
+    enabled: bool,
+    look: BtnLook,
+    width: Option<f32>,
+) -> Response {
     let galley = ui
         .painter()
         .layout_no_wrap(text.to_owned(), font_id(look.size, look.bold), look.fg);
-    let natural = Vec2::new(galley.size().x + look.pad * 2.0, look.height);
+    let natural = Vec2::new(
+        width.unwrap_or(galley.size().x + look.pad * 2.0),
+        look.height,
+    );
     let anim_id = ui.next_auto_id();
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(natural, sense);
@@ -334,39 +343,58 @@ fn draw_button(ui: &mut Ui, text: &str, enabled: bool, look: BtnLook) -> Respons
     resp
 }
 
-pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
-    let look = if enabled {
+fn draw_button(ui: &mut Ui, text: &str, enabled: bool, look: BtnLook) -> Response {
+    draw_button_in(ui, text, enabled, look, None)
+}
+
+fn primary_look(enabled: bool, height: f32, size: f32, radius: u8) -> BtnLook {
+    if enabled {
         BtnLook {
-            fg: INK,
-            fill: LIME,
-            fill_hover: LIME2,
+            fg: c_ink(),
+            fill: c_accent(),
+            fill_hover: c_accent2(),
             stroke: alpha(Color32::WHITE, 34),
             stroke_hover: alpha(Color32::WHITE, 80),
-            glow: LIME,
+            glow: c_accent(),
             glow_alpha: 0.16,
-            pad: 18.0,
-            height: 38.0,
-            size: 13.0,
+            pad: 20.0,
+            height,
+            size,
             bold: true,
-            radius: 12,
+            radius,
         }
     } else {
         BtnLook {
-            fg: alpha(MUTED, 130),
+            fg: alpha(c_muted(), 130),
             fill: alpha(Color32::WHITE, 8),
             fill_hover: alpha(Color32::WHITE, 8),
-            stroke: BORDER,
-            stroke_hover: BORDER,
+            stroke: c_border(),
+            stroke_hover: c_border(),
             glow: Color32::TRANSPARENT,
             glow_alpha: 0.0,
-            pad: 18.0,
-            height: 38.0,
-            size: 13.0,
+            pad: 20.0,
+            height,
+            size,
             bold: true,
-            radius: 12,
+            radius,
         }
-    };
-    draw_button(ui, text, enabled, look)
+    }
+}
+
+pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
+    draw_button(ui, text, enabled, primary_look(enabled, 44.0, 13.5, 14))
+}
+
+/// Full-width primary action in the big phone-style pill used on mobile.
+pub fn primary_block(ui: &mut Ui, text: &str, enabled: bool) -> Response {
+    let width = ui.available_width();
+    draw_button_in(
+        ui,
+        text,
+        enabled,
+        primary_look(enabled, 50.0, 15.0, 16),
+        Some(width),
+    )
 }
 
 /// Small square +/− stepper button with rounded corners and a hover lift.
@@ -383,17 +411,17 @@ pub fn step_button(ui: &mut Ui, glyph: &str, enabled: bool) -> Response {
     }
     let r = Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.06 * press));
     let p = ui.painter();
-    p.rect_filled(r, CornerRadius::same(8), mix(CARD_HI, Color32::from_rgb(32, 38, 50), hov));
+    p.rect_filled(r, CornerRadius::same(8), mix(c_card_hi(), Color32::from_rgb(32, 38, 50), hov));
     p.rect_stroke(
         r,
         CornerRadius::same(8),
-        Stroke::new(1.0, mix(BORDER, mix(BORDER_HI, LIME, 0.35), hov)),
+        Stroke::new(1.0, mix(c_border(), mix(c_border_hi(), c_accent(), 0.35), hov)),
         egui::StrokeKind::Inside,
     );
     let col = if !enabled {
-        alpha(MUTED, 110)
+        alpha(c_muted(), 110)
     } else {
-        mix(TEXT, LIME, hov * 0.4)
+        mix(c_text(), c_accent(), hov * 0.4)
     };
     p.text(
         r.center(),
@@ -427,7 +455,7 @@ pub fn icon_button(ui: &mut Ui, glyph: &str) -> Response {
         Align2::CENTER_CENTER,
         glyph,
         font_id(15.0, true),
-        mix(DIM, RED, hov),
+        mix(c_dim(), RED, hov),
     );
     resp
 }
@@ -439,12 +467,12 @@ pub fn ghost(ui: &mut Ui, text: &str) -> Response {
 pub fn ghost_enabled(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     let look = if enabled {
         BtnLook {
-            fg: TEXT,
+            fg: c_text(),
             fill: alpha(Color32::WHITE, 10),
             fill_hover: alpha(Color32::WHITE, 18),
-            stroke: BORDER,
-            stroke_hover: BORDER_HI,
-            glow: LIME,
+            stroke: c_border(),
+            stroke_hover: c_border_hi(),
+            glow: c_accent(),
             glow_alpha: 0.0,
             pad: 15.0,
             height: 38.0,
@@ -454,11 +482,11 @@ pub fn ghost_enabled(ui: &mut Ui, text: &str, enabled: bool) -> Response {
         }
     } else {
         BtnLook {
-            fg: alpha(MUTED, 150),
+            fg: alpha(c_muted(), 150),
             fill: alpha(Color32::WHITE, 6),
             fill_hover: alpha(Color32::WHITE, 6),
-            stroke: BORDER,
-            stroke_hover: BORDER,
+            stroke: c_border(),
+            stroke_hover: c_border(),
             glow: Color32::TRANSPARENT,
             glow_alpha: 0.0,
             pad: 15.0,
@@ -506,11 +534,11 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, accent: Color32) -> Respons
         )
     } else {
         (
-            MUTED,
+            c_muted(),
             alpha(Color32::WHITE, 8),
             alpha(Color32::WHITE, 15),
-            BORDER,
-            BORDER_HI,
+            c_border(),
+            c_border_hi(),
             Color32::TRANSPARENT,
             0.0,
         )
@@ -539,21 +567,21 @@ pub fn chip(ui: &mut Ui, text: &str, selected: bool, accent: Color32) -> Respons
 pub fn small_chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
     let (fg, fill, fill_hover, stroke, stroke_hover, glow_col, ga) = if selected {
         (
-            LIME,
-            alpha(LIME, 22),
-            alpha(LIME, 32),
-            alpha(LIME, 115),
-            LIME,
-            LIME,
+            c_accent(),
+            alpha(c_accent(), 22),
+            alpha(c_accent(), 32),
+            alpha(c_accent(), 115),
+            c_accent(),
+            c_accent(),
             0.0,
         )
     } else {
         (
-            MUTED,
+            c_muted(),
             alpha(Color32::WHITE, 8),
             alpha(Color32::WHITE, 15),
-            BORDER,
-            BORDER_HI,
+            c_border(),
+            c_border_hi(),
             Color32::TRANSPARENT,
             0.0,
         )
@@ -583,7 +611,7 @@ pub fn small_chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
 pub fn toggle_chip(ui: &mut Ui, text: &str, on: bool, accent: Color32) -> Response {
     let (fg, fill, fill_hover, stroke, stroke_hover, glow_col, ga) = if on {
         (
-            INK,
+            c_ink(),
             accent,
             mix(accent, Color32::WHITE, 0.14),
             accent,
@@ -593,11 +621,11 @@ pub fn toggle_chip(ui: &mut Ui, text: &str, on: bool, accent: Color32) -> Respon
         )
     } else {
         (
-            MUTED,
+            c_muted(),
             alpha(Color32::WHITE, 8),
             alpha(Color32::WHITE, 15),
-            BORDER,
-            BORDER_HI,
+            c_border(),
+            c_border_hi(),
             Color32::TRANSPARENT,
             0.0,
         )
@@ -648,13 +676,13 @@ pub fn switch(ui: &mut Ui, on: bool, accent: Color32) -> Response {
         CornerRadius::same(12),
         Stroke::new(
             1.0,
-            mix(mix(BORDER, BORDER_HI, hov).gamma_multiply(1.1), accent, t * 0.55),
+            mix(mix(c_border(), c_border_hi(), hov).gamma_multiply(1.1), accent, t * 0.55),
         ),
         egui::StrokeKind::Inside,
     );
     let x = track.left() + 12.0 + (track.width() - 24.0) * t;
     let thumb_c = Pos2::new(x, track.center().y);
-    let thumb = mix(Color32::from_rgb(196, 204, 214), INK, t);
+    let thumb = mix(Color32::from_rgb(196, 204, 214), c_ink(), t);
     p.circle_filled(thumb_c, 9.0, thumb);
     resp
 }
@@ -682,18 +710,18 @@ pub fn check_circle(ui: &mut Ui, checked: bool) -> Response {
     }
     let p = ui.painter();
     let c = rect.center();
-    let fill = mix(Color32::TRANSPARENT, LIME, t);
-    let stroke_col = mix(mix(BORDER_HI, LIME, hov * 0.5), LIME2, t);
+    let fill = mix(Color32::TRANSPARENT, c_accent(), t);
+    let stroke_col = mix(mix(c_border_hi(), c_accent(), hov * 0.5), c_accent2(), t);
     p.circle(c, 9.0, fill, Stroke::new(1.5, stroke_col));
     if hov > 0.01 && t < 0.5 {
-        p.circle_filled(c, 2.0 + hov * 1.5, alpha(LIME, (hov * 50.0) as u8));
+        p.circle_filled(c, 2.0 + hov * 1.5, alpha(c_accent(), (hov * 50.0) as u8));
     }
     if t > 0.25 {
         // Tick draws on as the circle fills.
         let a = Pos2::new(c.x - 3.6, c.y + 0.2);
         let b = Pos2::new(c.x - 1.0, c.y + 2.8);
         let d = Pos2::new(c.x + 4.0, c.y - 2.8);
-        let stroke = Stroke::new(1.9, alpha(INK, ((t - 0.25) / 0.75 * 255.0) as u8));
+        let stroke = Stroke::new(1.9, alpha(c_ink(), ((t - 0.25) / 0.75 * 255.0) as u8));
         p.line_segment([a, b], stroke);
         if t > 0.5 {
             p.line_segment([b, d], stroke);
@@ -824,12 +852,12 @@ pub fn slider(ui: &mut Ui, value: &mut f32, min: f32, max: f32, step: f32) -> Re
             track.min,
             Pos2::new(track.left() + track.width() * anim, track.bottom()),
         );
-        p.rect_filled(fill, CornerRadius::same(3), LIME);
+        p.rect_filled(fill, CornerRadius::same(3), c_accent());
     }
     let thumb_c = Pos2::new(track.left() + track.width() * anim, rect.center().y);
     let r = 7.5 + hov * 0.8;
-    p.circle_filled(thumb_c, r, mix(LIME, Color32::WHITE, 0.10 + 0.08 * hov));
-    p.circle_filled(thumb_c, 2.6, INK);
+    p.circle_filled(thumb_c, r, mix(c_accent(), Color32::WHITE, 0.10 + 0.08 * hov));
+    p.circle_filled(thumb_c, 2.6, c_ink());
     resp.mark_changed();
     resp
 }
@@ -869,7 +897,44 @@ pub fn thin_bar(ui: &mut Ui, frac: f32, accent: Color32, height: f32) -> Respons
 // Navigation
 // ---------------------------------------------------------------------------
 
-fn paint_nav_icon(p: &Painter, name: &str, c: Pos2, color: Color32) {
+/// Bottom tab bar item: icon over a short label, phone style.
+pub fn tab_item(ui: &mut Ui, icon: &str, label: &str, active: bool, width: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 52.0), Sense::click());
+    let id = ui.next_auto_id();
+    let t = anim_to(ui, id.with("t"), if active { 1.0 } else { 0.0 }, 0.18);
+    let hov = anim_to(
+        ui,
+        id.with("h"),
+        if resp.hovered() && !active { 1.0 } else { 0.0 },
+        0.14,
+    );
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked() {
+        audio::tick(Tick::Tap);
+    }
+    let p = ui.painter();
+    if active {
+        p.rect_filled(
+            rect.shrink2(Vec2::new(6.0, 2.0)),
+            CornerRadius::same(16),
+            alpha(c_accent(), 22),
+        );
+    }
+    let col = mix(mix(c_muted(), c_text(), hov), c_accent(), t);
+    paint_nav_icon(p, icon, Pos2::new(rect.center().x, rect.top() + 18.0), col);
+    p.text(
+        Pos2::new(rect.center().x, rect.top() + 39.0),
+        Align2::CENTER_CENTER,
+        label,
+        font_id(10.5, active),
+        col,
+    );
+    resp
+}
+
+pub fn paint_nav_icon(p: &Painter, name: &str, c: Pos2, color: Color32) {
     let s = Stroke::new(1.7, color);
     match name {
         "Today" => {
@@ -1242,7 +1307,7 @@ pub fn nav_item_hint(ui: &mut Ui, label: &str, active: bool, hint: Option<&str>)
     let painter = ui.painter();
     let rr = CornerRadius::same(11);
     let idle_fill = alpha(Color32::WHITE, (hov * 10.0) as u8);
-    let fill = mix(idle_fill, alpha(LIME, 22), t);
+    let fill = mix(idle_fill, alpha(c_accent(), 22), t);
     painter.rect_filled(rect, rr, fill);
     if t > 0.02 || hov > 0.02 {
         painter.rect_stroke(
@@ -1250,7 +1315,7 @@ pub fn nav_item_hint(ui: &mut Ui, label: &str, active: bool, hint: Option<&str>)
             rr,
             Stroke::new(
                 1.0,
-                mix(mix(BORDER, BORDER_HI, hov), alpha(LIME, 58), t),
+                mix(mix(c_border(), c_border_hi(), hov), alpha(c_accent(), 58), t),
             ),
             egui::StrokeKind::Inside,
         );
@@ -1262,11 +1327,11 @@ pub fn nav_item_hint(ui: &mut Ui, label: &str, active: bool, hint: Option<&str>)
             Pos2::new(rect.left() + 2.5, rect.center().y),
             Vec2::new(3.0, h),
         );
-        painter.rect_filled(bar, CornerRadius::same(2), LIME);
+        painter.rect_filled(bar, CornerRadius::same(2), c_accent());
     }
-    let icon_col = mix(mix(MUTED, TEXT, hov), LIME, t);
+    let icon_col = mix(mix(c_muted(), c_text(), hov), c_accent(), t);
     paint_nav_icon(painter, label, Pos2::new(rect.left() + 27.0, rect.center().y), icon_col);
-    let text_col = mix(mix(MUTED, TEXT, hov), LIME, t);
+    let text_col = mix(mix(c_muted(), c_text(), hov), c_accent(), t);
     painter.text(
         Pos2::new(rect.left() + 45.0, rect.center().y),
         Align2::LEFT_CENTER,
@@ -1283,7 +1348,7 @@ pub fn nav_item_hint(ui: &mut Ui, label: &str, active: bool, hint: Option<&str>)
         painter.rect_stroke(
             kr,
             CornerRadius::same(5),
-            Stroke::new(1.0, mix(BORDER, BORDER_HI, hov)),
+            Stroke::new(1.0, mix(c_border(), c_border_hi(), hov)),
             egui::StrokeKind::Inside,
         );
         painter.text(
@@ -1291,7 +1356,7 @@ pub fn nav_item_hint(ui: &mut Ui, label: &str, active: bool, hint: Option<&str>)
             Align2::CENTER_CENTER,
             k,
             FontId::new(10.0, FontFamily::Monospace),
-            mix(DIM, mix(TEXT, LIME, t), hov.max(0.35)),
+            mix(c_dim(), mix(c_text(), c_accent(), t), hov.max(0.35)),
         );
     }
     response
@@ -1310,17 +1375,17 @@ pub fn text_input_sized(ui: &mut Ui, value: &mut String, hint: &str, width: f32)
     let anim_id = ui.next_auto_id();
     let frame = Frame::new()
         .fill(Color32::from_rgb(11, 13, 18))
-        .stroke(Stroke::new(1.0, BORDER))
+        .stroke(Stroke::new(1.0, c_border()))
         .corner_radius(CornerRadius::same(11))
         .inner_margin(Margin::symmetric(12, 9));
     let mut prepared = frame.begin(ui);
     prepared.content_ui.set_width((width - 24.0).max(40.0));
     let resp = prepared.content_ui.add(
         TextEdit::singleline(value)
-            .hint_text(RichText::new(hint).color(DIM))
+            .hint_text(RichText::new(hint).color(c_dim()))
             .frame(Frame::NONE)
             .desired_width(f32::INFINITY)
-            .text_color(TEXT),
+            .text_color(c_text()),
     );
     let focused = resp.has_focus();
     let hovered = resp.hovered();
@@ -1338,7 +1403,7 @@ pub fn text_input_sized(ui: &mut Ui, value: &mut String, hint: &str, width: f32)
     );
     prepared.frame.stroke = Stroke::new(
         1.0 + 0.5 * focus_t,
-        mix(mix(BORDER, BORDER_HI, hov_t), LIME, focus_t * 0.72),
+        mix(mix(c_border(), c_border_hi(), hov_t), c_accent(), focus_t * 0.72),
     );
     prepared.end(ui);
     if focused {
@@ -1351,27 +1416,20 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str) {
     page_header_full(ui, None, title, subtitle);
 }
 
-/// Webview-style page header with an eyebrow above the title.
+/// Phone-style page header: quiet kicker, big bold title, muted lede.
 pub fn page_header_full(ui: &mut Ui, eyebrow: Option<&str>, title: &str, subtitle: &str) {
-    let anim_id = ui.next_auto_id();
-    let t = anim_to(ui, anim_id, 1.0, 0.28);
     if let Some(eb) = eyebrow {
         ui.label(kicker(eb));
-        ui.add_space(2.0);
+        ui.add_space(4.0);
     }
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(28.0, 3.0), Sense::hover());
-    let w = rect.width() * ease_out(t).max(0.05);
-    let bar = Rect::from_min_size(rect.min, Vec2::new(w, rect.height()));
-    ui.painter().rect_filled(bar, CornerRadius::same(2), LIME);
-    ui.add_space(8.0);
-    ui.label(strong(title, 30.0, TEXT));
-    ui.add_space(-3.0);
-    ui.label(label(subtitle, 13.0, MUTED));
-    ui.add_space(14.0);
+    ui.label(strong(title, 34.0, c_text()));
+    ui.add_space(4.0);
+    ui.label(label(subtitle, 13.5, c_muted()));
+    ui.add_space(16.0);
 }
 
 pub fn stat_card(ui: &mut Ui, label_text: &str, value: &str, sub: &str, accent: Color32) {
-    panel(ui, R_MD, Margin::same(14), CARD, |ui| {
+    panel(ui, R_MD, Margin::same(14), c_card(), |ui| {
         ui.set_min_width(128.0);
         ui.horizontal(|ui| {
             let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
@@ -1379,8 +1437,8 @@ pub fn stat_card(ui: &mut Ui, label_text: &str, value: &str, sub: &str, accent: 
             ui.label(kicker(label_text));
         });
         ui.add_space(2.0);
-        ui.label(strong(value, 25.0, TEXT));
-        ui.label(label(sub, 11.5, MUTED));
+        ui.label(strong(value, 25.0, c_text()));
+        ui.label(label(sub, 11.5, c_muted()));
     });
 }
 
@@ -1393,7 +1451,7 @@ pub fn stat_card_icon(
     accent: Color32,
     icon_name: &str,
 ) {
-    panel(ui, R_MD, Margin::same(14), CARD, |ui| {
+    panel(ui, R_MD, Margin::same(14), c_card(), |ui| {
         ui.set_min_width(128.0);
         ui.horizontal(|ui| {
             ui.label(kicker(label_text));
@@ -1402,8 +1460,8 @@ pub fn stat_card_icon(
             });
         });
         ui.add_space(-2.0);
-        ui.label(strong(value, 24.0, TEXT));
-        ui.label(label(sub, 11.5, MUTED));
+        ui.label(strong(value, 24.0, c_text()));
+        ui.label(label(sub, 11.5, c_muted()));
     });
 }
 
@@ -1477,14 +1535,14 @@ pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
 /// Segmented control (webview tabs). Returns the clicked index.
 pub fn segmented(ui: &mut Ui, options: &[&str], selected: usize, accent: Color32) -> Option<usize> {
     let width = ui.available_width().max(180.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 38.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 44.0), Sense::click());
     let p = ui.painter();
-    let rr = CornerRadius::same(12);
+    let rr = CornerRadius::same(14);
     p.rect_filled(rect, rr, alpha(Color32::BLACK, 90));
     p.rect_stroke(
         rect,
         rr,
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, c_border()),
         egui::StrokeKind::Inside,
     );
     let n = options.len().max(1);
@@ -1516,9 +1574,9 @@ pub fn segmented(ui: &mut Ui, options: &[&str], selected: usize, accent: Color32
         let col = if is_sel {
             accent
         } else if hover_idx == Some(i) {
-            TEXT
+            c_text()
         } else {
-            MUTED
+            c_muted()
         };
         p.text(
             seg.center(),
@@ -1546,7 +1604,7 @@ pub fn segmented(ui: &mut Ui, options: &[&str], selected: usize, accent: Color32
 pub fn mini_keycap(ui: &mut Ui, text: &str) -> Response {
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), FontId::new(10.0, FontFamily::Monospace), MUTED);
+        .layout_no_wrap(text.to_owned(), FontId::new(10.0, FontFamily::Monospace), c_muted());
     let size = Vec2::new((galley.size().x + 10.0).max(20.0), 20.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let p = ui.painter();
@@ -1554,7 +1612,7 @@ pub fn mini_keycap(ui: &mut Ui, text: &str) -> Response {
     p.rect_stroke(
         rect,
         CornerRadius::same(5),
-        Stroke::new(1.0, BORDER_HI),
+        Stroke::new(1.0, c_border_hi()),
         egui::StrokeKind::Inside,
     );
     p.galley(
@@ -1563,7 +1621,7 @@ pub fn mini_keycap(ui: &mut Ui, text: &str) -> Response {
             rect.center().y - galley.size().y * 0.5,
         ),
         galley,
-        MUTED,
+        c_muted(),
     );
     resp
 }
@@ -1579,7 +1637,7 @@ pub fn scroll(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 pub fn hline(ui: &mut Ui) {
     ui.add_space(5.0);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    let shape = hairline_gradient(rect, alpha(BORDER_HI, 200));
+    let shape = hairline_gradient(rect, alpha(c_border_hi(), 200));
     ui.painter().add(shape);
     ui.add_space(5.0);
 }
@@ -1594,7 +1652,7 @@ pub fn keycap(ui: &mut Ui, text: &str) -> Response {
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
         FontId::new(10.5, FontFamily::Monospace),
-        TEXT,
+        c_text(),
     );
     let size = Vec2::new((galley.size().x + 14.0).max(24.0), 22.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
@@ -1603,7 +1661,7 @@ pub fn keycap(ui: &mut Ui, text: &str) -> Response {
     p.rect_stroke(
         rect,
         CornerRadius::same(6),
-        Stroke::new(1.0, BORDER_HI),
+        Stroke::new(1.0, c_border_hi()),
         egui::StrokeKind::Inside,
     );
     p.galley(
@@ -1612,7 +1670,7 @@ pub fn keycap(ui: &mut Ui, text: &str) -> Response {
             rect.center().y - galley.size().y * 0.5,
         ),
         galley,
-        TEXT,
+        c_text(),
     );
     resp
 }
@@ -1642,6 +1700,6 @@ mod tests {
         assert_eq!(mix(Color32::BLACK, Color32::WHITE, 0.0), Color32::BLACK);
         assert_eq!(mix(Color32::BLACK, Color32::WHITE, 1.0), Color32::WHITE);
         assert_eq!(mix(Color32::BLACK, Color32::WHITE, 2.0), Color32::WHITE);
-        assert_eq!(fade(alpha(LIME, 200), 0.5).a(), 100);
+        assert_eq!(fade(alpha(c_accent(), 200), 0.5).a(), 100);
     }
 }

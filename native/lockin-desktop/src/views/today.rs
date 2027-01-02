@@ -1,14 +1,15 @@
-﻿//! Today: the focus ring, what's on the plan, tasks and momentum.
+//! Today: the focus ring, what's on the plan, tasks and momentum.
 
 use chrono::{Datelike, Timelike};
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2,
+    self, Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, Pos2, Rect, RichText,
+    Sense, Stroke, TextEdit, Ui, Vec2,
 };
 use lockin_core::*;
 
 use crate::app::{App, View};
 use crate::theme::*;
-use crate::views::{column, empty, pill};
+use crate::views::{empty, pill};
 use crate::widgets;
 
 fn greeting(now_ms: i64, name: &str) -> String {
@@ -41,16 +42,6 @@ fn ellipsize(text: &str, max_w: f32, font_size: f32) -> String {
         out.push('…');
         out
     }
-}
-
-/// Small icon + caption used in the hero's meta strip.
-fn meta_item(ui: &mut Ui, icon: &str, text: &str, text_col: Color32, icon_col: Color32) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
-        widgets::paint_icon(ui.painter(), icon, rect.center(), 14.0, icon_col);
-        ui.label(label(text, 12.0, text_col));
-    });
 }
 
 /// Tinted status tag matching `widgets::badge`, painted at an absolute rect and
@@ -88,6 +79,18 @@ impl App {
     pub fn view_today(&mut self, ui: &mut Ui) {
         let now = now_ms();
         let today = today_date();
+        let day_key = date_key(today);
+
+        let mut goto: Option<View> = None;
+        let mut hero_focus = false;
+        let mut hero_plan = false;
+        let saved_debrief = self.st.debriefs.get(&day_key).cloned();
+        let active_recall: Option<FocusRecord> = self
+            .recall_for
+            .as_ref()
+            .and_then(|id| self.st.sessions.iter().find(|r| &r.id == id))
+            .cloned()
+            .filter(|r| r.sec > 15 * 60 && r.recall.trim().is_empty());
 
         widgets::scroll(ui, |ui| {
             let title = greeting(now, &self.st.profile.name);
@@ -109,527 +112,467 @@ impl App {
             let eyebrow = long_date(today);
             widgets::page_header_full(ui, Some(&eyebrow), &title, &sub);
 
-            let avail = ui.available_width();
-            let gap = 16.0;
-            let left_w = ((avail - gap) * 0.52).max(360.0);
-            let right_w = (avail - gap - left_w).max(280.0);
+            // ----- Hero: focus today
+            {
+                let st = &self.st;
+                let goal_min = st.settings.goal_min.max(1);
+                let today_min = st.today_minutes(now);
+                let frac = (today_min as f32 / goal_min as f32).clamp(0.0, 1.0);
+                let streak = st.streak(now);
+                let has_session = st.session.is_some();
+                let remaining = goal_min - today_min;
+                let pct = (frac * 100.0).round() as i64;
+                let sessions_today = st
+                    .sessions
+                    .iter()
+                    .filter(|r| r.day == day_key && r.sec > 0)
+                    .count();
 
-            let mut hero_focus = false;
-            let mut hero_plan = false;
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-
-                // ----- Hero: focus ring
-                column(ui, left_w, |ui| {
-                    let st = &self.st;
-                    let goal_min = st.settings.goal_min.max(1);
-                    let today_min = st.today_minutes(now);
-                    let frac = (today_min as f32 / goal_min as f32).clamp(0.0, 1.0);
-                    let streak = st.streak(now);
-                    let has_session = st.session.is_some();
-                    let remaining = goal_min - today_min;
-                    let pct = (frac * 100.0).round() as i64;
-
-                    widgets::panel(ui, R_LG, egui::Margin::symmetric(24, 22), CARD, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(kicker("Focus today"));
-                            if has_session {
-                                widgets::right(ui, |ui| {
-                                    widgets::live_dot(ui, LIME, true);
-                                    pill(ui, "SESSION LIVE", LIME);
-                                });
+                widgets::panel(ui, R_LG, Margin::symmetric(22, 20), c_card(), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(kicker("Focus today"));
+                        if has_session {
+                            widgets::right(ui, |ui| {
+                                widgets::live_dot(ui, c_accent(), true);
+                                pill(ui, "SESSION LIVE", c_accent());
+                            });
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        ui.label(num(&fmt_hm(today_min), 42.0, c_text()));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.label(label(
+                                &format!("of {} goal", fmt_hm(goal_min)),
+                                13.0,
+                                c_muted(),
+                            ));
+                            if remaining > 0 {
+                                ui.label(label(
+                                    &format!("{} to go", fmt_hm(remaining)),
+                                    12.0,
+                                    c_dim(),
+                                ));
+                            } else {
+                                ui.label(label("Goal met", 12.0, c_accent()));
                             }
                         });
-                        ui.add_space(6.0);
-
-                        let avail_inner = ui.available_width();
-                        let ring_size = (avail_inner * 0.43).clamp(156.0, 204.0);
-                        let inner_gap = 14.0;
-                        let copy_w = (avail_inner - ring_size - inner_gap).max(140.0);
-                        ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing.x = inner_gap;
-
-                            column(ui, copy_w, |ui| {
-                                let today_txt = today_min.to_string();
-                                let digits = today_txt.len().max(1) as f32;
-                                let num_size =
-                                    ((copy_w - 84.0) / (digits * 0.6)).clamp(34.0, 64.0);
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    ui.label(num(&today_txt, num_size, TEXT));
-                                    ui.vertical(|ui| {
-                                        ui.add_space(num_size * 0.58);
-                                        ui.label(num(&format!("/ {goal_min} min"), 12.5, MUTED));
-                                    });
-                                });
-                                ui.add_space(2.0);
-                                let support = if remaining <= 0 {
-                                    "Daily goal cleared. Everything from here is surplus."
-                                        .to_string()
-                                } else {
-                                    format!(
-                                        "{} left to clear today's goal.",
-                                        fmt_hm(remaining)
-                                    )
-                                };
-                                ui.label(label(&support, 12.5, MUTED));
-                                ui.add_space(12.0);
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 10.0;
-                                    if widgets::primary(ui, "Start focus", true).clicked() {
-                                        hero_focus = true;
-                                    }
-                                    if widgets::ghost(ui, "Open plan").clicked() {
-                                        hero_plan = true;
-                                    }
-                                });
-                            });
-
-                            // Ring: crisp arc on a subtle glass track, no radial bloom.
-                            let (area, area_resp) =
-                                ui.allocate_exact_size(Vec2::splat(ring_size), Sense::hover());
-                            let painter = ui.painter_at(area);
-                            let center = area.center();
-                            let radius = ring_size * 0.5 - 12.0;
-                            let thickness = (ring_size * 0.068).clamp(9.0, 13.5);
-                            let shown =
-                                widgets::anim_to(ui, area_resp.id.with("fill"), frac, 0.7);
-                            // Glass disc + faint concentric grid rings.
-                            painter.circle_filled(
-                                center,
-                                radius - thickness * 0.5,
-                                alpha(Color32::WHITE, 3),
-                            );
-                            painter.circle_stroke(
-                                center,
-                                radius * 0.72,
-                                Stroke::new(1.0, alpha(Color32::WHITE, 8)),
-                            );
-                            widgets::ring_glow(
-                                &painter,
-                                center,
-                                radius,
-                                thickness,
-                                shown,
-                                LIME,
-                                0.12 + 0.10 * frac,
-                            );
-                            painter.text(
-                                Pos2::new(center.x, center.y - ring_size * 0.045),
-                                Align2::CENTER_CENTER,
-                                format!("{pct}%"),
-                                FontId::new(ring_size * 0.205, FontFamily::Monospace),
-                                TEXT,
-                            );
-                            painter.text(
-                                Pos2::new(center.x, center.y + ring_size * 0.105),
-                                Align2::CENTER_CENTER,
-                                "OF DAILY GOAL",
-                                FontId::new(9.5, FontFamily::Monospace),
-                                MUTED,
+                    });
+                    ui.add_space(10.0);
+                    widgets::thin_bar(ui, frac, if remaining > 0 { c_accent() } else { GOOD }, 8.0);
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(num(&format!("{pct}%"), 12.5, c_text()));
+                        ui.label(label(
+                            &format!(
+                                "· {sessions_today} {}",
+                                if sessions_today == 1 { "session" } else { "sessions" }
+                            ),
+                            12.0,
+                            c_muted(),
+                        ));
+                        widgets::right(ui, |ui| {
+                            widgets::badge(
+                                ui,
+                                &format!("{streak} day streak"),
+                                if streak > 0 { c_accent() } else { c_dim() },
                             );
                         });
-
-                        ui.add_space(10.0);
-                        widgets::hline(ui);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 14.0;
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            meta_item(ui, "check", &format!("{pct}% of goal"), MUTED, MUTED);
-                            meta_item(
-                                ui,
-                                "clock",
-                                &format!("{} focused today", fmt_hm(today_min)),
-                                MUTED,
-                                MUTED,
-                            );
-                            meta_item(
-                                ui,
-                                "flame",
-                                &format!("{streak} day streak"),
-                                if streak > 0 { LIME } else { DIM },
-                                if streak > 0 { AMBER } else { DIM },
-                            );
+                    });
+                    ui.add_space(14.0);
+                    if widgets::primary_block(
+                        ui,
+                        if has_session {
+                            "Resume session"
+                        } else {
+                            "Start focus"
+                        },
+                        true,
+                    )
+                    .clicked()
+                    {
+                        hero_focus = true;
+                    }
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        widgets::right(ui, |ui| {
+                            if widgets::ghost(ui, "Open plan").clicked() {
+                                hero_plan = true;
+                            }
                         });
                     });
                 });
+            }
 
-                // ----- Right: next up, guard, momentum
-                column(ui, right_w, |ui| {
-                    let st = &self.st;
-                    let now_dt = chrono::DateTime::from_timestamp_millis(now)
-                        .map(|d| d.with_timezone(&chrono::Local).naive_local())
-                        .unwrap_or_else(|| today.and_hms_opt(0, 0, 0).unwrap());
+            ui.add_space(14.0);
 
-                    // Next up
-                    let next = occurrences_between(
-                        &st.schedules,
-                        now_dt,
-                        now_dt + chrono::Duration::days(8),
-                    )
-                    .into_iter()
-                    .next();
-                    widgets::card(ui, |ui| match next {
-                        Some(occ) => {
-                            let accent = crate::theme::kind_color(&occ.kind);
-                            let ongoing = occ.start <= now_dt && now_dt < occ.end;
-                            let secs = (occ.start - now_dt).num_seconds().max(0);
-                            let when = if secs < 3600 {
-                                format!("in {}", fmt_clock_secs(secs))
-                            } else {
-                                format!("in {}", fmt_hm((secs + 30) / 60))
-                            };
-                            let progress = if ongoing {
-                                let total = (occ.end - occ.start).num_seconds().max(1) as f32;
-                                ((now_dt - occ.start).num_seconds().max(0) as f32 / total)
-                                    .clamp(0.0, 1.0)
-                            } else {
-                                let day_start = today.and_hms_opt(0, 0, 0).unwrap();
-                                let span = (occ.start - day_start).num_seconds().max(1) as f32;
-                                let done = (now_dt - day_start).num_seconds().max(0) as f32;
-                                (done / span).clamp(0.0, 1.0)
-                            };
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 12.0;
-                                widgets::accent_rule(ui, accent, 96.0);
-                                ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 2.0;
-                                    ui.label(kicker(if ongoing {
-                                        "Happening now"
-                                    } else {
-                                        "Next up"
-                                    }));
-                                    ui.label(strong(&occ.name, 19.0, TEXT));
-                                    ui.label(num(
-                                        &format!(
-                                            "{} – {}",
-                                            occ.start.format("%H:%M"),
-                                            occ.end.format("%H:%M")
-                                        ),
-                                        12.5,
-                                        DIM,
-                                    ));
-                                    ui.add_space(6.0);
-                                    widgets::thin_bar(ui, progress, accent, 4.0);
-                                    ui.add_space(4.0);
-                                    ui.horizontal(|ui| {
-                                        if ongoing {
-                                            ui.label(label(
-                                                &format!(
-                                                    "ends in {}",
-                                                    fmt_clock_secs(
-                                                        (occ.end - now_dt)
-                                                            .num_seconds()
-                                                            .max(0)
-                                                    )
-                                                ),
-                                                12.0,
-                                                MUTED,
-                                            ));
-                                            widgets::right(ui, |ui| {
-                                                widgets::badge(ui, "LIVE", accent);
-                                            });
-                                        } else {
-                                            let lead = if occ.start.date() == today {
-                                                kind_label(&occ.kind).to_string()
-                                            } else {
-                                                format!(
-                                                    "{} · {}",
-                                                    weekday_short_sun0(
-                                                        occ.start
-                                                            .date()
-                                                            .weekday()
-                                                            .num_days_from_sunday()
-                                                            as u8
-                                                    ),
-                                                    kind_label(&occ.kind)
-                                                )
-                                            };
-                                            ui.label(label(&lead, 12.0, MUTED));
-                                            widgets::right(ui, |ui| {
-                                                widgets::badge(ui, &when, accent);
-                                            });
-                                        }
-                                    });
-                                });
-                            });
-                        }
-                        None => {
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 12.0;
-                                widgets::accent_rule(ui, BORDER_HI, 74.0);
-                                ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 2.0;
-                                    ui.label(kicker("Next up"));
-                                    ui.label(strong("Nothing scheduled", 16.0, TEXT));
-                                    ui.label(label(
-                                        "The week is open — lay it out in Plan.",
-                                        12.0,
-                                        MUTED,
-                                    ));
-                                });
-                            });
-                        }
-                    });
-                    ui.add_space(10.0);
-
-                    // Guard mini card
-                    let active = crate::views::guard_active(st, now);
-                    let block = crate::views::active_block_name(st, now);
-                    let session_locked = st
-                        .session
-                        .as_ref()
-                        .map(|s| s.phase == "focus" && s.paused_at == 0)
-                        .unwrap_or(false);
-                    let (state_text, state_color) = if !st.settings.guard_on {
-                        ("Switched off", MUTED)
-                    } else if session_locked {
-                        ("Sites are locked — focus running", LIME)
-                    } else if st.manual_until > now {
-                        ("Manual lock is up", LIME)
-                    } else if block.is_some() {
-                        ("A plan block is running", LIME)
-                    } else if st.sites.is_empty() {
-                        ("Standing by — no sites listed", MUTED)
-                    } else {
-                        ("Standing by", MUTED)
-                    };
-                    let draw_guard = |ui: &mut Ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            if active {
-                                widgets::tile(ui, "lock", LIME, 36.0);
-                            } else {
-                                widgets::tile(
-                                    ui,
-                                    "shield",
-                                    if st.settings.guard_on { MUTED } else { DIM },
-                                    36.0,
-                                );
-                            }
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 1.0;
-                                ui.label(kicker("Guard"));
-                                ui.label(strong(state_text, 14.0, state_color));
-                            });
-                        });
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            let sites = st.sites.len();
-                            let apps = st.apps.len();
-                            ui.label(label(
-                                &format!("{sites} sites · {apps} apps watched"),
-                                12.0,
-                                MUTED,
-                            ));
-                            widgets::right(ui, |ui| {
-                                if active {
-                                    widgets::badge(ui, "active", LIME);
-                                } else if !st.settings.guard_on {
-                                    widgets::badge(ui, "off", DIM);
-                                } else {
-                                    widgets::badge(ui, "ready", MUTED);
-                                }
-                            });
-                        });
-                    };
-                    if active {
-                        widgets::glow_card(ui, LIME, 0.55, draw_guard);
-                    } else {
-                        widgets::card(ui, draw_guard);
-                    }
-                    ui.add_space(10.0);
-
-                    // Momentum bars
-                    let days = st.last_days(now, 7);
-                    let goal_sec = st.goal_seconds();
-                    let max_sec = days
-                        .iter()
-                        .map(|(_, s)| *s)
-                        .chain(std::iter::once(goal_sec))
-                        .max()
-                        .unwrap_or(1)
-                        .max(1);
-                    let today_key = key_of_ms(now);
-                    let streak_days = st.streak(now);
-                    let week_sec: i64 = days.iter().map(|(_, s)| *s).sum();
-                    widgets::card(ui, |ui| {
-                        ui.horizontal(|ui| {
+            // ----- Next up + guard + momentum, stacked one per row
+            {
+                let st = &self.st;
+                let now_dt = chrono::DateTime::from_timestamp_millis(now)
+                    .map(|d| d.with_timezone(&chrono::Local).naive_local())
+                    .unwrap_or_else(|| today.and_hms_opt(0, 0, 0).unwrap());
+                let next = occurrences_between(
+                    &st.schedules,
+                    now_dt,
+                    now_dt + chrono::Duration::days(8),
+                )
+                .into_iter()
+                .next();
+                widgets::card(ui, |ui| match next {
+                    Some(occ) => {
+                        let accent = crate::theme::kind_color(&occ.kind);
+                        let ongoing = occ.start <= now_dt && now_dt < occ.end;
+                        let secs = (occ.start - now_dt).num_seconds().max(0);
+                        let when = if secs < 3600 {
+                            format!("in {}", fmt_clock_secs(secs))
+                        } else {
+                            format!("in {}", fmt_hm((secs + 30) / 60))
+                        };
+                        let progress = if ongoing {
+                            let total = (occ.end - occ.start).num_seconds().max(1) as f32;
+                            ((now_dt - occ.start).num_seconds().max(0) as f32 / total)
+                                .clamp(0.0, 1.0)
+                        } else {
+                            let day_start = today.and_hms_opt(0, 0, 0).unwrap();
+                            let span = (occ.start - day_start).num_seconds().max(1) as f32;
+                            let done = (now_dt - day_start).num_seconds().max(0) as f32;
+                            (done / span).clamp(0.0, 1.0)
+                        };
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 12.0;
+                            widgets::accent_rule(ui, accent, 96.0);
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.label(kicker("Momentum"));
+                                ui.label(kicker(if ongoing {
+                                    "Happening now"
+                                } else {
+                                    "Next up"
+                                }));
+                                ui.label(strong(&occ.name, 19.0, c_text()));
+                                ui.label(num(
+                                    &format!(
+                                        "{} – {}",
+                                        occ.start.format("%H:%M"),
+                                        occ.end.format("%H:%M")
+                                    ),
+                                    12.5,
+                                    c_dim(),
+                                ));
+                                ui.add_space(6.0);
+                                widgets::thin_bar(ui, progress, accent, 4.0);
+                                ui.add_space(4.0);
                                 ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    ui.label(num(&streak_days.to_string(), 30.0, TEXT));
-                                    ui.label(label("day streak", 12.0, DIM));
+                                    if ongoing {
+                                        ui.label(label(
+                                            &format!(
+                                                "ends in {}",
+                                                fmt_clock_secs(
+                                                    (occ.end - now_dt).num_seconds().max(0)
+                                                )
+                                            ),
+                                            12.0,
+                                            c_muted(),
+                                        ));
+                                        widgets::right(ui, |ui| {
+                                            widgets::badge(ui, "LIVE", accent);
+                                        });
+                                    } else {
+                                        let lead = if occ.start.date() == today {
+                                            kind_label(&occ.kind).to_string()
+                                        } else {
+                                            format!(
+                                                "{} · {}",
+                                                weekday_short_sun0(
+                                                    occ.start
+                                                        .date()
+                                                        .weekday()
+                                                        .num_days_from_sunday()
+                                                        as u8
+                                                ),
+                                                kind_label(&occ.kind)
+                                            )
+                                        };
+                                        ui.label(label(&lead, 12.0, c_muted()));
+                                        widgets::right(ui, |ui| {
+                                            widgets::badge(ui, &when, accent);
+                                        });
+                                    }
                                 });
-                            });
-                            widgets::right(ui, |ui| {
-                                widgets::tile(
-                                    ui,
-                                    "flame",
-                                    if streak_days > 0 { AMBER } else { DIM },
-                                    36.0,
-                                );
                             });
                         });
-                        ui.add_space(6.0);
-                        let (rect, bars_resp) = ui.allocate_exact_size(
-                            Vec2::new(ui.available_width(), 68.0),
-                            Sense::hover(),
-                        );
-                        let painter = ui.painter_at(rect);
-                        let n = days.len().max(1) as f32;
-                        let slot = rect.width() / n;
-                        let base_y = rect.bottom() - 16.0;
-                        let bar_area = 42.0;
-                        let top_y = base_y - bar_area;
-                        let hover_pos =
-                            ui.ctx().pointer_hover_pos().filter(|p| rect.contains(*p));
+                    }
+                    None => {
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 12.0;
+                            widgets::accent_rule(ui, c_border_hi(), 74.0);
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                ui.label(kicker("Next up"));
+                                ui.label(strong("Nothing scheduled", 16.0, c_text()));
+                                ui.label(label(
+                                    "The week is open — lay it out in Plan.",
+                                    12.0,
+                                    c_muted(),
+                                ));
+                            });
+                        });
+                    }
+                });
+                ui.add_space(12.0);
 
-                        // Baseline and dashed daily-goal line.
-                        painter.line_segment(
-                            [
-                                Pos2::new(rect.left(), base_y + 0.5),
-                                Pos2::new(rect.right(), base_y + 0.5),
-                            ],
-                            Stroke::new(1.0, alpha(Color32::WHITE, 22)),
-                        );
-                        let goal_frac = (goal_sec as f32 / max_sec as f32).clamp(0.0, 1.0);
-                        let goal_y = base_y - bar_area * goal_frac;
-                        let mut gx = rect.left();
-                        while gx < rect.right() {
-                            let x2 = (gx + 5.0).min(rect.right());
-                            painter.line_segment(
-                                [Pos2::new(gx, goal_y), Pos2::new(x2, goal_y)],
-                                Stroke::new(1.0, alpha(LIME, 46)),
-                            );
-                            gx += 9.0;
-                        }
-
-                        let mut hover_txt: Option<String> = None;
-                        for (i, (key, sec)) in days.iter().enumerate() {
-                            let grow = widgets::anim_to(
+                // Guard mini card
+                let active = crate::views::guard_active(st, now);
+                let block = crate::views::active_block_name(st, now);
+                let session_locked = st
+                    .session
+                    .as_ref()
+                    .map(|s| s.phase == "focus" && s.paused_at == 0)
+                    .unwrap_or(false);
+                let (state_text, state_color) = if !st.settings.guard_on {
+                    ("Switched off", c_muted())
+                } else if session_locked {
+                    ("Sites are locked — focus running", c_accent())
+                } else if st.manual_until > now {
+                    ("Manual lock is up", c_accent())
+                } else if block.is_some() {
+                    ("A plan block is running", c_accent())
+                } else if st.sites.is_empty() {
+                    ("Standing by — no sites listed", c_muted())
+                } else {
+                    ("Standing by", c_muted())
+                };
+                let draw_guard = |ui: &mut Ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        if active {
+                            widgets::tile(ui, "lock", c_accent(), 36.0);
+                        } else {
+                            widgets::tile(
                                 ui,
-                                bars_resp.id.with(i),
-                                (*sec as f32 / max_sec as f32).clamp(0.0, 1.0),
-                                0.55,
-                            );
-                            let cx = rect.left() + slot * i as f32 + slot * 0.5;
-                            let is_today = *key == today_key;
-                            let met = *sec >= goal_sec;
-                            let col_w = (slot * 0.5).min(18.0);
-                            let track = Rect::from_min_max(
-                                Pos2::new(cx - col_w * 0.5, top_y),
-                                Pos2::new(cx + col_w * 0.5, base_y),
-                            );
-                            painter.rect_filled(
-                                track,
-                                CornerRadius::same(5),
-                                alpha(Color32::WHITE, if is_today { 12 } else { 7 }),
-                            );
-                            let h = (grow * bar_area).max(3.0);
-                            let bar = Rect::from_min_max(
-                                Pos2::new(cx - col_w * 0.5, base_y - h),
-                                Pos2::new(cx + col_w * 0.5, base_y),
-                            );
-                            let hot = hover_pos
-                                .map(|p| (p.x - cx).abs() < slot * 0.4)
-                                .unwrap_or(false);
-                            let color = if met {
-                                if hot { LIME2 } else { LIME }
-                            } else if is_today {
-                                AMBER
-                            } else {
-                                Color32::from_rgb(58, 66, 84)
-                            };
-                            let fill = if hot && !met {
-                                mix(color, TEXT, 0.25)
-                            } else {
-                                color
-                            };
-                            painter.rect_filled(bar, CornerRadius::same(5), fill);
-                            // Square off the bottom so the bar sits flush on the baseline.
-                            let foot = Rect::from_min_max(
-                                Pos2::new(bar.left(), bar.bottom() - 3.0),
-                                bar.max,
-                            );
-                            painter.rect_filled(foot, CornerRadius::same(0), fill);
-                            // Soft lime glint on goal-met bars (webview gradient cap).
-                            if met && h > 8.0 {
-                                let glint = Rect::from_min_size(
-                                    bar.min + Vec2::new(1.5, 1.5),
-                                    Vec2::new(
-                                        (bar.width() - 3.0).max(1.0),
-                                        (h * 0.22).min(5.0),
-                                    ),
-                                );
-                                painter.rect_filled(
-                                    glint,
-                                    CornerRadius::same(3),
-                                    alpha(LIME2, 150),
-                                );
-                            }
-                            let d = parse_date(key)
-                                .map(|d| d.weekday().num_days_from_sunday() as u8)
-                                .unwrap_or(0);
-                            if hot {
-                                hover_txt = Some(if is_today {
-                                    format!(
-                                        "Today · {} focused{}",
-                                        fmt_hm(*sec / 60),
-                                        if met { " · goal met" } else { "" }
-                                    )
-                                } else {
-                                    format!(
-                                        "{} · {}{}",
-                                        weekday_short_sun0(d),
-                                        fmt_hm(*sec / 60),
-                                        if met { " · goal met" } else { "" }
-                                    )
-                                });
-                            }
-                            painter.text(
-                                Pos2::new(cx, rect.bottom() - 6.0),
-                                Align2::CENTER_CENTER,
-                                weekday_min_sun0(d),
-                                FontId::new(9.5, FontFamily::Proportional),
-                                if is_today {
-                                    LIME
-                                } else if met {
-                                    MUTED
-                                } else {
-                                    DIM
-                                },
+                                "shield",
+                                if st.settings.guard_on { c_muted() } else { c_dim() },
+                                36.0,
                             );
                         }
-                        if let Some(txt) = hover_txt {
-                            let _ = bars_resp.on_hover_text(txt);
-                        }
-
-                        ui.add_space(4.0);
-                        widgets::hline(ui);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 5.0;
-                            ui.label(strong(&fmt_hm(week_sec / 60), 12.0, TEXT));
-                            ui.label(label(
-                                &format!("this week · goal {} / day", fmt_hm(goal_sec / 60)),
-                                12.0,
-                                MUTED,
-                            ));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.label(kicker("Guard"));
+                            ui.label(strong(state_text, 14.0, state_color));
                         });
                     });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let sites = st.sites.len();
+                        let apps = st.apps.len();
+                        ui.label(label(
+                            &format!("{sites} sites · {apps} apps watched"),
+                            12.0,
+                            c_muted(),
+                        ));
+                        widgets::right(ui, |ui| {
+                            if active {
+                                widgets::badge(ui, "active", c_accent());
+                            } else if !st.settings.guard_on {
+                                widgets::badge(ui, "off", c_dim());
+                            } else {
+                                widgets::badge(ui, "ready", c_muted());
+                            }
+                        });
+                    });
+                };
+                if active {
+                    widgets::glow_card(ui, c_accent(), 0.55, draw_guard);
+                } else {
+                    widgets::card(ui, draw_guard);
+                }
+                ui.add_space(12.0);
+
+                // Momentum bars
+                let days = st.last_days(now, 7);
+                let goal_sec = st.goal_seconds();
+                let max_sec = days
+                    .iter()
+                    .map(|(_, s)| *s)
+                    .chain(std::iter::once(goal_sec))
+                    .max()
+                    .unwrap_or(1)
+                    .max(1);
+                let today_key = key_of_ms(now);
+                let streak_days = st.streak(now);
+                let week_sec: i64 = days.iter().map(|(_, s)| *s).sum();
+                widgets::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(kicker("Momentum"));
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(num(&streak_days.to_string(), 30.0, c_text()));
+                                ui.label(label("day streak", 12.0, c_dim()));
+                            });
+                        });
+                        widgets::right(ui, |ui| {
+                            widgets::tile(
+                                ui,
+                                "flame",
+                                if streak_days > 0 { AMBER } else { c_dim() },
+                                36.0,
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                    let (rect, bars_resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 68.0),
+                        Sense::hover(),
+                    );
+                    let painter = ui.painter_at(rect);
+                    let n = days.len().max(1) as f32;
+                    let slot = rect.width() / n;
+                    let base_y = rect.bottom() - 16.0;
+                    let bar_area = 42.0;
+                    let top_y = base_y - bar_area;
+                    let hover_pos = ui.ctx().pointer_hover_pos().filter(|p| rect.contains(*p));
+
+                    painter.line_segment(
+                        [
+                            Pos2::new(rect.left(), base_y + 0.5),
+                            Pos2::new(rect.right(), base_y + 0.5),
+                        ],
+                        Stroke::new(1.0, alpha(Color32::WHITE, 22)),
+                    );
+                    let goal_frac = (goal_sec as f32 / max_sec as f32).clamp(0.0, 1.0);
+                    let goal_y = base_y - bar_area * goal_frac;
+                    let mut gx = rect.left();
+                    while gx < rect.right() {
+                        let x2 = (gx + 5.0).min(rect.right());
+                        painter.line_segment(
+                            [Pos2::new(gx, goal_y), Pos2::new(x2, goal_y)],
+                            Stroke::new(1.0, alpha(c_accent(), 46)),
+                        );
+                        gx += 9.0;
+                    }
+
+                    let mut hover_txt: Option<String> = None;
+                    for (i, (key, sec)) in days.iter().enumerate() {
+                        let grow = widgets::anim_to(
+                            ui,
+                            bars_resp.id.with(i),
+                            (*sec as f32 / max_sec as f32).clamp(0.0, 1.0),
+                            0.55,
+                        );
+                        let cx = rect.left() + slot * i as f32 + slot * 0.5;
+                        let is_today = *key == today_key;
+                        let met = *sec >= goal_sec;
+                        let col_w = (slot * 0.5).min(18.0);
+                        let track = Rect::from_min_max(
+                            Pos2::new(cx - col_w * 0.5, top_y),
+                            Pos2::new(cx + col_w * 0.5, base_y),
+                        );
+                        painter.rect_filled(
+                            track,
+                            CornerRadius::same(5),
+                            alpha(Color32::WHITE, if is_today { 12 } else { 7 }),
+                        );
+                        let h = (grow * bar_area).max(3.0);
+                        let bar = Rect::from_min_max(
+                            Pos2::new(cx - col_w * 0.5, base_y - h),
+                            Pos2::new(cx + col_w * 0.5, base_y),
+                        );
+                        let hot = hover_pos
+                            .map(|p| (p.x - cx).abs() < slot * 0.4)
+                            .unwrap_or(false);
+                        let color = if met {
+                            if hot {
+                                c_accent2()
+                            } else {
+                                c_accent()
+                            }
+                        } else if is_today {
+                            AMBER
+                        } else {
+                            c_border_hi()
+                        };
+                        let fill = if hot && !met {
+                            mix(color, c_text(), 0.25)
+                        } else {
+                            color
+                        };
+                        painter.rect_filled(bar, CornerRadius::same(5), fill);
+                        let foot = Rect::from_min_max(
+                            Pos2::new(bar.left(), bar.bottom() - 3.0),
+                            bar.max,
+                        );
+                        painter.rect_filled(foot, CornerRadius::same(0), fill);
+                        if met && h > 8.0 {
+                            let glint = Rect::from_min_size(
+                                bar.min + Vec2::new(1.5, 1.5),
+                                Vec2::new(
+                                    (bar.width() - 3.0).max(1.0),
+                                    (h * 0.22).min(5.0),
+                                ),
+                            );
+                            painter.rect_filled(
+                                glint,
+                                CornerRadius::same(3),
+                                alpha(c_accent2(), 150),
+                            );
+                        }
+                        let d = parse_date(key)
+                            .map(|d| d.weekday().num_days_from_sunday() as u8)
+                            .unwrap_or(0);
+                        if hot {
+                            hover_txt = Some(if is_today {
+                                format!(
+                                    "Today · {} focused{}",
+                                    fmt_hm(*sec / 60),
+                                    if met { " · goal met" } else { "" }
+                                )
+                            } else {
+                                format!(
+                                    "{} · {}{}",
+                                    weekday_short_sun0(d),
+                                    fmt_hm(*sec / 60),
+                                    if met { " · goal met" } else { "" }
+                                )
+                            });
+                        }
+                        painter.text(
+                            Pos2::new(cx, rect.bottom() - 6.0),
+                            Align2::CENTER_CENTER,
+                            weekday_min_sun0(d),
+                            FontId::new(9.5, FontFamily::Proportional),
+                            if is_today {
+                                c_accent()
+                            } else if met {
+                                c_muted()
+                            } else {
+                                c_dim()
+                            },
+                        );
+                    }
+                    if let Some(txt) = hover_txt {
+                        let _ = bars_resp.on_hover_text(txt);
+                    }
+
+                    ui.add_space(4.0);
+                    widgets::hline(ui);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        ui.label(strong(&fmt_hm(week_sec / 60), 12.0, c_text()));
+                        ui.label(label(
+                            &format!("this week · goal {} / day", fmt_hm(goal_sec / 60)),
+                            12.0,
+                            c_muted(),
+                        ));
+                    });
                 });
-            });
-
-            if hero_focus {
-                self.go(View::Focus);
-            }
-            if hero_plan {
-                self.go(View::Plan);
             }
 
-            ui.add_space(16.0);
+            ui.add_space(14.0);
 
             // ----- Today's plan (timeline)
             let occs = occurrences_on(&self.st.schedules, today);
@@ -639,7 +582,7 @@ impl App {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
                         ui.label(kicker("Today's rhythm"));
-                        ui.label(strong("The plan", 17.0, TEXT));
+                        ui.label(strong("The plan", 17.0, c_text()));
                     });
                     widgets::right(ui, |ui| {
                         if widgets::ghost(ui, "Open week").clicked() {
@@ -674,11 +617,11 @@ impl App {
                         let p = ui.painter_at(row);
 
                         if live {
-                            p.rect_filled(row, CornerRadius::same(12), alpha(LIME, 9));
+                            p.rect_filled(row, CornerRadius::same(12), alpha(c_accent(), 9));
                             p.rect_stroke(
                                 row,
                                 CornerRadius::same(12),
-                                Stroke::new(1.0, alpha(LIME, 40)),
+                                Stroke::new(1.0, alpha(c_accent(), 40)),
                                 egui::StrokeKind::Inside,
                             );
                             p.rect_filled(
@@ -687,26 +630,24 @@ impl App {
                                     Vec2::new(3.0, row.height() - 24.0),
                                 ),
                                 CornerRadius::same(2),
-                                LIME,
+                                c_accent(),
                             );
                         }
 
-                        // Time column
                         p.text(
                             Pos2::new(row.left() + 10.0, row.top() + 16.0),
                             Align2::LEFT_CENTER,
                             occ.start.format("%H:%M"),
                             FontId::new(11.5, FontFamily::Monospace),
                             if live {
-                                LIME
+                                c_accent()
                             } else if past {
-                                DIM
+                                c_dim()
                             } else {
-                                MUTED
+                                c_muted()
                             },
                         );
 
-                        // Vertical rail + colored dot
                         let rail_x = row.left() + 60.0;
                         let dot_y = row.top() + 16.0;
                         let rail_col = alpha(Color32::WHITE, 18);
@@ -728,7 +669,7 @@ impl App {
                                 Stroke::new(1.0, rail_col),
                             );
                         }
-                        p.circle_filled(Pos2::new(rail_x, dot_y), 8.0, PANEL);
+                        p.circle_filled(Pos2::new(rail_x, dot_y), 8.0, c_panel());
                         if live {
                             p.circle_stroke(
                                 Pos2::new(rail_x, dot_y),
@@ -742,16 +683,15 @@ impl App {
                             if past { alpha(accent, 120) } else { accent },
                         );
 
-                        // Right tag: live / done / due-in
                         let (tag_text, tag_col) = if live {
-                            ("LIVE".to_string(), LIME)
+                            ("LIVE".to_string(), c_accent())
                         } else if past {
-                            ("DONE".to_string(), DIM)
+                            ("DONE".to_string(), c_dim())
                         } else {
                             let secs = ((start_ms - now) / 1000).max(0);
                             (
                                 format!("in {}", fmt_duration(secs)),
-                                mix(accent, TEXT, 0.15),
+                                mix(accent, c_text(), 0.15),
                             )
                         };
                         let tag_left = paint_tag(
@@ -762,7 +702,6 @@ impl App {
                             tag_col,
                         );
 
-                        // Name + meta line
                         let name_x = rail_x + 20.0;
                         let text_w = (tag_left - 10.0 - name_x).max(20.0);
                         p.text(
@@ -771,11 +710,11 @@ impl App {
                             ellipsize(&occ.name, text_w, 13.5),
                             FontId::new(13.5, bold_family()),
                             if live {
-                                LIME
+                                c_accent()
                             } else if past {
-                                MUTED
+                                c_muted()
                             } else {
-                                TEXT
+                                c_text()
                             },
                         );
                         let dur_min = (occ.end - occ.start).num_minutes().max(0);
@@ -791,16 +730,16 @@ impl App {
                             Align2::LEFT_CENTER,
                             ellipsize(&meta, text_w, 11.5),
                             FontId::new(11.5, FontFamily::Proportional),
-                            if past { DIM } else { MUTED },
+                            if past { c_dim() } else { c_muted() },
                         );
                     }
                 }
             });
             if go_plan {
-                self.go(View::Plan);
+                goto = Some(View::Plan);
             }
 
-            ui.add_space(16.0);
+            ui.add_space(14.0);
 
             // ----- Tasks
             let mut toggle_id: Option<String> = None;
@@ -824,7 +763,7 @@ impl App {
                         ui.label(kicker("One at a time"));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            ui.label(strong("Tasks", 17.0, TEXT));
+                            ui.label(strong("Tasks", 17.0, c_text()));
                             let count_txt = if open_count > 0 {
                                 format!("{open_count} open")
                             } else {
@@ -833,7 +772,7 @@ impl App {
                             widgets::badge(
                                 ui,
                                 &count_txt,
-                                if open_count > 0 { LIME } else { DIM },
+                                if open_count > 0 { c_accent() } else { c_dim() },
                             );
                         });
                     });
@@ -848,7 +787,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let (ico, _) =
                         ui.allocate_exact_size(Vec2::new(20.0, 38.0), Sense::hover());
-                    widgets::paint_icon(ui.painter(), "plus", ico.center(), 16.0, MUTED);
+                    widgets::paint_icon(ui.painter(), "plus", ico.center(), 16.0, c_muted());
                     let input_w = (ui.available_width() - 78.0).max(140.0);
                     let resp = widgets::text_input_sized(
                         ui,
@@ -898,9 +837,9 @@ impl App {
                         let txt_str = ellipsize(&task.text, text_w, 13.5);
                         let mut txt = egui::RichText::new(txt_str).size(13.5);
                         txt = if task.done {
-                            txt.color(DIM).strikethrough()
+                            txt.color(c_dim()).strikethrough()
                         } else {
-                            txt.color(TEXT)
+                            txt.color(c_text())
                         };
                         child.label(txt);
                         if hovered {
@@ -937,7 +876,257 @@ impl App {
                 self.st.clear_done_tasks();
                 self.save();
             }
-            ui.add_space(8.0);
+
+            // ----- Session recall note (sessions over 15 minutes)
+            if let Some(rec) = &active_recall {
+                ui.add_space(14.0);
+                let mut save_recall = false;
+                let mut dismiss_recall = false;
+                widgets::card(ui, |ui| {
+                    ui.label(kicker("Session note"));
+                    ui.add_space(2.0);
+                    ui.label(strong("How did that session go?", 17.0, c_text()));
+                    let label_txt = if rec.label.trim().is_empty() {
+                        "Focus session".to_string()
+                    } else {
+                        rec.label.clone()
+                    };
+                    ui.label(label(
+                        &format!("{} · {} · {label_txt}", fmt_hm(rec.sec / 60), "recall"),
+                        12.0,
+                        c_muted(),
+                    ));
+                    ui.add_space(8.0);
+                    Frame::new()
+                        .fill(c_card_hi())
+                        .stroke(Stroke::new(1.0, c_border()))
+                        .corner_radius(CornerRadius::same(12))
+                        .inner_margin(Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(
+                                TextEdit::multiline(&mut self.recall_text)
+                                    .hint_text(
+                                        RichText::new(
+                                            "What stuck? What would you change next time?",
+                                        )
+                                        .color(c_dim()),
+                                    )
+                                    .frame(Frame::NONE)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(3)
+                                    .text_color(c_text()),
+                            );
+                        });
+                    if self.recall_text.chars().count() > 600 {
+                        let cut: String = self.recall_text.chars().take(600).collect();
+                        self.recall_text = cut;
+                    }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if widgets::primary(ui, "Save note", true).clicked() {
+                            save_recall = true;
+                        }
+                        if widgets::ghost(ui, "Not now").clicked() {
+                            dismiss_recall = true;
+                        }
+                    });
+                });
+                if save_recall {
+                    let txt = self.recall_text.trim().chars().take(600).collect::<String>();
+                    if let Some(id) = self.recall_for.clone() {
+                        if let Some(r) = self.st.sessions.iter_mut().find(|r| r.id == id) {
+                            r.recall = txt;
+                        }
+                        self.save();
+                    }
+                    self.recall_for = None;
+                    self.recall_text.clear();
+                } else if dismiss_recall {
+                    self.recall_for = None;
+                    self.recall_text.clear();
+                }
+            }
+
+            // ----- End-of-day debrief
+            let hour = chrono::DateTime::from_timestamp_millis(now)
+                .map(|dt| dt.with_timezone(&chrono::Local).hour())
+                .unwrap_or(12);
+            let today_actual = self.st.today_minutes(now);
+            let show_debrief = saved_debrief.is_some()
+                || today_actual > 0
+                || hour >= 17
+                || self.debrief_day == day_key
+                || self.debrief_edit;
+            if show_debrief {
+                ui.add_space(14.0);
+                let mut save_debrief: Option<bool> = None;
+                let mut edit_debrief = false;
+                let saved = if self.debrief_edit {
+                    None
+                } else {
+                    saved_debrief.as_ref()
+                };
+                widgets::card(ui, |ui| {
+                    if let Some(d) = saved {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(kicker("Debrief"));
+                                ui.label(strong("Day debriefed", 17.0, c_text()));
+                            });
+                            widgets::right(ui, |ui| {
+                                widgets::badge(ui, "DONE", GOOD);
+                            });
+                        });
+                        ui.add_space(8.0);
+                        let mood_label = match d.mood.as_str() {
+                            "good" => "Went well",
+                            "mixed" => "Mixed",
+                            "hard" => "Hard day",
+                            _ => "Closed out",
+                        };
+                        ui.label(strong(mood_label, 14.0, c_text()));
+                        if !d.note.trim().is_empty() {
+                            ui.add_space(4.0);
+                            ui.label(label(&d.note, 13.0, c_muted()));
+                        }
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if widgets::ghost(ui, "Edit").clicked() {
+                                edit_debrief = true;
+                            }
+                            if widgets::ghost(ui, "Plan tomorrow").clicked() {
+                                goto = Some(View::Plan);
+                            }
+                        });
+                    } else {
+                        ui.label(kicker("Debrief"));
+                        ui.add_space(2.0);
+                        ui.label(strong("Close the day", 17.0, c_text()));
+                        ui.label(label(
+                            "A moment to notice what worked, then set up tomorrow.",
+                            12.5,
+                            c_muted(),
+                        ));
+                        ui.add_space(10.0);
+                        ui.label(strong("How did it go?", 12.5, c_muted()));
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            for (id, name) in [
+                                ("good", "Went well"),
+                                ("mixed", "Mixed"),
+                                ("hard", "Hard day"),
+                            ] {
+                                if widgets::chip(
+                                    ui,
+                                    name,
+                                    self.debrief_mood == id,
+                                    c_accent(),
+                                )
+                                .clicked()
+                                {
+                                    self.debrief_mood = id.to_string();
+                                }
+                            }
+                        });
+                        ui.add_space(10.0);
+                        Frame::new()
+                            .fill(c_card_hi())
+                            .stroke(Stroke::new(1.0, c_border()))
+                            .corner_radius(CornerRadius::same(12))
+                            .inner_margin(Margin::symmetric(12, 10))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.add(
+                                    TextEdit::multiline(&mut self.debrief_note)
+                                        .hint_text(
+                                            RichText::new("Anything worth remembering?")
+                                                .color(c_dim()),
+                                        )
+                                        .frame(Frame::NONE)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(3)
+                                        .text_color(c_text()),
+                                );
+                            });
+                        if self.debrief_note.chars().count() > 600 {
+                            let cut: String = self.debrief_note.chars().take(600).collect();
+                            self.debrief_note = cut;
+                        }
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.label(label("Replan tomorrow", 12.5, c_muted()));
+                            widgets::right(ui, |ui| {
+                                if widgets::switch(ui, self.debrief_replan, c_accent()).clicked()
+                                {
+                                    self.debrief_replan = !self.debrief_replan;
+                                }
+                            });
+                        });
+                        ui.add_space(10.0);
+                        if widgets::primary_block(ui, "Save debrief", true).clicked() {
+                            save_debrief = Some(false);
+                        }
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            widgets::right(ui, |ui| {
+                                if widgets::ghost(ui, "Save & plan tomorrow").clicked() {
+                                    save_debrief = Some(true);
+                                }
+                            });
+                        });
+                    }
+                });
+                if edit_debrief {
+                    if let Some(d) = &saved_debrief {
+                        self.debrief_mood = d.mood.clone();
+                        self.debrief_note = d.note.clone();
+                        self.debrief_replan = d.replan;
+                    }
+                    self.debrief_day = day_key.clone();
+                    self.debrief_edit = true;
+                }
+                if let Some(go_tomorrow) = save_debrief {
+                    let note: String = self
+                        .debrief_note
+                        .trim()
+                        .chars()
+                        .take(600)
+                        .collect();
+                    let d = Debrief {
+                        mood: if self.debrief_mood.is_empty() {
+                            "mixed".to_string()
+                        } else {
+                            self.debrief_mood.clone()
+                        },
+                        note,
+                        replan: self.debrief_replan,
+                        done_at: now_ms(),
+                    };
+                    self.st.debriefs.insert(day_key.clone(), d);
+                    self.debrief_day.clear();
+                    self.debrief_edit = false;
+                    self.debrief_note.clear();
+                    self.save();
+                    if go_tomorrow {
+                        goto = Some(View::Plan);
+                    }
+                }
+            }
+
+            ui.add_space(12.0);
         });
+
+        if hero_focus {
+            goto = Some(View::Focus);
+        }
+        if hero_plan {
+            goto = Some(View::Plan);
+        }
+        if let Some(v) = goto {
+            self.go(v);
+        }
     }
 }

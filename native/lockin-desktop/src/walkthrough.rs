@@ -69,10 +69,10 @@ pub fn show(
         widgets::ease_out((walk.entered.elapsed().as_secs_f32() / 0.36).clamp(0.0, 1.0))
     };
     let accent = match step {
-        0 => LIME,
+        0 => c_accent(),
         1 => BLUE,
         2 => AMBER,
-        _ => LIME,
+        _ => c_accent(),
     };
 
     let mut result: Option<bool> = None;
@@ -106,16 +106,16 @@ pub fn show(
                     top.allocate_exact_size(Vec2::new(34.0, 34.0), Sense::hover());
                 paint_brand_mark(top.painter(), mark_rect.center(), time, reduced);
             }
-            top.label(strong("Lockin", 15.5, TEXT));
+            top.label(strong("Lockin", 15.5, c_text()));
             {
                 let (pill_rect, _) =
                     top.allocate_exact_size(Vec2::new(104.0, 22.0), Sense::hover());
                 let pp = top.painter();
-                pp.rect_filled(pill_rect, CornerRadius::same(99), alpha(LIME, 16));
+                pp.rect_filled(pill_rect, CornerRadius::same(99), alpha(c_accent(), 16));
                 pp.rect_stroke(
                     pill_rect,
                     CornerRadius::same(99),
-                    Stroke::new(1.0, alpha(LIME, 60)),
+                    Stroke::new(1.0, alpha(c_accent(), 60)),
                     egui::StrokeKind::Inside,
                 );
                 pp.text(
@@ -123,7 +123,7 @@ pub fn show(
                     Align2::CENTER_CENTER,
                     "WALKTHROUGH",
                     FontId::new(9.5, bold_family()),
-                    alpha(LIME, 220),
+                    alpha(c_accent(), 220),
                 );
             }
             top.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -134,7 +134,7 @@ pub fn show(
                 ui.label(label(
                     &format!("{:02} / {:02}", step + 1, SCENES),
                     12.0,
-                    MUTED,
+                    c_muted(),
                 ));
             });
 
@@ -159,9 +159,9 @@ pub fn show(
                     Vec2::new(seg_rect.width(), h),
                 );
                 let fill = if i < step {
-                    alpha(LIME, 110)
+                    alpha(c_accent(), 110)
                 } else if i == step {
-                    mix(alpha(LIME, 90), LIME, active)
+                    mix(alpha(c_accent(), 90), c_accent(), active)
                 } else {
                     Color32::from_rgb(32, 37, 47)
                 };
@@ -184,14 +184,14 @@ pub fn show(
                     error.clear();
                 }
             } else {
-                foot.label(label("About thirty seconds", 11.5, DIM));
+                foot.label(label("About thirty seconds", 11.5, c_dim()));
             }
             p.text(
                 foot_rect.center(),
                 Align2::CENTER_CENTER,
                 "Everything stays on this machine.",
                 FontId::proportional(11.5),
-                DIM,
+                c_dim(),
             );
             foot.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let last = step == SCENES - 1;
@@ -220,7 +220,7 @@ pub fn show(
                 Layout::top_down(Align::Min),
                 |ui| {
                     ui.set_width(WIDTH);
-                    widgets::panel(ui, 24, Margin::same(28), CARD, |ui| {
+                    widgets::panel(ui, 24, Margin::same(28), c_card(), |ui| {
                         ui.set_width(WIDTH - 56.0);
                         paint_emblem_row(ui, step, accent, time, reduced);
                         ui.add_space(10.0);
@@ -273,7 +273,7 @@ fn top_pad(step: usize, height: f32) -> f32 {
 // ---------------------------------------------------------------------------
 
 fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced: bool) {
-    p.rect_filled(rect, CornerRadius::ZERO, BG);
+    p.rect_filled(rect, CornerRadius::ZERO, c_bg());
     let breath = if reduced {
         0.0
     } else {
@@ -285,7 +285,7 @@ fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced
         Pos2::new(rect.left() + rect.width() * 0.16, rect.top() - rect.height() * 0.05),
         rect.width() * 0.62,
         rect.height() * 0.85,
-        LIME,
+        c_accent(),
         0.055 + 0.012 * breath,
     );
     widgets::radial_glow(
@@ -293,7 +293,7 @@ fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced
         Pos2::new(rect.right() - rect.width() * 0.05, rect.bottom() + rect.height() * 0.02),
         rect.width() * 0.55,
         rect.height() * 0.72,
-        if step == 1 { LIME } else { BLUE },
+        if step == 1 { c_accent() } else { BLUE },
         0.035 + 0.008 * breath,
     );
     widgets::radial_glow(
@@ -304,7 +304,7 @@ fn paint_backdrop(p: &egui::Painter, rect: Rect, step: usize, time: f32, reduced
         match step {
             1 => BLUE,
             2 => AMBER,
-            _ => LIME,
+            _ => c_accent(),
         },
         0.03,
     );
@@ -351,8 +351,8 @@ fn paint_brand_mark(p: &egui::Painter, c: Pos2, time: f32, reduced: bool) {
         (time * 1.1).sin() * 0.5 + 0.5
     };
     let _ = wave;
-    widgets::ring_glow(p, c, 10.0, 2.8, 0.72, LIME, 0.0);
-    p.circle_filled(c, 2.6, LIME);
+    widgets::ring_glow(p, c, 10.0, 2.8, 0.72, c_accent(), 0.0);
+    p.circle_filled(c, 2.6, c_accent());
 }
 
 fn arc_stroke(
@@ -401,7 +401,7 @@ fn paint_emblem_row(ui: &mut Ui, step: usize, accent: Color32, time: f32, reduce
         p.circle_filled(
             Pos2::new(c.x + sat.cos() * 25.0, c.y + sat.sin() * 25.0),
             1.7,
-            alpha(MUTED, 170),
+            alpha(c_muted(), 170),
         );
         // Center icon per scene.
         match step {
@@ -448,20 +448,20 @@ fn paint_kicker_title(ui: &mut Ui, kicker: &str, a: &str, b: &str) {
     ui.label(
         egui::RichText::new(kicker.to_uppercase())
             .size(10.5)
-            .color(alpha(LIME, 210))
+            .color(alpha(c_accent(), 210))
             .family(bold_family()),
     );
     ui.add_space(2.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(strong(a, 34.0, TEXT));
-        ui.label(strong(b, 34.0, LIME));
+        ui.label(strong(a, 34.0, c_text()));
+        ui.label(strong(b, 34.0, c_accent()));
     });
     ui.add_space(2.0);
 }
 
 fn lead(ui: &mut Ui, text: &str) {
-    ui.label(label(text, 13.5, MUTED));
+    ui.label(label(text, 13.5, c_muted()));
 }
 
 // ---------------------------------------------------------------------------
@@ -475,14 +475,14 @@ fn scene_welcome(ui: &mut Ui, st: &mut State) {
         "Lockin turns your exam, your goal and your week into one quiet rhythm — a focus clock, a plan you can paint, and a guard that closes everything else.",
     );
     ui.add_space(16.0);
-    ui.label(label("What should we call you?", 12.0, MUTED));
+    ui.label(label("What should we call you?", 12.0, c_muted()));
     ui.add_space(2.0);
     let _ = widgets::text_input_sized(ui, &mut st.profile.name, "Your name", WIDTH - 56.0);
     ui.add_space(6.0);
     ui.label(label(
         "Optional — you can change it later, and nothing leaves this machine.",
         11.5,
-        DIM,
+        c_dim(),
     ));
 }
 
@@ -498,14 +498,14 @@ fn scene_aim(ui: &mut Ui, st: &mut State, error: &mut String) {
         ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
         for name in presets {
             let on = st.profile.exam.trim().eq_ignore_ascii_case(name);
-            if widgets::chip(ui, name, on, LIME).clicked() {
+            if widgets::chip(ui, name, on, c_accent()).clicked() {
                 st.profile.exam = name.to_string();
                 error.clear();
             }
         }
     });
     ui.add_space(8.0);
-    ui.label(label("Exam or goal", 11.5, MUTED));
+    ui.label(label("Exam or goal", 11.5, c_muted()));
     ui.add_space(2.0);
     if widgets::text_input_sized(ui, &mut st.profile.exam, "e.g. JEE Advanced", WIDTH - 56.0)
         .changed()
@@ -513,7 +513,7 @@ fn scene_aim(ui: &mut Ui, st: &mut State, error: &mut String) {
         error.clear();
     }
     ui.add_space(6.0);
-    ui.label(label("Exam date (optional, YYYY-MM-DD)", 11.5, MUTED));
+    ui.label(label("Exam date (optional, YYYY-MM-DD)", 11.5, c_muted()));
     ui.add_space(2.0);
     if widgets::text_input_sized(ui, &mut st.profile.exam_date, "2027-05-01", WIDTH - 56.0)
         .changed()
@@ -528,7 +528,7 @@ fn scene_aim(ui: &mut Ui, st: &mut State, error: &mut String) {
         ui.label(label(
             "Add a date to see the countdown on Today — or leave it for later.",
             11.5,
-            DIM,
+            c_dim(),
         ));
     } else if let Ok(d) = NaiveDate::parse_from_str(&date, "%Y-%m-%d") {
         let days = (d - Local::now().date_naive()).num_days();
@@ -539,11 +539,11 @@ fn scene_aim(ui: &mut Ui, st: &mut State, error: &mut String) {
         } else {
             (format!("{}", days.abs()), "days since — check the date?".to_string())
         };
-        widgets::panel(ui, R_MD, Margin::symmetric(14, 10), CARD_HI, |ui| {
+        widgets::panel(ui, R_MD, Margin::symmetric(14, 10), c_card_hi(), |ui| {
             ui.horizontal(|ui| {
-                ui.label(strong(&num, 23.0, if days >= 0 { LIME } else { WARM }));
+                ui.label(strong(&num, 23.0, if days >= 0 { c_accent() } else { WARM }));
                 ui.add_space(2.0);
-                ui.label(label(&tail, 12.0, MUTED));
+                ui.label(label(&tail, 12.0, c_muted()));
                 widgets::right(ui, |ui| {
                     ui.label(kicker("Countdown"));
                 });
@@ -565,7 +565,7 @@ fn scene_goal(ui: &mut Ui, st: &mut State) {
         ui.spacing_mut().item_spacing.x = 18.0;
         ui.vertical(|ui| {
             ui.set_width(360.0);
-            ui.label(strong(&lockin_core::fmt_hm(st.settings.goal_min), 46.0, LIME));
+            ui.label(strong(&lockin_core::fmt_hm(st.settings.goal_min), 46.0, c_accent()));
             ui.label(label(
                 if st.settings.goal_min <= 60 {
                     "a gentle bar"
@@ -573,14 +573,14 @@ fn scene_goal(ui: &mut Ui, st: &mut State) {
                     "a real bar, not a fantasy"
                 },
                 12.0,
-                MUTED,
+                c_muted(),
             ));
             ui.add_space(12.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
                 for h in [1i64, 2, 3, 4, 6] {
                     let on = st.settings.goal_min == h * 60;
-                    if widgets::chip(ui, &format!("{h}h"), on, LIME).clicked() {
+                    if widgets::chip(ui, &format!("{h}h"), on, c_accent()).clicked() {
                         st.settings.goal_min = h * 60;
                     }
                 }
@@ -592,7 +592,7 @@ fn scene_goal(ui: &mut Ui, st: &mut State) {
             ui.label(label(
                 &format!("{} to {} · about {:.1} h a day", lockin_core::fmt_hm(15), lockin_core::fmt_hm(720), st.settings.goal_min as f32 / 60.0),
                 11.5,
-                DIM,
+                c_dim(),
             ));
         });
         let (rect, _) = ui.allocate_exact_size(Vec2::new(180.0, 132.0), Sense::hover());
@@ -602,11 +602,11 @@ fn scene_goal(ui: &mut Ui, st: &mut State) {
 
 fn paint_week_preview(ui: &mut Ui, rect: Rect, goal_min: i64) {
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(R_MD), CARD_HI);
+    p.rect_filled(rect, CornerRadius::same(R_MD), c_card_hi());
     p.rect_stroke(
         rect,
         CornerRadius::same(R_MD),
-        Stroke::new(1.0, BORDER),
+        Stroke::new(1.0, c_border()),
         egui::StrokeKind::Inside,
     );
     let fill = widgets::smooth((goal_min as f32 / 360.0).clamp(0.0, 1.0));
@@ -622,14 +622,14 @@ fn paint_week_preview(ui: &mut Ui, rect: Rect, goal_min: i64) {
         let track = Rect::from_min_max(Pos2::new(x - 5.0, top_y), Pos2::new(x + 5.0, base_y));
         p.rect_filled(track, CornerRadius::same(5), Color32::from_white_alpha(10));
         let bar = Rect::from_min_max(Pos2::new(x - 5.0, base_y - h), Pos2::new(x + 5.0, base_y));
-        let accent = if i == 3 { LIME2 } else { alpha(LIME, 205) };
+        let accent = if i == 3 { c_accent2() } else { alpha(c_accent(), 205) };
         p.rect_filled(bar, CornerRadius::same(5), accent);
         p.text(
             Pos2::new(x, base_y + 13.0),
             Align2::CENTER_CENTER,
             days[i],
             FontId::new(10.5, bold_family()),
-            if i == 3 { LIME } else { DIM },
+            if i == 3 { c_accent() } else { c_dim() },
         );
     }
 }
@@ -648,7 +648,7 @@ fn scene_ready(ui: &mut Ui, st: &mut State, error: &mut String) {
         "Here's the shape of your setup. Every piece can be changed later in Settings.",
     );
     ui.add_space(12.0);
-    widgets::panel(ui, R_MD, Margin::symmetric(16, 10), CARD_HI, |ui| {
+    widgets::panel(ui, R_MD, Margin::symmetric(16, 10), c_card_hi(), |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         let exam = if st.profile.exam.trim().is_empty() {
             "Not set yet".to_string()
@@ -668,7 +668,7 @@ fn scene_ready(ui: &mut Ui, st: &mut State, error: &mut String) {
         } else {
             date.clone()
         };
-        summary_row(ui, LIME, "Name", if name.is_empty() { "Student" } else { &name });
+        summary_row(ui, c_accent(), "Name", if name.is_empty() { "Student" } else { &name });
         summary_row(ui, BLUE, "Aim", &exam);
         summary_row(ui, AMBER, "Countdown", &countdown);
         summary_row(ui, VIOLET, "Daily bar", &lockin_core::fmt_hm(st.settings.goal_min));
@@ -682,7 +682,7 @@ fn scene_ready(ui: &mut Ui, st: &mut State, error: &mut String) {
     let tile_w = (WIDTH - 56.0 - gap * 2.0) / 3.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
-        feature_tile(ui, tile_w, 0, LIME, "Focus clock", "Timer, pomodoro, stopwatch");
+        feature_tile(ui, tile_w, 0, c_accent(), "Focus clock", "Timer, pomodoro, stopwatch");
         feature_tile(ui, tile_w, 1, BLUE, "Paint your week", "Brush, drag, resize blocks");
         feature_tile(ui, tile_w, 2, VIOLET, "Guard", "Close sites and apps on cue");
     });
@@ -690,7 +690,7 @@ fn scene_ready(ui: &mut Ui, st: &mut State, error: &mut String) {
     ui.label(label(
         "We'll sketch a starter week — Deep work, Revision and Sleep — that you can repaint on Plan.",
         11.5,
-        DIM,
+        c_dim(),
     ));
 }
 
@@ -699,9 +699,9 @@ fn summary_row(ui: &mut Ui, accent: Color32, key: &str, value: &str) {
         let (r, _) = ui.allocate_exact_size(Vec2::new(10.0, 22.0), Sense::hover());
         ui.painter()
             .circle_filled(r.center(), 3.0, accent);
-        ui.label(label(key, 12.0, MUTED));
+        ui.label(label(key, 12.0, c_muted()));
         widgets::right(ui, |ui| {
-            ui.label(strong(value, 12.5, TEXT));
+            ui.label(strong(value, 12.5, c_text()));
         });
     });
     ui.add_space(1.0);
@@ -713,7 +713,7 @@ fn feature_tile(ui: &mut Ui, w: f32, kind: usize, accent: Color32, title: &str, 
         Layout::top_down(Align::Min),
         |ui| {
             ui.set_width(w);
-            widgets::panel(ui, R_MD, Margin::symmetric(12, 10), CARD_HI, |ui| {
+            widgets::panel(ui, R_MD, Margin::symmetric(12, 10), c_card_hi(), |ui| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::hover());
                 let p = ui.painter();
                 let c = rect.center();
@@ -755,8 +755,8 @@ fn feature_tile(ui: &mut Ui, w: f32, kind: usize, accent: Color32, title: &str, 
                     }
                 }
                 ui.add_space(4.0);
-                ui.label(strong(title, 12.5, TEXT));
-                ui.label(label(sub, 10.5, MUTED));
+                ui.label(strong(title, 12.5, c_text()));
+                ui.label(label(sub, 10.5, c_muted()));
             });
         },
     );

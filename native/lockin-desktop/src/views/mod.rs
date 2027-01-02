@@ -47,15 +47,15 @@ pub fn pill(ui: &mut Ui, text: &str, color: egui::Color32) -> egui::Response {
 pub fn empty(ui: &mut Ui, title: &str, sub: &str) {
     ui.vertical_centered(|ui| {
         ui.add_space(10.0);
-        ui.label(crate::theme::strong(title, 14.0, crate::theme::TEXT));
-        ui.label(crate::theme::label(sub, 12.0, crate::theme::MUTED));
+        ui.label(crate::theme::strong(title, 14.0, crate::theme::c_text()));
+        ui.label(crate::theme::label(sub, 12.0, crate::theme::c_muted()));
         ui.add_space(10.0);
     });
 }
 
 /// A labeled form field: label above an input.
 pub fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
-    ui.label(crate::theme::label(label, 11.5, crate::theme::MUTED));
+    ui.label(crate::theme::label(label, 11.5, crate::theme::c_muted()));
     add(ui);
 }
 
