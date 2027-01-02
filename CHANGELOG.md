@@ -88,9 +88,9 @@ the Android shell follows once it ships.
   browser launches through `ShellExecuteW`, and Settings shows **Open browser
   again** and **Cancel** while sign-in is pending.
 - **Native desktop mobile-parity redesign.** The native shell now follows the
-  phone UI instead of a desktop dashboard: a slim titlebar and a bottom five-tab
-  bar (Home, Plan, Focus, Phone, You) over one centered, full-width scrolling
-  column, with live appearance controls for look (Study, Warm, Nocturne,
+  phone UI instead of a desktop dashboard: a slim titlebar, a vertical left rail
+  (Today, Focus, Plan, Blocking, Progress, Settings) and one centered scrolling
+  column up to 820 px wide, with live appearance controls for look (Study, Warm, Nocturne,
   Momentum), accent (lime, brass, violet, amber, cyan, rose) and dim. Parity
   features land across the app: the exam catalogue with a Today countdown;
   Focus soundscapes (brown noise and rain, synthesized offline and gated by the

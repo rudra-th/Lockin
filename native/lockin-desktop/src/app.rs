@@ -954,36 +954,6 @@ impl App {
         }
     }
 
-    fn tabbar(&mut self, ui: &mut Ui) {
-        let tabs = [
-            (View::Today, "Today", "Home"),
-            (View::Plan, "Plan", "Plan"),
-            (View::Focus, "Focus", "Focus"),
-            (View::Blocking, "Blocking", "Phone"),
-            (View::Settings, "Settings", "You"),
-        ];
-        let mut clicked = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let avail = ui.available_width();
-            let w = ((avail - 16.0) / 5.0).max(52.0);
-            let pad = ((avail - w * 5.0 - 16.0) * 0.5).max(0.0);
-            if pad > 0.0 {
-                ui.add_space(pad);
-            }
-            for (view, icon, label) in tabs {
-                let active = self.view == view
-                    || (view == View::Today && self.view == View::Progress);
-                if widgets::tab_item(ui, icon, label, active, w).clicked() {
-                    clicked = Some(view);
-                }
-            }
-        });
-        if let Some(v) = clicked {
-            self.go(v);
-        }
-    }
-
     fn rail(&mut self, ui: &mut Ui) {
         let rail_rect = ui.max_rect();
         // One restrained corner wash; the rail stays mostly flat ink.
@@ -1557,20 +1527,20 @@ impl eframe::App for App {
         ui.ctx().request_repaint_after(wait);
 
         egui::Panel::top("titlebar")
-            .exact_size(44.0)
+            .exact_size(48.0)
             .show_separator_line(false)
-            .frame(Frame::new().fill(c_bg()).inner_margin(Margin::symmetric(14, 0)))
+            .frame(Frame::new().fill(c_bg()).inner_margin(Margin::symmetric(16, 0)))
             .show(ui, |ui| self.titlebar(ui));
 
-        egui::Panel::bottom("tabbar")
-            .exact_size(64.0)
+        egui::Panel::left("rail")
+            .exact_size(224.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(c_bg2()).inner_margin(Margin::symmetric(12, 5)))
-            .show(ui, |ui| self.tabbar(ui));
+            .frame(Frame::new().fill(c_bg2()).inner_margin(Margin::symmetric(14, 14)))
+            .show(ui, |ui| self.rail(ui));
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(c_bg()).inner_margin(Margin::symmetric(0, 14)))
+            .frame(Frame::new().fill(c_bg()).inner_margin(Margin::symmetric(28, 18)))
             .show(ui, |ui| {
                 // Soft phone-style aurora: quiet corner washes, no grid.
                 let rect = ui.max_rect();
@@ -1600,7 +1570,7 @@ impl eframe::App for App {
                     0.018,
                 );
                 let full_w = ui.available_width();
-                let col_w = full_w.min(760.0);
+                let col_w = full_w.min(820.0);
                 let side = ((full_w - col_w) * 0.5).max(0.0);
                 ui.horizontal_top(|ui| {
                     if side > 0.0 {
