@@ -63,6 +63,9 @@ import {
   normalizeStudy, isStudyChannel, addStudyChannel, removeStudyChannel, studyVerdict,
   studyCss, studySummary,
 } from '../../shared/core/study.js';
+import {
+  SETUP_RECOMMENDATION, recommendedSetup, studyFloorForGoal, weekendTargetFor,
+} from '../../shared/core/setup.js';
 import { parseOmnibox, omniboxHint } from '../../shared/core/omnibox.js';
 import { authErrorMessage, errorCodeOf, isCancel } from '../../shared/core/auth-errors.js';
 import { storeProblem, quarantineKey } from '../../shared/core/store-guard.js';
@@ -3046,6 +3049,67 @@ export async function runSelfCheck(reporter, { dom = false } = {}) {
     eq(out.rules[0].host, 'youtube.com');
     eq(out.rules[0].urlFilter, '||youtube.com/shorts');
     eq(compileRules({ policy, now: 2000 }).count, 0);
+  });
+
+  group('Opening film setup');
+  test('recommended setup fills every setting with sensible defaults', () => {
+    const rec = recommendedSetup();
+    eq(rec.theme, 'dark');
+    eq(rec.look, 'study');
+    eq(rec.accent, 'lime');
+    eq(rec.wakelock, true);
+    eq(rec.notifs, true);
+    eq(rec.nudge, true);
+    eq(rec.nudgeAt, 1200);
+    eq(rec.scheduleAlarms, true);
+    eq(rec.alarmSound, true);
+    eq(rec.alarmVibrate, true);
+    eq(rec.endAlerts, true);
+    eq(rec.alarmTone, 'bell');
+    eq(rec.tactile, true);
+    eq(rec.remindDefault, 5);
+    eq(rec.planNudge, true);
+    eq(rec.planNudgeAt, 1290);
+    eq(rec.planOn, true);
+    eq(rec.pomo, { focus: 25, break: 5, cycles: 3 });
+    eq(rec.study, { youtube: true, floorMin: 5 });
+    eq(rec.minimums, { on: true, sleep: 480, study: 120 });
+    eq(rec.alarmFullScreen, true);
+    eq(SETUP_RECOMMENDATION.alarmFullScreen, true);
+    eq(Object.isFrozen(SETUP_RECOMMENDATION), true);
+  });
+  test('the study floor follows the daily target on a 30-minute grid', () => {
+    eq(studyFloorForGoal(120), 120);
+    eq(studyFloorForGoal(90), 90);
+    eq(studyFloorForGoal(45), 60);
+    eq(studyFloorForGoal(30), 60);
+    eq(studyFloorForGoal(240), 240);
+    eq(studyFloorForGoal(400), 360);
+    eq(studyFloorForGoal(0), 120);
+    eq(studyFloorForGoal('nonsense'), 120);
+    eq(studyFloorForGoal(-60), 120);
+  });
+  test('weekends aim for half the weekday bar, never below 15 minutes', () => {
+    eq(weekendTargetFor(120), 60);
+    eq(weekendTargetFor(90), 45);
+    eq(weekendTargetFor(20), 15);
+    eq(weekendTargetFor(10), 15);
+    eq(weekendTargetFor(0), 60);
+    eq(weekendTargetFor(-30), 60);
+    eq(weekendTargetFor(600), 300);
+    eq(weekendTargetFor(5000), 600);
+  });
+  test('each call returns a fresh editable patch', () => {
+    const a = recommendedSetup(180);
+    a.pomo.focus = 50;
+    a.study.floorMin = 12;
+    a.minimums.study = 300;
+    const b = recommendedSetup(180);
+    eq(b.pomo.focus, 25);
+    eq(b.study.floorMin, 5);
+    eq(b.minimums.study, 180);
+    eq(SETUP_RECOMMENDATION.pomo.focus, 25);
+    eq(SETUP_RECOMMENDATION.study.floorMin, 5);
   });
 
   group('Unlock ceremony');

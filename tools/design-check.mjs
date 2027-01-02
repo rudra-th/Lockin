@@ -282,7 +282,7 @@ window.__lockinFilm = async function () {
   };
   await sleep(300);
   await collect('01');
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 24; i++) {
     if (document.body.dataset.view !== 'start') break;
     let primary = [...document.querySelectorAll('#view .btn-primary')]
       .filter((n) => n.offsetParent !== null && !n.disabled);
@@ -295,8 +295,8 @@ window.__lockinFilm = async function () {
     if (!primary.length) break;
     primary[primary.length - 1].click();
     await sleep(650);
-    /* The last scene opens the plan, so the film is over when the Plan page
-       takes the screen; do not record it as a sixth film scene. */
+    /* The finale opens the plan, so the film is over when the Plan page
+       takes the screen; do not record it as a film scene. */
     if (document.body.dataset.view === 'start') await collect(String(i + 2).padStart(2, '0'));
   }
   return scenes;

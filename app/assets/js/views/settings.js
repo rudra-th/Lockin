@@ -1117,60 +1117,145 @@ function planIcsText() {
   return icsFromModel(model, { calendarName: 'Lockin plan' });
 }
 
-function nfcCard() {
-  const input = el('input', {
-    class: 'input', type: 'text',
-    'aria-label': 'Text or link to write to the tag',
-    placeholder: 'https://lockin.surge.sh/',
-  });
-  const planLink = buildPlanLink(Store.schedules());
-  input.value = planLink || 'https://lockin.surge.sh/';
+const NFC_ACTION_BASE = 'https://lockin.surge.sh/actions/';
 
-  const writeBtn = el('button', {
-    class: 'btn btn-primary btn-block', type: 'button', disabled: true,
-  }, svg('phone', 16), 'Write NFC tag');
-  const status = el('p', { class: 'muted nfc-status', role: 'status' }, 'Checking NFC...');
+/* Ready-made jobs for a tag. Deep links come first because they do the thing
+   on tap; links are for phones that just need a page. */
+function nfcPresets() {
+  const planLink = buildPlanLink(Store.schedules());
+  return [
+    {
+      id: 'actions',
+      title: 'Do something',
+      badge: 'Deep link',
+      note: 'The tag opens Lockin and runs the action. On a phone without Lockin, it shows a page with the install link.',
+      items: [
+        { id: 'focus25', label: 'Focus 25', desc: '25-minute session', icon: 'clock', url: `${NFC_ACTION_BASE}focus?min=25` },
+        { id: 'focus50', label: 'Focus 50', desc: '50-minute session', icon: 'clock', url: `${NFC_ACTION_BASE}focus?min=50` },
+        { id: 'focus90', label: 'Focus 90', desc: '90-minute deep block', icon: 'clock', url: `${NFC_ACTION_BASE}focus?min=90` },
+        { id: 'pomodoro', label: 'Pomodoro', desc: 'Focus rounds and breaks', icon: 'repeat', url: `${NFC_ACTION_BASE}pomodoro` },
+        { id: 'stopwatch', label: 'Stopwatch', desc: 'Starts and keeps running', icon: 'play', url: `${NFC_ACTION_BASE}stopwatch` },
+        { id: 'open-home', label: 'Open Today', desc: 'Target and next block', icon: 'target', url: `${NFC_ACTION_BASE}open?to=home` },
+        { id: 'open-schedule', label: 'Open Plan', desc: 'The week’s blocks', icon: 'calendar', url: `${NFC_ACTION_BASE}open?to=schedule` },
+        { id: 'open-focus', label: 'Open Focus', desc: 'The session screen', icon: 'clock', url: `${NFC_ACTION_BASE}open?to=focus` },
+        { id: 'open-settings', label: 'Open You', desc: 'Everything you can change', icon: 'user', url: `${NFC_ACTION_BASE}open?to=settings` },
+      ],
+    },
+    {
+      id: 'links',
+      title: 'Open a link',
+      note: 'Plain URLs that work on any phone with a browser.',
+      items: [
+        planLink ? { id: 'plan', label: 'My plan link', desc: 'Your timetable as a page', icon: 'calendar', url: planLink } : null,
+        { id: 'site', label: 'Lockin website', desc: 'Downloads and actions', icon: 'spark', url: 'https://lockin.surge.sh/' },
+      ].filter(Boolean),
+    },
+  ];
+}
+
+function nfcCard() {
+  const groups = nfcPresets();
+  const options = new Map();
+  let selected = groups[0].items[0];
+  let ready = false;
+  let writing = false;
+
+  const status = el('p', { class: 'nfc-status', role: 'status' }, 'Checking NFC…');
+  const preview = el('p', { class: 'nfc-preview' });
+  const writeBtn = el('button', { class: 'btn btn-primary btn-block nfc-write', type: 'button', disabled: true });
+
+  function setStatus(text, tone) {
+    status.textContent = text;
+    status.classList.toggle('is-ok', tone === 'ok');
+    status.classList.toggle('is-warn', tone === 'warn');
+  }
+
+  function paint() {
+    for (const [id, btn] of options) {
+      const on = selected.id === id;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    writeBtn.replaceChildren(
+      el('span', { class: 'nfc-write-ico', 'aria-hidden': 'true', innerHTML: svg('phone', 16) }),
+      el('span', {}, writing ? 'Waiting for a tag…' : `Write “${selected.label}” to a tag`));
+    writeBtn.disabled = !ready || writing;
+    preview.textContent = selected.url;
+  }
+
+  const blocks = groups.map((group) => {
+    const grid = el('div', { class: 'nfc-grid', role: 'group', 'aria-label': group.title },
+      group.items.map((it) => {
+        const btn = el('button', {
+          class: 'nfc-opt', type: 'button', 'aria-pressed': 'false',
+          onclick: () => {
+            if (writing) return;
+            selected = it;
+            paint();
+            if (ready) setStatus(`${it.label} selected. Tap write and hold a tag near your phone.`, '');
+          },
+        },
+          el('span', { class: 'nfc-opt-icon', 'aria-hidden': 'true', innerHTML: svg(it.icon, 17) }),
+          el('span', { class: 'nfc-opt-txt' }, el('b', {}, it.label), el('span', {}, it.desc)));
+        options.set(it.id, btn);
+        return btn;
+      }));
+    return el('div', { class: 'nfc-group' },
+      el('div', { class: 'nfc-group-head' },
+        el('span', { class: 'nfc-group-title' }, group.title),
+        group.badge ? el('span', { class: 'nfc-badge' }, group.badge) : null),
+      grid,
+      el('p', { class: 'nfc-note' }, group.note));
+  });
 
   nfcSupport().then((sup) => {
     if (!sup.available) {
-      status.textContent = 'This phone has no NFC reader. Tags work on NFC-capable Android phones.';
-      return;
+      ready = false;
+      setStatus('This phone has no NFC reader. Tags work on NFC-capable Android phones.', 'warn');
+    } else if (!sup.enabled) {
+      ready = false;
+      setStatus('NFC is off. Turn it on in Android settings, then come back.', 'warn');
+    } else {
+      ready = true;
+      setStatus('Pick what the tag should do, then write it. Hold a blank or rewritable tag near the back of your phone.', '');
     }
-    if (!sup.enabled) {
-      status.textContent = 'NFC is off. Turn it on in Android settings, then come back.';
-      return;
-    }
-    status.textContent = 'Writes one text record. Open a tag with any NFC reader app to launch Lockin.';
-    writeBtn.disabled = false;
+    paint();
   }).catch(() => {
-    status.textContent = 'NFC is not available on this device.';
+    ready = false;
+    setStatus('NFC is not available on this device.', 'warn');
+    paint();
   });
 
   writeBtn.addEventListener('click', async () => {
-    const text = input.value.trim() || 'https://lockin.surge.sh/';
-    writeBtn.disabled = true;
-    status.textContent = 'Hold a writable tag near the back of your phone...';
+    if (!ready || writing) return;
+    const choice = selected;
+    writing = true;
+    paint();
+    setStatus(`Hold a tag near the back of your phone to write “${choice.label}”…`, '');
     try {
-      const res = await writeNfcTag(text);
+      const res = await writeNfcTag(choice.url);
+      writing = false;
       if (res.ok) {
-        status.textContent = 'Tag written. Tap it with any phone to open it.';
+        setStatus(`Tag written for “${choice.label}”. Tap it with any phone to run it.`, 'ok');
         hint('NFC tag written');
       } else {
-        status.textContent = res.error || 'That tag could not be written.';
+        setStatus(res.error || 'That tag could not be written.', 'warn');
       }
     } catch (_) {
-      status.textContent = 'That tag could not be written.';
-    } finally {
-      writeBtn.disabled = false;
+      writing = false;
+      setStatus('That tag could not be written.', 'warn');
     }
+    paint();
   });
+
+  paint();
 
   return el('div', { class: 'card nfc-card' },
     el('h2', {}, 'NFC tags'),
-    el('p', { class: 'muted', style: 'margin:0 0 10px' },
-      'Stick a tag on your desk: tap it to open Lockin. Change the text below to write a plan link, a focus room, or any note.'),
-    input,
-    writeBtn,
+    el('p', { class: 'muted nfc-lede' },
+      'Stick a tag on your desk or by the door, then tap to start. Pick a ready-made action — there is nothing to type.'),
+    ...blocks,
+    el('div', { class: 'nfc-writewrap' }, writeBtn, preview),
     status,
   );
 }

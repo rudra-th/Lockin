@@ -15,13 +15,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
-        <intent>
-            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
-        </intent>
     </queries>
-
-    <!-- In-app voice planning (SpeechRecognizer); asked for only when tapped. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Optional NFC tag writing; the app works fine on phones without NFC. -->
     <uses-permission android:name="android.permission.NFC" />

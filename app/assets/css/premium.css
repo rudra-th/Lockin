@@ -922,14 +922,238 @@ body[data-nav-enter='push'] .focus-static > * {
 
 /* NFC tag writer */
 
-.nfc-card .input {
-  box-sizing: border-box;
-  width: 100%;
-  margin-bottom: 10px;
+.nfc-card .nfc-lede {
+  margin: 0 0 12px;
 }
 
+.nfc-group { margin: 0 0 14px; }
+.nfc-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.nfc-group-title {
+  font: 600 11px/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+.nfc-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--acc-dim);
+  color: var(--acc);
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.nfc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 420px) {
+  .nfc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.nfc-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+  color: var(--tx);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms var(--ease), background 140ms var(--ease), transform 140ms var(--ease-out);
+}
+.nfc-opt:active { transform: scale(0.985); }
+.nfc-opt.is-on {
+  border-color: color-mix(in srgb, var(--acc) 62%, transparent);
+  background: var(--acc-dim);
+}
+.nfc-opt-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel-3) 80%, transparent);
+  color: var(--tx-2);
+}
+.nfc-opt.is-on .nfc-opt-icon { background: color-mix(in srgb, var(--acc) 20%, transparent); color: var(--acc); }
+.nfc-opt-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nfc-opt-txt b { font: 600 12.5px/1.25 var(--font-sans); }
+.nfc-opt-txt span { font: 400 11px/1.3 var(--font-sans); color: var(--tx-3); }
+.nfc-note { margin: 8px 0 0; font: 400 12px/1.45 var(--font-sans); color: var(--tx-3); }
+.nfc-writewrap { margin-top: 4px; }
+.nfc-write { min-height: 46px; }
+.nfc-preview {
+  margin: 8px 0 0;
+  font: 500 11px/1.35 var(--font-mono, ui-monospace, monospace);
+  color: var(--tx-3);
+  overflow-wrap: anywhere;
+}
 .nfc-status {
   margin: 10px 0 0;
   font-size: 0.8125rem;
   line-height: 1.45;
+  color: var(--tx-3);
+}
+.nfc-status.is-ok { color: var(--acc); }
+.nfc-status.is-warn { color: var(--warn); }
+
+/* ---------- route floor fixes: real 44px targets ---------- */
+
+/* Switch: 44px hit box, 30px visual track drawn on ::before. */
+.switch {
+  width: 50px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  position: relative;
+}
+.switch::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  bottom: 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.switch::after {
+  top: 11px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+}
+.switch[aria-checked='true'] {
+  background: transparent;
+  border-color: transparent;
+}
+.switch[aria-checked='true']::before {
+  background: var(--acc);
+  border-color: var(--acc);
+}
+.switch[aria-checked='true']::after {
+  background: var(--acc-ink);
+  transform: translateX(20px);
+}
+
+/* Focus stepper: keep the round look at 44px. */
+.focus-step {
+  width: 44px;
+  height: 44px;
+}
+
+/* Inline chip button in Progress. */
+.ctl-inline-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Home: exam line and Progress link become real 44px-high targets. */
+.home-exam-line {
+  min-height: 44px;
+  margin-top: 0;
+  padding: 0;
+}
+.hero-link {
+  min-height: 44px;
+  padding: 0 8px;
+  margin: -14px -8px;
+}
+
+/* Plan with AI button reaches 44px. */
+.plan-ai-btn {
+  min-height: 44px;
+}
+
+/* Task row: tick and delete are real 44x44 targets; visuals stay small. */
+.taskrow .tick {
+  width: 44px;
+  height: 44px;
+  margin: -11px -11px -11px -11px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+}
+.taskrow .tick::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border-radius: 7px;
+  border: 1.5px solid var(--line-2);
+  background: transparent;
+  box-sizing: border-box;
+  transition: background 180ms var(--ease), border-color 180ms var(--ease);
+}
+.taskrow .tick::after {
+  display: none;
+}
+.taskrow .tick svg {
+  position: relative;
+  z-index: 1;
+}
+.taskrow.done .tick {
+  background: transparent;
+  border-color: transparent;
+  color: var(--acc-ink);
+}
+.taskrow.done .tick::before {
+  background: var(--acc);
+  border-color: var(--acc);
+}
+.taskrow .del {
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.taskrow .del::after {
+  display: none;
+}
+
+/* Screen time week chart: full-bleed card on phones so 7 columns fit 44px. */
+.screen-chart-card {
+  margin-inline: -20px;
+  padding-inline: 4px;
+  border-radius: 0;
+}
+.screen-chart-card .day-chart:not(.is-month) {
+  gap: 7px;
+}
+
+/* Plan week strip: at 320px drop gaps and bleed slightly into view padding. */
+@media (max-width: 340px) {
+  .plan-strip {
+    gap: 0;
+    margin-inline: -15px;
+  }
+  .screen-chart-card .day-chart:not(.is-month) {
+    gap: 0;
+  }
 }

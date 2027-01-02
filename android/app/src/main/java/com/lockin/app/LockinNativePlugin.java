@@ -25,9 +25,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.provider.Settings;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.util.Base64;
 import android.view.accessibility.AccessibilityManager;
 
@@ -78,8 +75,7 @@ import java.util.Set;
 @CapacitorPlugin(
         name = "LockinNative",
         permissions = {
-                @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }),
-                @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+                @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
         }
 )
 public class LockinNativePlugin extends Plugin {
@@ -87,11 +83,6 @@ public class LockinNativePlugin extends Plugin {
     /** Releases lock task when a strict session's fail-open deadline passes. */
     private final Handler strictTimer = new Handler(Looper.getMainLooper());
     private Runnable strictRelease;
-
-    /* In-app voice capture: live partials and levels go to JS as events. */
-    private SpeechRecognizer speechRecognizer;
-    private boolean speechActive = false;
-    private long lastSpeechLevelAt = 0L;
 
     /* ---------- shell ---------- */
 
@@ -296,249 +287,6 @@ public class LockinNativePlugin extends Plugin {
                 if (conn != null) conn.disconnect();
             }
         }, "lockin-ai-models").start();
-    }
-
-    /* ---------- in-app voice input ---------- */
-
-    @PluginMethod
-    public void startSpeech(PluginCall call) {
-        if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
-            call.reject("Voice input is not available on this device.");
-            return;
-        }
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
-            requestPermissionForAlias("microphone", call, "microphoneCallback");
-            return;
-        }
-        beginSpeech(call);
-    }
-
-    @PermissionCallback
-    private void microphoneCallback(PluginCall call) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
-            call.reject("Microphone permission is needed for voice input.");
-            return;
-        }
-        beginSpeech(call);
-    }
-
-    private void beginSpeech(PluginCall call) {
-        String lang = String.valueOf(call.getString("lang", "")).trim();
-        Activity activity = getActivity();
-        if (activity == null) {
-            call.reject("Voice input is not available right now.");
-            return;
-        }
-        activity.runOnUiThread(() -> {
-            destroySpeechRecognizer(true);
-            try {
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-            } catch (Exception err) {
-                call.reject("Voice input is not available on this device.", err);
-                return;
-            }
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            if (!lang.isEmpty()) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
-            speechActive = true;
-            lastSpeechLevelAt = 0L;
-            speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override
-                public void onReadyForSpeech(Bundle params) {
-                    emitSpeech("ready", null, 0, "");
-                }
-
-                @Override
-                public void onBeginningOfSpeech() {
-                    emitSpeech("speech", null, 0, "");
-                }
-
-                @Override
-                public void onRmsChanged(float rmsdB) {
-                    if (!speechActive) return;
-                    long now = System.currentTimeMillis();
-                    if (now - lastSpeechLevelAt < 60) return;
-                    lastSpeechLevelAt = now;
-                    emitSpeech("level", null, rmsdB, "");
-                }
-
-                @Override
-                public void onBufferReceived(byte[] buffer) {
-                }
-
-                @Override
-                public void onEndOfSpeech() {
-                    if (speechActive) emitSpeech("end", null, 0, "");
-                }
-
-                @Override
-                public void onError(int error) {
-                    if (!speechActive) return;
-                    destroySpeechRecognizer(false);
-                    emitSpeech("error", error, 0, speechErrorMessage(error));
-                }
-
-                @Override
-                public void onResults(Bundle results) {
-                    if (!speechActive) return;
-                    String text = firstSpeechResult(results);
-                    destroySpeechRecognizer(false);
-                    emitSpeech("result", null, 0, text);
-                }
-
-                @Override
-                public void onPartialResults(Bundle partialResults) {
-                    if (!speechActive) return;
-                    String text = firstSpeechResult(partialResults);
-                    if (!text.isEmpty()) emitSpeech("partial", null, 0, text);
-                }
-
-                @Override
-                public void onEvent(int eventType, Bundle params) {
-                }
-            });
-            try {
-                speechRecognizer.startListening(intent);
-            } catch (Exception err) {
-                destroySpeechRecognizer(false);
-                call.reject("Voice input is not available on this device.", err);
-                return;
-            }
-            call.resolve();
-        });
-    }
-
-    @PluginMethod
-    public void stopSpeech(PluginCall call) {
-        Activity activity = getActivity();
-        if (activity == null) {
-            call.resolve();
-            return;
-        }
-        activity.runOnUiThread(() -> {
-            if (speechRecognizer != null && speechActive) {
-                try {
-                    speechRecognizer.stopListening();
-                } catch (Exception ignored) {
-                }
-            }
-            call.resolve();
-        });
-    }
-
-    @PluginMethod
-    public void cancelSpeech(PluginCall call) {
-        Activity activity = getActivity();
-        if (activity == null) {
-            destroySpeechRecognizer(true);
-            call.resolve();
-            return;
-        }
-        activity.runOnUiThread(() -> {
-            destroySpeechRecognizer(true);
-            call.resolve();
-        });
-    }
-
-    private void emitSpeech(String type, Integer code, float level, String text) {
-        JSObject out = new JSObject();
-        out.put("type", type);
-        if (code != null) out.put("code", code.intValue());
-        if ("level".equals(type)) out.put("level", (double) level);
-        if (text != null && !text.isEmpty()) out.put("text", text);
-        notifyListeners("speech", out);
-    }
-
-    private String firstSpeechResult(Bundle bundle) {
-        if (bundle == null) return "";
-        ArrayList<String> rows = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (rows == null || rows.isEmpty()) return "";
-        String first = rows.get(0);
-        return first == null ? "" : first.trim();
-    }
-
-    private String speechErrorMessage(int error) {
-        switch (error) {
-            case SpeechRecognizer.ERROR_AUDIO:
-                return "Microphone error. Check the microphone and try again.";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-                return "Microphone permission is needed for voice input.";
-            case SpeechRecognizer.ERROR_NETWORK:
-            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
-                return "Voice input needs a working connection on this phone.";
-            case SpeechRecognizer.ERROR_NO_MATCH:
-            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
-                return "I didn't catch that. Tap and speak again.";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
-                return "Voice input is already busy. Try again in a moment.";
-            case SpeechRecognizer.ERROR_SERVER:
-                return "The speech service could not answer. Try again.";
-            default:
-                return "Voice input stopped. Tap and try again.";
-        }
-    }
-
-    private void destroySpeechRecognizer(boolean cancel) {
-        SpeechRecognizer recognizer = speechRecognizer;
-        boolean active = speechActive;
-        speechRecognizer = null;
-        speechActive = false;
-        if (recognizer == null) return;
-        if (cancel && active) {
-            try {
-                recognizer.cancel();
-            } catch (Exception ignored) {
-            }
-        }
-        try {
-            recognizer.destroy();
-        } catch (Exception ignored) {
-        }
-    }
-
-    @Override
-    protected void handleOnDestroy() {
-        destroySpeechRecognizer(true);
-        super.handleOnDestroy();
-    }
-
-    /** The system speech sheet; no microphone permission is needed. */
-    @PluginMethod
-    public void recognizeSpeech(PluginCall call) {
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        String prompt = call.getString("prompt", "");
-        if (prompt != null && !prompt.isEmpty()) intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
-        try {
-            startActivityForResult(call, intent, "speechResult");
-        } catch (Exception err) {
-            call.reject("Voice input is not available on this device", err);
-        }
-    }
-
-    @ActivityCallback
-    private void speechResult(PluginCall call, ActivityResult result) {
-        if (call == null) return;
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-            /* Backing out of the speech sheet is not an error. */
-            JSObject out = new JSObject();
-            out.put("text", "");
-            call.resolve(out);
-            return;
-        }
-        ArrayList<String> matches =
-                result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        if (matches == null || matches.isEmpty()) {
-            JSObject out = new JSObject();
-            out.put("text", "");
-            call.resolve(out);
-            return;
-        }
-        JSObject out = new JSObject();
-        out.put("text", matches.get(0));
-        call.resolve(out);
     }
 
     /** Start the APK download; it installs from a notification after verification. */

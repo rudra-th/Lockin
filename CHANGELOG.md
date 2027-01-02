@@ -4,6 +4,41 @@ All notable changes to Lockin. The web app and extension share a version line;
 the Android shell follows once it ships.
 
 
+## 4.2.0 - 2027-01-02
+
+### A walkthrough that sets everything up
+
+- **Every setting, one guided film.** After the exam and plan steps, `/start`
+  now walks through appearance (look, accent, canvas), study focus, Pomodoro
+  rhythm, plan alerts with a live tone preview, bedtime and night minimums,
+  the Android handset extras, optional account and sync, and your data tools.
+- **Recommended choices applied for you.** Nothing needs to be typed or
+  chosen to finish: sensible defaults are live from the first scene and saved
+  as you go, so skipping early still leaves a fully configured app. Replays
+  load your current settings and never reset them.
+- **Richer scenes and motion.** Live look previews, a conic Pomodoro ring,
+  animated alert waveform, day bars, cloud sync diagram and a finale that
+  lists every choice before opening your plan.
+- **Android live state.** The handset and alert scenes show real permission
+  status, open the right settings screen, let you test an alert, and preview
+  the curated NFC presets and Study-only YouTube.
+
+### Better voice typing and NFC tags
+
+- **Keyboard dictation in Plan with AI.** The fragile in-app recogniser and
+  microphone permission are gone. The prompt is a normal text field; a
+  "Dictate" button focuses it and points you to your keyboard's mic.
+- **Curated NFC presets, no typing.** Writing a tag now offers ready actions —
+  Focus 25/50/90, Pomodoro, Stopwatch, open Plan/Focus/Settings/Home, your
+  plan link and the website — written as proper URI records on Android.
+
+### 44px touch targets everywhere
+
+- Real 44px hit boxes for switches, focus steppers, task ticks and delete,
+  Progress chips, the exam line and Progress link, Plan with AI, and full-
+  width week charts and Plan strips at 320px so every control passes the
+  design floor audit.
+
 ## 4.1.0 - 2027-01-02
 
 ### Feedback, requests and the update sheet

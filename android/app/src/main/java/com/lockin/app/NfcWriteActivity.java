@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
 import android.nfc.NfcAdapter;
@@ -27,8 +28,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import java.io.IOException;
 
 /**
- * Writes one NDEF text record to the next NFC tag the user holds near the
- * phone. Launched for result by LockinNativePlugin.writeNfcTag: the activity
+ * Writes one NDEF record to the next NFC tag the user holds near the phone:
+ * a URI record for links (so any phone opens the action page) and a text
+ * record otherwise. Launched for result by LockinNativePlugin.writeNfcTag: the activity
  * shows a centered prompt, listens through foreground dispatch, writes once,
  * and returns RESULT_OK with EXTRA_RESULT_MESSAGE or RESULT_CANCELED with
  * EXTRA_RESULT_ERROR. It gives up after thirty seconds so it can never sit
@@ -155,7 +157,7 @@ public class NfcWriteActivity extends AppCompatActivity {
             String error = null;
             try {
                 NdefMessage message = new NdefMessage(
-                        new NdefRecord[]{NdefRecord.createTextRecord("en", payload)});
+                        new NdefRecord[]{recordFor(payload)});
                 Ndef ndef = Ndef.get(tag);
                 if (ndef != null) {
                     try {
@@ -193,7 +195,7 @@ public class NfcWriteActivity extends AppCompatActivity {
                             }
                         }
                     } else {
-                        error = "This tag does not support NDEF text.";
+                        error = "This tag does not support NDEF.";
                     }
                 }
             } catch (Exception err) {
@@ -206,6 +208,16 @@ public class NfcWriteActivity extends AppCompatActivity {
                 else finishWith(Activity.RESULT_CANCELED, failure, null);
             });
         }, "lockin-nfc-write").start();
+    }
+
+    /** Links become a URI record; anything else stays a plain text record. */
+    private static NdefRecord recordFor(String payload) {
+        String value = payload == null ? "" : payload.trim();
+        if (value.startsWith("https://") || value.startsWith("http://")
+                || value.startsWith("lockin://")) {
+            return NdefRecord.createUri(Uri.parse(value));
+        }
+        return NdefRecord.createTextRecord("en", payload == null ? "" : payload);
     }
 
     private void finishWith(int resultCode, String error, String message) {
